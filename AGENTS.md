@@ -20,7 +20,7 @@ Ne lire que le fichier utile, sans l'importer ici.
 |---|---|
 | Récupérer, convertir ou publier les guides | [memoire/guides.md](memoire/guides.md) |
 | Routes, paramètres, nouvelle fonction, iframe | [memoire/architecture.md](memoire/architecture.md) |
-| Clé API, succès, killproofs, tableau de bord, historique | [memoire/compte-api.md](memoire/compte-api.md) |
+| Clé API, succès, tableau de bord, historique | [memoire/compte-api.md](memoire/compte-api.md) |
 | Identifiants attendus dans les fiches (`donnees.json`) | [memoire/donnees-fiches.md](memoire/donnees-fiches.md) |
 | Recherche, PDF, impression, licence, droits | [memoire/recherche-pdf-licence.md](memoire/recherche-pdf-licence.md) |
 | Couleurs, composants, réglages de l'iframe | [THEME-GUILDE.md](THEME-GUILDE.md) |
@@ -46,7 +46,8 @@ Ne lire que le fichier utile, sans l'importer ici.
 ## Décidé (25 décembre 2026)
 
 - Priorité aux guides PVE. L'historique viendra ensuite, autour de `dps.report`.
-- Clé API : succès et points de maîtrise affichés dans les guides. Killproofs et tableau de bord à faire.
+- Clé API : succès et points de maîtrise affichés dans les guides. Tableau de bord à faire.
+- Killproofs : non inclus, sans intérêt pour ce projet. Ne pas les reproposer.
 - Les pages `statut.md` ne sont pas publiées et leurs liens sont retirés.
 - Règles de la clé API, licence (`LICENSE` et `NOTICE.md`) : voir `memoire/compte-api.md` et `memoire/recherche-pdf-licence.md`.
 - **Générateur** : Astro (libre, licence MIT), choix délégué par le responsable du projet.
@@ -54,5 +55,5 @@ Ne lire que le fichier utile, sans l'importer ici.
 
 ## À décider avec le responsable du projet
 
-- Source des dates de killproofs, et contenu de la signature des PDF.
+- Contenu de la signature des PDF.
 - Relance de la génération sur K3S : le workflow GitHub Actions prévu dans `memoire/guides.md` est à revoir.

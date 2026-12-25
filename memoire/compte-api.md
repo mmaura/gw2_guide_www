@@ -6,7 +6,6 @@ Si l'utilisateur saisit sa clé API, ou si elle est passée dans l'URL (intégra
 
 - la clé et le nom de compte sont conservés dans le navigateur, sans limite de durée ;
 - il voit s'il a obtenu les succès et les points de maîtrise des boss ;
-- il voit ses killproofs, avec leur date si elle est connue ;
 - un tableau de bord montre son avancement PVE et ses 3 derniers historiques de sessions (raids, strikes ou fractales).
 
 ## Décidé (25 décembre 2026)
@@ -14,10 +13,11 @@ Si l'utilisateur saisit sa clé API, ou si elle est passée dans l'URL (intégra
 - La clé passe dans le fragment de l'adresse (`#cle=…`), retiré dès sa lecture. Jamais dans `?cle=…`, qui finit dans les journaux des serveurs.
 - Elle est gardée dans `localStorage` sans limite de durée (les clés sont en lecture seule), avec un bouton d'effacement visible.
 - Les guides PVE passent d'abord ; l'historique viendra ensuite, avec `dps.report` au cœur et [Elite Insights](https://github.com/baaron4/GW2-Elite-Insights-Parser) (licence MIT) comme outil possible.
+- Killproofs écartés par le responsable du projet, quelle que soit la source (API du jeu ou killproof.me).
 
 ## En place
 
-Succès et points de maîtrise dans les guides. Killproofs, tableau de bord et historique : à faire.
+Succès et points de maîtrise dans les guides. Tableau de bord et historique : à faire.
 
 - `src/lib/compte.js` (clé, appels, cache, erreurs ; testé par `npm test`, API simulée), `src/components/Compte.astro` (panneau et affichage), présents sur chaque page. Une future fonction réutilise ce module.
 - Enregistrement : contrôle du format, `tokeninfo`, `account`, puis `account/achievements`. Permissions exigées : `account` et `progression`.
@@ -56,7 +56,7 @@ API officielle, `https://api.guildwars2.com/v2/` :
 | Points de maîtrise | `account/mastery/points` | `progression` | non : totaux par région et identifiants |
 | Boss de raid vaincus | `account/raids` | `progression` | **non** : semaine en cours seulement |
 | Monnaies | `account/wallet` | `wallet` | non |
-| Objets killproof | `account/bank`, `account/materials`, `account/inventory`, `characters` | `inventories`, plus `characters` | non |
+| Objets possédés | `account/bank`, `account/materials`, `account/inventory`, `characters` | `inventories`, plus `characters` | non |
 
 - Testé avec une vraie clé : tous les points d'accès du tableau répondent, et aucun ne donne de date. `account/achievements` ne liste que les succès entamés ou faits. `account/raids` est une liste d'identifiants comme `vale_guardian`.
 - Limite de débit : l'en-tête `X-Rate-Limit-Limit` annonce 600 ; le [wiki](https://wiki.guildwars2.com/wiki/API:Best_practices) indique 300 requêtes d'un coup, puis 5 par seconde et par IP. Retenir la valeur du wiki, et attendre après un 429.
@@ -66,7 +66,6 @@ API officielle, `https://api.guildwars2.com/v2/` :
 
 Services tiers :
 
-- **killproof.me** : API JSON appelable depuis le navigateur (`/api/kp/<identifiant>`). Le site annonce la date du dernier rafraîchissement et les totaux, selon la confidentialité du compte.
 - **dps.report** : `getUploads` donne les logs envoyés avec un `userToken`, dates de combat comprises (`encounterTime`). Ce jeton se protège comme un mot de passe et ne se déduit pas de la clé API.
 - Un log public de dps.report donne `encounter.bossId`, `isCm`, `isLegendaryCm`, `success`, `duration`, `encounterTime` et `players`. `bossId` égale le `triggerID` du JSON Elite Insights (vérifié sur un log d'Arkk). L'envoi est limité à 25 requêtes par minute.
 - **gw2wingman** : API JSON appelable depuis le navigateur (testé sur `/api/bosses`).
@@ -74,16 +73,14 @@ Services tiers :
 ## À vérifier
 
 - Une vraie clé sans `progression` (seulement simulée), et le stockage dans une iframe sur Chrome, Firefox et Safari.
-- killproof.me : les champs exacts, une date par killproof, l'accord du site pour cet usage.
 - gw2wingman : l'accès à l'historique d'un joueur.
 
 ## Conséquences
 
-- L'API officielle ne fournit ni historique de sessions ni date de killproof : il faut une source tierce, ou des relevés datés faits par le site à partir de la première visite.
+- L'API officielle ne fournit pas d'historique de sessions : il faut une source tierce, ou des relevés datés faits par le site à partir de la première visite.
 - Strikes et fractales n'ont pas d'équivalent trouvé de `account/raids` ; leurs succès restent consultables.
 
 ## Recommandations (non validées)
 
 - Accepter aussi la clé par `postMessage`, avec contrôle de l'origine.
-- Pour les killproofs, demander en plus `wallet`, `inventories` et `characters`, sans les exiger pour les succès.
 - N'envoyer la clé qu'à `api.guildwars2.com`, jamais dans un journal ou une mesure d'audience. Pas de script tiers sur les pages qui la lisent.

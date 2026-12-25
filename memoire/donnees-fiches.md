@@ -1,6 +1,6 @@
 # Données à joindre aux fiches (`donnees.json`)
 
-Relient une fiche au compte du joueur, à ses killproofs et, plus tard, à ses logs `dps.report`. Elles sont écrites dans `gw2_guides`, jamais ici. État au 25 décembre 2026 : présentes sur `main` pour les 36 boss et les 15 ailes et fractales. 3 succès « Mentor de raid » sans identifiant (Dhuum, Horreur sans âme, Sabir).
+Relient une fiche au compte du joueur et, plus tard, à ses logs `dps.report`. Elles sont écrites dans `gw2_guides`, jamais ici. État au 25 décembre 2026 : présentes sur `main` pour les 36 boss et les 15 ailes et fractales. 3 succès « Mentor de raid » sans identifiant (Dhuum, Horreur sans âme, Sabir).
 
 ## Format
 
@@ -14,15 +14,14 @@ Un fichier `donnees.json` à côté du Markdown, dans le dossier du boss. Pour d
 | `modes` : `["normal", "cm"]` | oui pour un boss | modes qui existent dans le jeu, même si la fiche n'en décrit qu'un |
 | `verifie_le` : `AAAA-MM-JJ` | oui | date de vérification des identifiants |
 | `raid_id` | raids seulement | identifiant dans `/v2/raids`, pour l'état de la semaine |
-| `killproof_items` : `[{id, nom}]` | non | objets propres au boss qui servent de killproof |
+| `killproof_items` : `[{id, nom}]` | non | **inutilisé, ne plus le demander** ; encore présent dans des fiches, donc accepté, mais une forme invalide reste une erreur |
 
 À ne pas demander, car le site le déduit :
 
 - points de maîtrise : `rewards` de type `Mastery` dans `/v2/achievements` ;
 - description, points, icône et récompenses d'un succès : même source ;
 - type de contenu, aile, extension : chemin du dossier ;
-- nom français : premier titre `#` ;
-- Connaissances légendaires (monnaie 70) et Essences de fractale instables (monnaie 59, objet 94020) : communes à tous les boss.
+- nom français : premier titre `#`.
 
 ## Exemples vérifiés
 
@@ -41,7 +40,6 @@ Gardien de la Vallée :
     { "id": 2656, "nom": "Bruit blanc" },
     { "id": 9105, "nom": "Mentor de raid : Gardien de la Vallée" }
   ],
-  "killproof_items": [{ "id": 77705, "nom": "Morceau de Gardien de la Vallée" }],
   "verifie_le": "2026-12-25"
 }
 ```

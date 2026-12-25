@@ -1,0 +1,5 @@
+---
+import Base from "../layouts/Base.astro";
+import { credits } from "../lib/guides.js";
+---
+<Base titre="Crédits et licences"><div class="contenu" set:html={credits.html} /></Base>

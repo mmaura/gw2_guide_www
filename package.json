@@ -1,0 +1,26 @@
+{
+  "name": "portail-gw2",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "guides": "sh scripts/recuperer-guides.sh",
+    "dev": "astro dev",
+    "build": "astro build && node scripts/verifier.mjs",
+    "preview": "astro preview",
+    "test": "node --test \"tests/*.test.mjs\"",
+    "maitrises": "node scripts/maitrises.mjs",
+    "verifier-succes": "node scripts/verifier-succes.mjs"
+  },
+  "dependencies": {
+    "astro": "^7.5.3",
+    "github-slugger": "^2.0.0",
+    "rehype-raw": "^7.0.0",
+    "rehype-stringify": "^10.0.1",
+    "remark-gfm": "^4.0.1",
+    "remark-parse": "^11.0.0",
+    "remark-rehype": "^11.1.2",
+    "sharp": "^0.35.6",
+    "unified": "^11.0.5"
+  }
+}

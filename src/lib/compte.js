@@ -1,0 +1,191 @@
+// Clé API du joueur, partagée par toutes les fonctions du portail (memoire/compte-api.md).
+// La clé n'est envoyée qu'à api.guildwars2.com. Aucun message d'erreur ne la contient.
+const API = "https://api.guildwars2.com/v2/";
+const CLE = "gw2-compte";
+const SUCCES = "gw2-succes";
+const FORMAT = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{20}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+export const PERMISSIONS = ["account", "progression"];
+export const FRAICHEUR = 30 * 60e3; // au-delà, les succès sont relus à l'ouverture d'une page
+const REPOS = 2 * 60e3; // après un échec, délai avant une nouvelle tentative automatique
+
+export const MESSAGES = {
+  format: "Ce n'est pas une clé API Guild Wars 2 : elle doit être copiée en entier, tirets compris.",
+  invalide: "Clé refusée par l'API : elle est peut-être supprimée ou mal copiée.",
+  permission: "Il manque la permission « progression » à cette clé. Créer une clé avec « account » et « progression ».",
+  debit: "Trop de demandes à l'API. Réessayer dans une minute.",
+  api: "L'API de Guild Wars 2 ne répond pas. Réessayer plus tard.",
+  horsligne: "Pas de connexion à Internet.",
+};
+class Echec extends Error {
+  constructor(code) { super(code); this.code = code; }
+}
+
+// Le stockage peut être bloqué, surtout dans une iframe : les données restent alors en mémoire.
+function ouvrir(stockage) {
+  const memoire = new Map();
+  let bloque = false;
+  const essayer = (f) => { try { return f(stockage()); } catch { bloque = true; return undefined; } };
+  return {
+    get bloque() { return bloque; },
+    lire(nom) {
+      const v = memoire.get(nom) ?? essayer((s) => s.getItem(nom));
+      try { return v ? JSON.parse(v) : null; } catch { return null; }
+    },
+    ecrire(nom, valeur) {
+      const v = JSON.stringify(valeur);
+      memoire.set(nom, v);
+      essayer((s) => { s.setItem(nom, v); memoire.delete(nom); });
+    },
+    effacer(nom) { memoire.delete(nom); essayer((s) => s.removeItem(nom)); },
+  };
+}
+
+export function creerCompte({ fetch, stockage, maintenant = Date.now, enLigne = () => true, delai = 15e3 }) {
+  const s = ouvrir(stockage);
+  const abonnes = new Set();
+  let tour = 0; // change à chaque effacement ou nouvelle clé : une réponse tardive est alors ignorée
+  let occupe = false;
+  let erreur = null;
+  let proposition = null;
+  let lien = false; // l'erreur concerne une clé reçue par l'adresse, pas la clé enregistrée
+  const prevenir = () => abonnes.forEach((f) => f());
+
+  async function appeler(chemin, cle) {
+    let r, corps;
+    try {
+      r = await fetch(`${API}${chemin}?access_token=${encodeURIComponent(cle)}`, {
+        cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(delai),
+      });
+      corps = await r.json().catch(() => null);
+    } catch {
+      throw new Echec(enLigne() ? "api" : "horsligne");
+    }
+    if (r.status === 200 && corps) return corps;
+    const texte = String(corps?.text || "");
+    if (r.status === 429) throw new Echec("debit");
+    if (/scope|permission/i.test(texte)) throw new Echec("permission");
+    if (r.status === 401 || /invalid (key|access token)/i.test(texte)) throw new Echec("invalide");
+    throw new Echec("api");
+  }
+
+  async function identifier(cle) {
+    const droits = await appeler("tokeninfo", cle);
+    if (!Array.isArray(droits.permissions)) throw new Echec("api");
+    if (PERMISSIONS.some((p) => !droits.permissions.includes(p))) throw new Echec("permission");
+    const compte = await appeler("account", cle);
+    if (typeof compte.name !== "string") throw new Echec("api");
+    return compte.name;
+  }
+
+  async function lireSucces(cle, nom, monTour) {
+    const liste = await appeler("account/achievements", cle);
+    if (!Array.isArray(liste)) throw new Echec("api");
+    if (monTour !== tour) return;
+    const faits = [];
+    const encours = {};
+    for (const a of liste) {
+      if (a.done || a.repeated > 0) faits.push(a.id);
+      else if (a.current > 0) encours[a.id] = [a.current, a.max];
+    }
+    s.ecrire(SUCCES, { date: maintenant(), nom, faits, encours });
+  }
+
+  // Une seule demande à la fois ; l'erreur éventuelle devient un code de MESSAGES.
+  async function executer(travail) {
+    const monTour = ++tour;
+    occupe = true;
+    lien = false;
+    erreur = null;
+    prevenir();
+    try {
+      await travail(monTour);
+    } catch (e) {
+      if (monTour === tour) erreur = e.code || "api";
+    }
+    if (monTour !== tour) return;
+    occupe = false;
+    prevenir();
+  }
+
+  async function adopter(cle, nom, monTour) {
+    if (monTour !== tour) return;
+    s.effacer(SUCCES);
+    s.ecrire(CLE, { cle, nom });
+    prevenir();
+    await lireSucces(cle, nom, monTour);
+  }
+
+  const compte = {
+    abonner(f) { abonnes.add(f); f(); },
+    // Relit le stockage à chaque appel : un autre onglet a pu le modifier. La clé n'en sort pas.
+    etat() {
+      const c = s.lire(CLE);
+      const a = c && s.lire(SUCCES);
+      return {
+        nom: c?.nom ?? null,
+        succes: a && a.nom === c.nom ? { ...a, faits: new Set(a.faits) } : null,
+        occupe, erreur, lien, proposition: proposition?.nom ?? null, bloque: s.bloque,
+      };
+    },
+    async enregistrer(saisie) {
+      const cle = saisie.trim();
+      proposition = null;
+      lien = false;
+      if (!FORMAT.test(cle)) { erreur = "format"; return prevenir(); }
+      await executer(async (t) => adopter(cle, await identifier(cle), t));
+    },
+    // Clé reçue par l'adresse : elle ne remplace jamais sans accord celle d'un autre compte.
+    async recevoir(cle) {
+      const actuelle = s.lire(CLE);
+      if (!actuelle) return compte.enregistrer(cle);
+      if (cle === actuelle.cle) return compte.actualiser();
+      proposition = null;
+      if (!FORMAT.test(cle)) { erreur = "format"; lien = true; return prevenir(); }
+      await executer(async (t) => {
+        const nom = await identifier(cle);
+        if (t !== tour) return;
+        if (nom === actuelle.nom) return adopter(cle, nom, t);
+        proposition = { cle, nom };
+      });
+      if (erreur && s.lire(CLE)?.cle === actuelle.cle) { lien = true; prevenir(); }
+    },
+    async repondre(accepter) {
+      const p = proposition;
+      proposition = null;
+      if (!p || !accepter) return prevenir();
+      await executer((t) => adopter(p.cle, p.nom, t));
+    },
+    // Sans « forcer », ne demande rien si les données sont récentes ou si un échec vient d'avoir lieu.
+    async actualiser(forcer = false) {
+      const c = s.lire(CLE);
+      if (!c || (occupe && !forcer)) return;
+      const a = s.lire(SUCCES);
+      if (!forcer && maintenant() - Math.max(a?.date || 0, 0) < FRAICHEUR) return;
+      if (!forcer && maintenant() - (c.echec || 0) < REPOS) { erreur ??= c.code || "api"; return prevenir(); }
+      await executer((t) => lireSucces(c.cle, c.nom, t));
+      const apres = s.lire(CLE);
+      if (apres?.cle !== c.cle) return;
+      if (erreur) s.ecrire(CLE, { cle: c.cle, nom: c.nom, echec: maintenant(), code: erreur });
+      else if (c.echec) s.ecrire(CLE, { cle: c.cle, nom: c.nom });
+    },
+    effacer() {
+      tour++;
+      occupe = false;
+      erreur = proposition = null;
+      lien = false;
+      s.effacer(SUCCES);
+      s.effacer(CLE);
+      prevenir();
+    },
+    signaler: prevenir,
+  };
+  return compte;
+}
+
+// État d'un succès : « fait », « encours », « non », ou « inconnu » sans identifiant.
+export function etatSucces(succes, id) {
+  if (!id) return { etat: "inconnu", texte: "État inconnu" };
+  if (succes.faits.has(id)) return { etat: "fait", texte: "Obtenu" };
+  const p = succes.encours[id];
+  return p ? { etat: "encours", texte: `En cours : ${p[0]} sur ${p[1]}` } : { etat: "non", texte: "Non obtenu" };
+}

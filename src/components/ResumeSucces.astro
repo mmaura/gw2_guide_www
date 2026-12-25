@@ -1,0 +1,8 @@
+---
+// Résumé des succès du joueur, invisible sans clé enregistrée. Rempli par Compte.astro.
+import { iconeSucces } from "../lib/guides.js";
+const { succes = [] } = Astro.props;
+---
+{succes.length > 0 && (
+  <section class="card resume-succes" id="site-resume" aria-label="Vos succès" data-liste={JSON.stringify(succes)} data-icone={iconeSucces?.src} hidden></section>
+)}

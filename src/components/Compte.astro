@@ -1,0 +1,175 @@
+---
+// Clé API du joueur : bouton et panneau présents sur chaque page, plus l'affichage de ses succès.
+---
+<div class="compte">
+  <button type="button" class="bouton-icone" id="site-compte" aria-expanded="false" aria-controls="site-compte-panneau" aria-label="Compte Guild Wars 2" title="Compte Guild Wars 2">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15.5" r="4.5" /><path d="m11.3 12.2 8.2-8.2M16 7.5l3 3M13.5 10l2 2" /></svg>
+  </button>
+  <div class="compte-panneau" id="site-compte-panneau" role="region" aria-label="Compte Guild Wars 2" hidden>
+    <p class="compte-message" id="site-compte-message" role="status"></p>
+    <div id="site-compte-choix" hidden>
+      <p>Un lien propose la clé d'un autre compte : <strong data-nom="propose"></strong>. La clé enregistrée est celle de <strong data-nom="actuel"></strong>.</p>
+      <p class="compte-boutons">
+        <button type="button" data-action="garder">Garder la mienne</button>
+        <button type="button" data-action="remplacer">Utiliser l'autre</button>
+      </p>
+    </div>
+    <div id="site-compte-connecte" hidden>
+      <p>Compte : <strong data-nom="actuel"></strong><br><span class="discret" id="site-compte-date"></span></p>
+      <p class="compte-boutons">
+        <button type="button" data-action="actualiser">Actualiser</button>
+        <button type="button" class="danger" data-action="effacer">Effacer la clé et les données</button>
+      </p>
+    </div>
+    <form id="site-compte-form" autocomplete="off">
+      <label for="site-cle">Clé API Guild Wars 2</label>
+      <div class="compte-saisie">
+        <input type="password" id="site-cle" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="site-cle-aide" required>
+        <button type="submit" class="primary">Enregistrer</button>
+      </div>
+      <p class="discret" id="site-cle-aide">
+        Elle affiche les succès obtenus dans les guides. Permissions nécessaires : <strong>account</strong> et <strong>progression</strong>.
+        <a href="https://account.arena.net/applications" target="_blank" rel="noopener noreferrer">Créer une clé chez ArenaNet</a>.
+        La clé reste dans ce navigateur jusqu'à son effacement et n'est envoyée qu'à l'API officielle.
+      </p>
+    </form>
+  </div>
+</div>
+<script>
+  import { creerCompte, etatSucces, MESSAGES } from "../lib/compte.js";
+  import { ajusterHauteur } from "../lib/panneaux.js";
+
+  const $ = (id: string) => document.getElementById(id)!;
+  const bouton = $("site-compte") as HTMLButtonElement;
+  const panneau = $("site-compte-panneau");
+  const zone = bouton.parentElement!;
+  const saisie = $("site-cle") as HTMLInputElement;
+  const formulaire = $("site-compte-form") as HTMLFormElement;
+  const compte = creerCompte({ fetch: fetch.bind(window), stockage: () => localStorage, enLigne: () => navigator.onLine });
+
+  const montrer = (visible: boolean) => {
+    panneau.hidden = !visible;
+    bouton.setAttribute("aria-expanded", String(visible));
+    if (!visible) saisie.value = "";
+    ajusterHauteur(panneau);
+  };
+  const el = (nom: string, classe: string, ...contenu: (Node | string)[]) => {
+    const e = document.createElement(nom);
+    e.className = classe;
+    e.append(...contenu);
+    return e;
+  };
+
+  const SIGNES: Record<string, string> = { fait: "✓", encours: "…", non: "○", inconnu: "?" };
+  const REGIONS: Record<string, string> = { Tyria: "Tyrie centrale", Maguuma: "Heart of Thorns", Desert: "Path of Fire", Tundra: "L'Épopée du givre", Jade: "End of Dragons", Sky: "Secrets of the Obscure", Wild: "Janthir Wilds" };
+  const pastille = ({ etat, texte }: { etat: string; texte: string }) => {
+    const signe = el("span", "", SIGNES[etat]);
+    signe.setAttribute("aria-hidden", "true");
+    return el("span", `etat-succes ${etat}`, signe, ` ${texte}`);
+  };
+
+  function afficherSucces(succes: any) {
+    document.querySelectorAll(".etat-succes").forEach((e) => e.remove());
+    for (const c of document.querySelectorAll<HTMLElement>("[data-succes]"))
+      if (succes) c.append(pastille(etatSucces(succes, Number(c.dataset.succes))));
+
+    for (const e of document.querySelectorAll<HTMLElement>("[data-avancement]")) {
+      const ids = e.dataset.avancement!.split(",").map(Number);
+      const faits = succes ? ids.filter((id) => succes.faits.has(id)).length : 0;
+      e.hidden = !succes;
+      e.querySelector("span")!.textContent = succes ? `${faits === ids.length ? "✓ " : ""}${faits}/${ids.length}` : "";
+    }
+
+    const resume = document.getElementById("site-resume");
+    if (!resume) return;
+    resume.hidden = !succes;
+    if (!succes) return resume.replaceChildren();
+    const ouvert = resume.querySelector("details")?.open ?? false;
+    const liste = JSON.parse(resume.dataset.liste!).map((s: any) => ({ ...s, ...etatSucces(succes, s.id) }));
+    const compter = (l: any[], etat: string) => l.filter((s) => s.etat === etat).length;
+    const connus = liste.filter((s: any) => s.etat !== "inconnu");
+    const points = connus.filter((s: any) => s.maitrise);
+    const parties = [`${compter(liste, "fait")} sur ${connus.length}`];
+    if (compter(liste, "encours")) parties.push(`${compter(liste, "encours")} en cours`);
+    if (compter(liste, "inconnu")) parties.push(`${compter(liste, "inconnu")} à l'état inconnu`);
+    const texte = el("p", "", el("strong", "", "Succès obtenus : "), parties.join(", "));
+    if (resume.dataset.icone) {
+      const icone = Object.assign(new Image(16, 16), { src: resume.dataset.icone, alt: "", className: "icone-succes" });
+      texte.prepend(icone);
+    }
+    if (points.length) texte.append(document.createElement("br"), el("strong", "", "Points de maîtrise : "), `${compter(points, "fait")} sur ${points.length}`);
+    const detail = document.createElement("details");
+    detail.open = ouvert;
+    detail.append(el("summary", "", "Détail"), el("ul", "", ...liste.map((s: any) =>
+      el("li", "", el("span", "", s.nom, ...(s.maitrise ? [el("span", "discret", ` · 1 point de maîtrise (${REGIONS[s.maitrise] || s.maitrise})`)] : [])), pastille(s)))));
+    resume.replaceChildren(texte, detail);
+  }
+
+  let dernier: string | undefined;
+  compte.abonner(() => {
+    const e = compte.etat();
+    const messages = [
+      e.occupe && "Lecture de l'API en cours…",
+      e.lien && "La clé reçue par un lien est ignorée, celle enregistrée est gardée.",
+      e.erreur && (MESSAGES as any)[e.erreur],
+      e.erreur && !e.lien && e.succes && "Les derniers succès lus restent affichés.",
+      e.bloque && "Ce navigateur bloque le stockage ici : la clé sera oubliée au changement de page.",
+    ].filter(Boolean);
+    $("site-compte-message").textContent = messages.join(" ");
+    $("site-compte-message").classList.toggle("erreur", !!e.erreur && !e.occupe);
+    $("site-compte-choix").hidden = !e.proposition;
+    $("site-compte-connecte").hidden = !e.nom || !!e.proposition;
+    formulaire.hidden = !!e.nom;
+    panneau.querySelectorAll('[data-nom="actuel"]').forEach((n) => (n.textContent = e.nom));
+    panneau.querySelectorAll('[data-nom="propose"]').forEach((n) => (n.textContent = e.proposition));
+    $("site-compte-date").textContent = e.succes
+      ? `Succès lus le ${new Date(e.succes.date).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" })}`
+      : "Succès pas encore lus";
+    panneau.querySelectorAll<HTMLButtonElement>('[type="submit"], [data-action="actualiser"]').forEach((b) => (b.disabled = e.occupe));
+    bouton.classList.toggle("actif", !!e.nom);
+    const libelle = e.erreur && !e.occupe ? "Compte Guild Wars 2 : erreur" : e.nom ? "Compte Guild Wars 2 : clé enregistrée" : "Compte Guild Wars 2";
+    bouton.classList.toggle("alerte", !!e.erreur && !e.occupe);
+    bouton.title = libelle;
+    bouton.setAttribute("aria-label", libelle);
+    const cle = `${e.nom}|${e.succes?.date}`;
+    if (cle !== dernier) { dernier = cle; afficherSucces(e.succes); }
+    if (e.proposition && panneau.hidden) montrer(true);
+    ajusterHauteur(panneau);
+  });
+
+  bouton.addEventListener("click", () => {
+    montrer(panneau.hidden);
+    if (!panneau.hidden && !formulaire.hidden) saisie.focus({ preventScroll: true });
+  });
+  formulaire.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await compte.enregistrer(saisie.value);
+    if (compte.etat().nom) { saisie.value = ""; bouton.focus({ preventScroll: true }); }
+  });
+  panneau.addEventListener("click", (e) => {
+    const action = (e.target as HTMLElement).closest<HTMLElement>("[data-action]")?.dataset.action;
+    if (action === "actualiser") compte.actualiser(true);
+    if (action === "effacer") { compte.effacer(); saisie.focus({ preventScroll: true }); }
+    if (action === "garder" || action === "remplacer") { compte.repondre(action === "remplacer"); bouton.focus({ preventScroll: true }); }
+  });
+  zone.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || panneau.hidden) return;
+    montrer(false);
+    bouton.focus({ preventScroll: true });
+  });
+  document.addEventListener("pointerdown", (e) => { if (!panneau.hidden && !zone.contains(e.target as Node)) montrer(false); });
+  addEventListener("resize", () => ajusterHauteur(panneau));
+  addEventListener("storage", (e) => { if (!e.key || e.key.startsWith("gw2-")) compte.signaler(); });
+
+  // Clé retirée de l'adresse par le script d'en-tête de Base.astro.
+  const reprendre = async () => {
+    const cle = (window as any).cleRecue;
+    delete (window as any).cleRecue;
+    if (cle === undefined) return;
+    await compte.recevoir(cle);
+    if (compte.etat().erreur) montrer(true);
+  };
+  addEventListener("cle-recue", reprendre);
+  if ((window as any).cleRecue === undefined) compte.actualiser();
+  else reprendre();
+</script>

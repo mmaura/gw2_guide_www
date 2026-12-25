@@ -1,0 +1,8 @@
+---
+import Illustration from "./Illustration.astro";
+import { iconeSucces } from "../lib/guides.js";
+// Nombre de succès obtenus, rempli dans le navigateur si une clé est enregistrée.
+const { succes = [], mot = "succès" } = Astro.props;
+const ids = succes.map((s) => s.id).filter(Boolean);
+---
+{ids.length > 0 && <span class="avancement" data-avancement={ids.join(",")} hidden><Illustration image={iconeSucces} /><span></span><span class="mot">{` ${mot}`}</span></span>}

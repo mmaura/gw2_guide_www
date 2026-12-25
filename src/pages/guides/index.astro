@@ -1,0 +1,50 @@
+---
+import Base from "../../layouts/Base.astro";
+import Avancement from "../../components/Avancement.astro";
+import Illustration from "../../components/Illustration.astro";
+import { arborescence, banniere, vignette } from "../../lib/guides.js";
+
+const total = (n) => n.enfants.reduce((t, e) => t + total(e), n.page?.boss ? 1 : 0);
+const nombre = (n) => `${total(n)} boss`;
+---
+<Base titre="Guides PVE" description="Guides de boss de Guild Wars 2 en français : raids, strikes et fractales en mode défi.">
+  <h1 class="invisible">Guides PVE</h1>
+  <nav class="sections" aria-label="Sections">
+    {arborescence.map((s, i) => (
+      <a class="affiche" href={`#${s.id}`}>
+        <Illustration image={banniere(s)} tailles="(min-width: 640px) 290px, 100vw" prioritaire />
+        <span class="affiche-texte"><strong>{s.titre}</strong><span>{nombre(s)}</span></span>
+      </a>
+    ))}
+  </nav>
+  {arborescence.map((s) => (
+    <section class="card" id={s.id}>
+      <h2>{s.titre}</h2>
+      {s.route && <p><a href={s.route}>{s.page.titreCourt} : présentation</a></p>}
+      <div class="ailes">
+        {s.enfants.filter((g) => g.enfants.length > 0).map((g) => (
+          <article class="aile">
+            <div class:list={["affiche", { nue: !g.banniere }]}>
+              <Illustration image={banniere(g)} tailles="(min-width: 760px) 410px, 100vw" />
+              <h3 class="affiche-texte">{g.route ? <a href={g.route}>{g.titre}</a> : g.titre}{g.page && <Avancement succes={g.page.succes} mot="succès communs" />}</h3>
+            </div>
+            <ul class:list={["boss", { seul: g.enfants.length === 1, paires: g.enfants.length % 3 === 1 && g.enfants.length > 1 || g.enfants.length === 2 }]}>
+              {g.enfants.map((b) => (
+                <li>
+                  <a href={b.route}>
+                    {b.page?.vignette
+                      ? <Illustration image={vignette(b.page)} tailles="(min-width: 760px) 125px, 33vw" />
+                      : <span class="sans-image" aria-hidden="true">{b.titre.charAt(0)}</span>}
+                    <span>{b.titre}</span>
+                    {b.page && <Avancement succes={b.page.succes} />}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </article>
+        ))}
+      </div>
+      {s.enfants.filter((g) => !g.enfants.length).map((g) => <p class="annexe"><a href={g.route}>{g.titre}</a></p>)}
+    </section>
+  ))}
+</Base>

@@ -1,0 +1,85 @@
+---
+import Base from "../../layouts/Base.astro";
+import Droits from "../../components/Droits.astro";
+import Illustration from "../../components/Illustration.astro";
+import ResumeSucces from "../../components/ResumeSucces.astro";
+import { ariane, banniere, mentionArenaNet, mentionFans, pages, section, version, vignette } from "../../lib/guides.js";
+
+export const getStaticPaths = () =>
+  pages.map((page) => ({ params: { chemin: page.route.slice("/guides/".length, -1) }, props: { page } }));
+
+const { page } = Astro.props;
+const { description, motsCles } = section(page);
+const d = page.donnees;
+const image = banniere(page);
+// Pas de vignette si la photo du boss est déjà dans la fiche rapide.
+const portrait = page.photoVisible ? null : vignette(page);
+// Le nom anglais passe sous le titre au lieu d'y être répété entre parenthèses.
+const titre = d.nom_en && page.titre.includes(`(${d.nom_en})`) ? page.titreCourt : page.titre;
+const anglais = d.nom_en && !titre.includes(d.nom_en) ? d.nom_en : null;
+const jour = (j) => new Date(`${j}T12:00:00Z`).toLocaleDateString("fr-FR", { dateStyle: "long", timeZone: "UTC" });
+---
+<Base titre={page.titre} description={[page.titreCourt, description].filter(Boolean).join(" : ")} motsCles={motsCles} credits={!page.sourcesHtml}>
+  <button type="button" slot="actions" class="bouton-icone" id="site-imprimer" aria-label="Imprimer ou enregistrer en PDF" title="Imprimer ou enregistrer en PDF">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3.5h10V8M7 17H4.5a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1H17" /><path d="M7 14h10v6.5H7z" /><path d="M17 11h.01" /></svg>
+  </button>
+  <nav slot="ariane" class="ariane" aria-label="Fil d'Ariane">
+    <a href="/guides/">Guides PVE</a>
+    {ariane(page).map((a) => <> › {a.route ? <a href={a.route}>{a.titre}</a> : a.titre}</>)}
+  </nav>
+  <header class:list={["card", "couverture", { nue: !image }]}>
+    {image && <div class="couverture-fond"><Illustration image={image} tailles="(min-width: 920px) 880px, 100vw" alt={page.altBanniere} prioritaire /></div>}
+    <div class="couverture-texte">
+      {portrait && <Illustration image={portrait} tailles="110px" prioritaire />}
+      <div>
+        <h1 id={page.ancreTitre}>{titre}</h1>
+        {anglais && <p class="nom-anglais" lang="en">{anglais}</p>}
+        {(d.modes || d.verifie_le) && (
+          <p class="etiquettes">
+            {d.modes && <span class="chip">{d.modes.includes("cm") ? "Mode normal et mode défi (CM) en jeu" : "Mode normal seulement en jeu"}</span>}
+            {d.verifie_le && <span class="chip">Données vérifiées le {jour(d.verifie_le)}</span>}
+          </p>
+        )}
+      </div>
+    </div>
+  </header>
+  <ResumeSucces succes={page.succes} />
+  {page.sommaire.length > 3 && (
+    <details class="card sommaire">
+      <summary>Sommaire</summary>
+      <ul>{page.sommaire.map((s) => <li class={`niveau${s.niveau}`}><a href={`#${s.id}`}>{s.titre}</a></li>)}</ul>
+    </details>
+  )}
+  <article class="contenu" set:html={page.html} />
+  {page.sourcesHtml && (
+    <aside class="card credits fusion" aria-label="Sources et crédits">
+      <Fragment set:html={page.sourcesHtml} />
+      <Droits reutilisation />
+    </aside>
+  )}
+  <div class="signature">
+    <p><strong>{page.titre}</strong>, guide de mmaura</p>
+    <p>Adresse : <span id="site-adresse">{page.route}</span></p>
+    <p>Version des guides : {version}</p>
+    {!page.sourcesHtml && <p>Textes et dessins des schémas : © mmaura, CC BY-NC-SA 4.0 (creativecommons.org/licenses/by-nc-sa/4.0/deed.fr). Réutilisation non commerciale, en citant l'auteur et sous la même licence.</p>
+    <p>{mentionArenaNet}</p>
+    <p>{mentionFans}</p>}
+  </div>
+</Base>
+<script>
+  // Sans paramètres ni fragment : ils pourraient contenir une donnée du joueur.
+  document.getElementById("site-adresse")!.textContent = location.origin + location.pathname;
+
+  const images = () => [...document.querySelectorAll<HTMLImageElement>(".contenu img, .couverture img")];
+  const charger = () => images().forEach((i) => (i.loading = "eager"));
+  addEventListener("beforeprint", charger);
+
+  const bouton = document.getElementById("site-imprimer") as HTMLButtonElement;
+  bouton.addEventListener("click", async () => {
+    bouton.disabled = true;
+    charger();
+    await Promise.allSettled(images().map((i) => i.decode()));
+    bouton.disabled = false;
+    print();
+  });
+</script>

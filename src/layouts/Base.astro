@@ -1,0 +1,77 @@
+---
+import "../styles/theme.css";
+import "../styles/site.css";
+import "../styles/impression.css";
+import Compte from "../components/Compte.astro";
+import Droits from "../components/Droits.astro";
+import Recherche from "../components/Recherche.astro";
+import { HOTES_IFRAME, NOM_SITE } from "../config.js";
+import { fonctionsDisponibles } from "../fonctions.js";
+
+const { titre, description, motsCles, credits = true } = Astro.props;
+---
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{titre ? `${titre} · ${NOM_SITE}` : NOM_SITE}</title>
+    {description && <meta name="description" content={description}>}
+    {motsCles && <meta name="keywords" content={motsCles}>}
+    <meta name="author" content="mmaura">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <script is:inline>
+      // Avant tout le reste : une clé reçue par « #cle=… » quitte l'adresse. Compte.astro la reprend.
+      document.documentElement.classList.add("js");
+      (() => {
+        const lire = () => {
+          const m = /[#&]cle=([^&]*)/i.exec(location.hash);
+          if (!m) return;
+          history.replaceState(history.state, "", location.pathname + location.search);
+          let cle = m[1];
+          try { cle = decodeURIComponent(cle); } catch {}
+          window.cleRecue = cle;
+          dispatchEvent(new Event("cle-recue"));
+        };
+        lire();
+        addEventListener("hashchange", lire);
+      })();
+    </script>
+    <script is:inline>if (window.self !== window.top) document.documentElement.classList.add("embedded");</script>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap">
+  </head>
+  <body>
+    <header class="site-entete">
+      <a class="site-nom" href="/">{NOM_SITE}</a>
+      <nav aria-label="Principal">
+        {fonctionsDisponibles.map((f) => <a href={f.route} class:list={{ actif: Astro.url.pathname.startsWith(f.route) }}>{f.nom}</a>)}
+      </nav>
+    </header>
+    <main>
+      <div class="card outils">
+        <Recherche />
+        <slot name="actions" />
+        <Compte />
+        <slot name="ariane" />
+      </div>
+      <slot />
+      {credits && <aside class="card credits" aria-label="Crédits">
+        <Droits />
+      </aside>}
+    </main>
+    <script is:inline define:vars={{ HOTES_IFRAME }}>
+      if (window.self !== window.top) {
+        // Seul le site hôte reçoit la hauteur ; document.referrer donne son origine.
+        let origine = "";
+        try { origine = new URL(document.referrer).origin; } catch {}
+        try { origine = sessionStorage.getItem("hote-iframe") || origine; } catch {}
+        const hote = HOTES_IFRAME.includes(origine) ? origine : HOTES_IFRAME[0];
+        try { sessionStorage.setItem("hote-iframe", hote); } catch {}
+        const envoyer = () => parent.postMessage(
+          { type: "guilde-embed-height", height: Math.ceil(document.body.getBoundingClientRect().height) }, hote);
+        new ResizeObserver(envoyer).observe(document.body);
+      }
+    </script>
+  </body>
+</html>

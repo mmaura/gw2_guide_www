@@ -1,0 +1,14 @@
+# Guides récupérés
+source/
+
+# Dépendances et génération
+node_modules/
+dist/
+.astro/
+.wrangler/
+
+# Secrets
+.env
+.env.*
+
+*.log

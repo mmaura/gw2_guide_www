@@ -1,0 +1,151 @@
+---
+// Champ de recherche présent sur chaque page ; les résultats s'affichent par-dessus le contenu.
+---
+<div class="recherche" role="search">
+  <svg class="loupe" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
+  <input type="search" id="site-q" placeholder="Boss, mécanique, succès…" aria-label="Rechercher" autocomplete="off" spellcheck="false" enterkeyhint="go"
+    role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="site-liste">
+  <div class="recherche-panneau" id="site-panneau" hidden>
+    <p id="site-etat" class="recherche-etat" role="status"></p>
+    <div id="site-liste" role="listbox" aria-label="Résultats"></div>
+  </div>
+  <noscript><p class="recherche-etat">La recherche demande JavaScript.</p></noscript>
+</div>
+<script>
+  import { ajusterHauteur } from "../lib/panneaux.js";
+  import { chercher, surligner } from "../lib/recherche.js";
+
+  const q = document.getElementById("site-q") as HTMLInputElement;
+  const panneau = document.getElementById("site-panneau")!;
+  const etat = document.getElementById("site-etat")!;
+  const liste = document.getElementById("site-liste")!;
+  const zone = q.parentElement!;
+  let index: Promise<any[]> | undefined;
+  let choix: HTMLAnchorElement[] = [];
+  let actif = -1;
+
+  const charger = () =>
+    (index ??= fetch("/recherche.json")
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .catch((e) => { index = undefined; throw e; }));
+
+  const ajuster = () => ajusterHauteur(panneau);
+  const montrer = (visible: boolean) => {
+    panneau.hidden = !visible;
+    q.setAttribute("aria-expanded", String(visible && choix.length > 0));
+    if (!visible) activer(-1);
+    ajuster();
+  };
+  const activer = (i: number) => {
+    choix[actif]?.setAttribute("aria-selected", "false");
+    actif = i;
+    const a = choix[i];
+    if (!a) return void q.removeAttribute("aria-activedescendant");
+    a.setAttribute("aria-selected", "true");
+    q.setAttribute("aria-activedescendant", a.id);
+    // Défilement du panneau seul : scrollIntoView ferait aussi bouger la page hôte.
+    const p = panneau.getBoundingClientRect();
+    const r = a.getBoundingClientRect();
+    if (r.top < p.top) panneau.scrollTop -= p.top - r.top + 8;
+    else if (r.bottom > p.bottom) panneau.scrollTop += r.bottom - p.bottom + 8;
+  };
+
+  const option = (href: string, classe: string, ...contenu: (Node | string)[]) => {
+    const a = document.createElement("a");
+    a.href = href;
+    a.className = classe;
+    a.tabIndex = -1;
+    a.setAttribute("role", "option");
+    a.setAttribute("aria-selected", "false");
+    a.append(...contenu);
+    return a;
+  };
+  const bloc = (classe: string, ...contenu: (Node | string)[]) => {
+    const s = document.createElement("span");
+    s.className = classe;
+    s.append(...contenu);
+    return s;
+  };
+
+  async function lancer() {
+    const saisie = q.value.trim();
+    if (saisie.length < 2) {
+      choix = [];
+      liste.replaceChildren();
+      return montrer(false);
+    }
+    let pages: any[];
+    try {
+      pages = await charger();
+    } catch {
+      choix = [];
+      liste.replaceChildren();
+      etat.textContent = "La recherche est indisponible. Modifier le texte pour réessayer.";
+      return montrer(true);
+    }
+    if (saisie !== q.value.trim()) return;
+    const { mots, resultats } = chercher(pages, saisie);
+    const vus = resultats.slice(0, 8);
+    etat.textContent = !resultats.length
+      ? `Aucun résultat pour « ${saisie} ».`
+      : resultats.length > vus.length
+        ? `${resultats.length} pages, les ${vus.length} plus proches`
+        : `${resultats.length} page${resultats.length > 1 ? "s" : ""}`;
+    choix = vus.flatMap(({ page, sections }: any) => {
+      const image = document.createElement(page.i ? "img" : "span");
+      image.className = "recherche-image";
+      if (page.i) Object.assign(image, { src: page.i, alt: "", width: 44, height: 44 });
+      const sous = [page.e, page.p].filter(Boolean).join(" · ");
+      return [
+        option(page.u, "recherche-page", image, bloc("", bloc("recherche-titre", ...surligner(page.t, mots)), bloc("recherche-sous", ...surligner(sous, mots)))),
+        ...sections
+          .filter((s: any) => s.t)
+          .slice(0, 2)
+          .map((s: any) =>
+            option(`${page.u}#${encodeURIComponent(s.a)}`, "recherche-section", bloc("recherche-titre", ...surligner(s.t, mots)), bloc("recherche-sous", ...surligner(s.x, mots, 110)))),
+      ];
+    });
+    choix.forEach((a, i) => (a.id = `site-choix-${i}`));
+    actif = -1;
+    q.removeAttribute("aria-activedescendant");
+    liste.replaceChildren(...choix);
+    panneau.scrollTop = 0;
+    montrer(true);
+  }
+
+  let attente: ReturnType<typeof setTimeout>;
+  q.addEventListener("focus", () => {
+    charger().catch(() => {});
+    if (q.value.trim().length >= 2 && panneau.hidden) lancer();
+  });
+  q.addEventListener("input", () => { clearTimeout(attente); attente = setTimeout(lancer, 120); });
+  q.addEventListener("keydown", async (e) => {
+    if (e.isComposing) return;
+    if (e.key === "Escape" && !panneau.hidden) {
+      e.preventDefault(); // le premier appui ferme, le suivant efface
+      clearTimeout(attente);
+      montrer(false);
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (panneau.hidden) await lancer();
+      if (!choix.length) return;
+      const pas = e.key === "ArrowDown" ? 1 : -1;
+      activer(actif < 0 && pas < 0 ? choix.length - 1 : (actif + pas + choix.length) % choix.length);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (actif < 0) { clearTimeout(attente); await lancer(); }
+      (choix[actif] || choix[0])?.click();
+    }
+  });
+  liste.addEventListener("click", () => montrer(false)); // ancre de la page en cours
+  zone.addEventListener("focusout", (e) => { if (!zone.contains(e.relatedTarget as Node)) montrer(false); });
+  panneau.addEventListener("mousedown", (e) => e.preventDefault()); // garde le curseur dans le champ
+  document.addEventListener("pointerdown", (e) => { if (!zone.contains(e.target as Node)) montrer(false); });
+  // Clic hors de l'iframe, dans la page hôte.
+  addEventListener("blur", () => montrer(false));
+  addEventListener("resize", ajuster);
+
+  // ?q=… ouvre une page avec la recherche déjà lancée.
+  const demande = new URLSearchParams(location.search).get("q");
+  if (demande) { q.value = demande; lancer(); }
+</script>

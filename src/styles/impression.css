@@ -1,0 +1,41 @@
+/* Papier et PDF : fond blanc, texte noir, or foncé pour les titres et les liens. */
+@media print {
+  :root, html.embedded {
+    --text: #1a1a1a; --muted: #444; --gold: #7a5a14; --gold2: #6b4e12; --gold-bg: #f6eed8;
+    --line: #bbb; --line2: #999; --surface: #fff; --surface2: #f4f4f4;
+  }
+  @page {
+    size: A4;
+    margin: 14mm 13mm 16mm;
+    @bottom-left { content: "© mmaura, CC BY-NC-SA 4.0"; font: 8pt sans-serif; color: #444; }
+    @bottom-right { content: counter(page) " / " counter(pages); font: 8pt sans-serif; color: #444; }
+  }
+  html, body, html.embedded, html.embedded body { background: #fff; }
+  body { font-size: 10pt; line-height: 1.45; }
+  main, html.embedded main { max-width: none; padding: 0; }
+  .site-entete, .outils, .sommaire, .credits { display: none; }
+  .couverture-fond, .couverture-texte > img, .resume-succes, .etat-succes, .avancement { display: none !important; }
+  .couverture-texte, .couverture.nue .couverture-texte { position: static; margin: 0; padding: 0; background: none; }
+  .couverture h1 { font-size: 20pt; }
+  .etiquettes .chip { border: 0; padding: 0 12pt 0 0; background: none; font-size: 9pt; }
+  .card { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; margin: 0 0 14pt; }
+  h1 { font-size: 16pt; border-bottom: 1px solid var(--gold); padding-bottom: 3pt; }
+  h2 { font-size: 13pt; }
+  h3 { color: #333; }
+  h1, h2, h3, h4 { break-after: avoid; }
+  a { text-decoration: none; }
+  tr, img, li { break-inside: avoid; }
+  thead { display: table-header-group; }
+  table { font-size: 9pt; }
+  .tableau { overflow: visible; }
+  .photo-et-tableau, .image-et-texte { break-inside: avoid; }
+  .tableau.large table { min-width: 0; }
+  .contenu img { max-height: 200mm; object-fit: contain; }
+  .credits.fusion { display: block; font-size: 8pt; line-height: 1.3; margin: 0; }
+  .credits.fusion h2 { font-size: 11pt; margin-bottom: 5pt; }
+  .credits.fusion p, .credits.fusion ul { margin-bottom: 3pt; }
+  .credits.fusion a[rel~="license"]::after { content: " (" attr(href) ")"; }
+  .signature { display: block; break-inside: avoid; margin-top: 16pt; padding-top: 8pt; border-top: 1px solid var(--gold); font-size: 8.5pt; }
+  .signature p { margin: 0 0 3pt; }
+  .fusion + .signature { margin-top: 5pt; padding-top: 4pt; font-size: 8pt; line-height: 1.3; }
+}

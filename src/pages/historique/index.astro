@@ -1,0 +1,152 @@
+---
+import Base from "../../layouts/Base.astro";
+import { HISTORIQUE_API } from "../../config.js";
+---
+<Base titre="Historique" description="Historique des combats de la guilde, à partir des logs arcdps.">
+  <section class="card">
+    <h1>Historique des combats</h1>
+    {HISTORIQUE_API ? (
+      <Fragment>
+        <noscript><p>Cette page a besoin de JavaScript.</p></noscript>
+        <div id="historique" hidden>
+          <p class="compte-message" id="h-message" role="status"></p>
+          <div id="h-sans-cle" hidden>
+            <p>L'historique est réservé à la guilde. La clé API Guild Wars 2 sert à reconnaître le compte.</p>
+            <button type="button" class="primary" data-action="cle">Enregistrer ma clé</button>
+          </div>
+          <div id="h-deconnecte" hidden>
+            <p>L'historique est réservé à la guilde. La connexion vérifie le compte <strong data-compte></strong>.</p>
+            <p class="discret">La clé API ne quitte pas ce navigateur : le serveur ne reçoit qu'une clé temporaire, valable cinq minutes, qui donne seulement le nom du compte et ses guildes.</p>
+            <button type="button" class="primary" data-action="connecter">Se connecter</button>
+          </div>
+          <div id="h-connecte" hidden>
+            <p>Connecté avec <strong data-compte></strong>, jusqu'au <span id="h-fin"></span>.</p>
+            <p class="discret">Les combats s'afficheront ici dans une prochaine version.</p>
+            <p class="compte-boutons">
+              <button type="button" data-action="connecter">Renouveler</button>
+              <button type="button" data-action="deconnecter">Se déconnecter</button>
+            </p>
+          </div>
+        </div>
+      </Fragment>
+    ) : <p>L'historique n'est pas encore ouvert.</p>}
+  </section>
+  {HISTORIQUE_API && (
+    <section class="card" id="h-appareils" hidden>
+      <h2>Mes appareils</h2>
+      <p><strong>gw2_arcdps_loader</strong>, un programme lancé sur le PC, envoie les logs à la fin de chaque combat. L'associer lui donne le droit d'envoyer, pas de lire.</p>
+      <p class="discret">Le programme existe pour Windows et Linux, mais n'est pas encore proposé au téléchargement : le demander au responsable du site. Le lancer avant d'associer le PC ; il demande une confirmation dans sa propre fenêtre.</p>
+      <div class="compte-boutons">
+        <button type="button" class="primary" data-action="associer">Associer ce PC</button>
+      </div>
+      <p id="h-lien" hidden><a target="_blank" rel="noopener noreferrer">Continuer dans gw2_arcdps_loader</a> <span class="discret">Il doit être lancé sur ce PC. Lien valable deux minutes, une seule fois.</span></p>
+      <h3>Accès en cours</h3>
+      <ul class="appareils" id="h-liste"></ul>
+    </section>
+  )}
+</Base>
+<script>
+  import { HISTORIQUE_API, PORT_PROGRAMME } from "../../config.js";
+  import { MESSAGES } from "../../lib/compte.js";
+  import { compte, magasin } from "../../lib/compte-navigateur.js";
+  import { creerHistorique, MESSAGES_HISTORIQUE } from "../../lib/historique.js";
+
+  const racine = document.getElementById("historique");
+  if (racine) {
+    const $ = (id: string) => document.getElementById(id)!;
+    const api = new URL(HISTORIQUE_API, location.origin).href.replace(/\/$/, "");
+    const historique = creerHistorique({ api, fetch: fetch.bind(window), magasin, compte, portProgramme: PORT_PROGRAMME });
+    const lien = $("h-lien");
+    let occupe = false;
+    let chargee: number | null = null; // session dont la liste est affichée
+    let finLien = 0;
+
+    const jour = (d: string | Date) => new Date(d).toLocaleDateString("fr-FR", { dateStyle: "long" });
+    const dire = (texte = "", erreur = false) => {
+      $("h-message").textContent = texte;
+      $("h-message").classList.toggle("erreur", erreur);
+    };
+    const cacherLien = () => { clearTimeout(finLien); lien.hidden = true; lien.querySelector("a")!.removeAttribute("href"); };
+
+    function afficher() {
+      const nom = compte.etat().nom;
+      const s = historique.session();
+      $("h-sans-cle").hidden = !!nom;
+      $("h-deconnecte").hidden = !nom || !!s;
+      $("h-connecte").hidden = $("h-appareils").hidden = !s;
+      racine!.querySelectorAll("[data-compte]").forEach((e) => (e.textContent = nom));
+      if (s) $("h-fin").textContent = jour(s.expire);
+      else { $("h-liste").replaceChildren(); cacherLien(); }
+      if (s?.id !== chargee) {
+        chargee = s?.id ?? null;
+        if (s && !occupe) agir(lister);
+      }
+      for (const b of document.querySelectorAll<HTMLButtonElement>("#historique button, #h-appareils button")) b.disabled = occupe;
+    }
+
+    async function lister() {
+      const liste = await historique.appareils();
+      $("h-liste").replaceChildren(...liste.map((a: any) => {
+        const li = document.createElement("li");
+        const texte = document.createElement("span");
+        const nom = document.createElement("strong");
+        nom.textContent = a.genre === "site" ? (a.actuel ? "Ce navigateur" : "Autre navigateur") : a.nom;
+        const detail = document.createElement("span");
+        detail.className = "discret";
+        detail.textContent = ` ${a.genre === "site" ? "site web" : "envoi des logs"}, ajouté le ${jour(a.cree_le)}, ${a.vu_le ? `utilisé le ${jour(a.vu_le)}` : "jamais utilisé"}, valable jusqu'au ${jour(a.expire_le)}`;
+        texte.append(nom, detail);
+        li.append(texte);
+        if (!a.actuel) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "danger";
+          b.dataset.revoquer = a.id;
+          b.textContent = "Révoquer";
+          b.setAttribute("aria-label", `Révoquer ${nom.textContent}`);
+          li.append(b);
+        }
+        return li;
+      }));
+    }
+
+    async function agir(travail: () => Promise<string | void>, attente = "") {
+      if (occupe) return;
+      occupe = true;
+      dire(attente);
+      afficher();
+      try {
+        dire((await travail()) || "");
+      } catch (e: any) {
+        dire((MESSAGES_HISTORIQUE as any)[e.code] || (MESSAGES as any)[e.code] || MESSAGES_HISTORIQUE.absent, true);
+      }
+      occupe = false;
+      chargee = historique.session()?.id ?? null;
+      afficher();
+    }
+
+    const actions: Record<string, () => void> = {
+      cle: () => ($("site-compte") as HTMLButtonElement).click(),
+      connecter: () => agir(async () => { await historique.connecter(); await lister(); return "Connecté."; }, "Vérification du compte…"),
+      deconnecter: () => agir(async () => { await historique.deconnecter(); return "Déconnecté. Les appareils associés restent actifs."; }),
+      associer: () => agir(async () => {
+        cacherLien();
+        const { adresse, expire } = await historique.associer();
+        lien.querySelector("a")!.href = adresse;
+        lien.hidden = false;
+        finLien = window.setTimeout(cacherLien, Math.max(0, Math.min(expire - Date.now(), 120e3)));
+      }),
+    };
+    document.querySelector("main")!.addEventListener("click", (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>("#historique [data-action], #h-appareils :is([data-action], [data-revoquer])");
+      if (b?.dataset.revoquer) agir(async () => { await historique.revoquer(b.dataset.revoquer!); await lister(); return "Accès révoqué."; });
+      else if (b) actions[b.dataset.action!]?.();
+    });
+    // Le code ne sert qu'une fois : le lien disparaît après usage.
+    lien.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("a")) setTimeout(cacherLien, 500); });
+    // De retour sur l'onglet, un appareil a pu être ajouté.
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && historique.session() && !occupe) agir(lister); });
+
+    racine.hidden = false;
+    compte.abonner(afficher);
+  }
+</script>

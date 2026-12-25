@@ -1,8 +1,10 @@
 // Clé API du joueur, partagée par toutes les fonctions du portail (memoire/compte-api.md).
 // La clé n'est envoyée qu'à api.guildwars2.com. Aucun message d'erreur ne la contient.
+// L'historique ne reçoit qu'une sous-clé temporaire (sousCle, plus bas).
 const API = "https://api.guildwars2.com/v2/";
 const CLE = "gw2-compte";
 const SUCCES = "gw2-succes";
+export const HISTORIQUE = "gw2-historique"; // session de l'historique, liée à ce compte (historique.js)
 const FORMAT = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{20}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 export const PERMISSIONS = ["account", "progression"];
 export const FRAICHEUR = 30 * 60e3; // au-delà, les succès sont relus à l'ouverture d'une page
@@ -16,12 +18,12 @@ export const MESSAGES = {
   api: "L'API de Guild Wars 2 ne répond pas. Réessayer plus tard.",
   horsligne: "Pas de connexion à Internet.",
 };
-class Echec extends Error {
+export class Echec extends Error {
   constructor(code) { super(code); this.code = code; }
 }
 
 // Le stockage peut être bloqué, surtout dans une iframe : les données restent alors en mémoire.
-function ouvrir(stockage) {
+export function ouvrir(stockage) {
   const memoire = new Map();
   let bloque = false;
   const essayer = (f) => { try { return f(stockage()); } catch { bloque = true; return undefined; } };
@@ -40,8 +42,8 @@ function ouvrir(stockage) {
   };
 }
 
-export function creerCompte({ fetch, stockage, maintenant = Date.now, enLigne = () => true, delai = 15e3 }) {
-  const s = ouvrir(stockage);
+export function creerCompte({ fetch, stockage, magasin = ouvrir(stockage), maintenant = Date.now, enLigne = () => true, delai = 15e3 }) {
+  const s = magasin;
   const abonnes = new Set();
   let tour = 0; // change à chaque effacement ou nouvelle clé : une réponse tardive est alors ignorée
   let occupe = false;
@@ -50,10 +52,10 @@ export function creerCompte({ fetch, stockage, maintenant = Date.now, enLigne = 
   let lien = false; // l'erreur concerne une clé reçue par l'adresse, pas la clé enregistrée
   const prevenir = () => abonnes.forEach((f) => f());
 
-  async function appeler(chemin, cle) {
+  async function appeler(chemin, cle, parametres = {}) {
     let r, corps;
     try {
-      r = await fetch(`${API}${chemin}?access_token=${encodeURIComponent(cle)}`, {
+      r = await fetch(`${API}${chemin}?${new URLSearchParams({ access_token: cle, ...parametres })}`, {
         cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(delai),
       });
       corps = await r.json().catch(() => null);
@@ -110,6 +112,7 @@ export function creerCompte({ fetch, stockage, maintenant = Date.now, enLigne = 
   async function adopter(cle, nom, monTour) {
     if (monTour !== tour) return;
     s.effacer(SUCCES);
+    if (s.lire(CLE)?.nom !== nom) s.effacer(HISTORIQUE);
     s.ecrire(CLE, { cle, nom });
     prevenir();
     await lireSucces(cle, nom, monTour);
@@ -174,8 +177,20 @@ export function creerCompte({ fetch, stockage, maintenant = Date.now, enLigne = 
       erreur = proposition = null;
       lien = false;
       s.effacer(SUCCES);
+      s.effacer(HISTORIQUE);
       s.effacer(CLE);
       prevenir();
+    },
+    // Sous-clé limitée et de courte durée : seule forme sous laquelle un autre serveur
+    // qu'ArenaNet peut vérifier le compte. La clé enregistrée ne sort pas d'ici.
+    async sousCle({ permissions, urls, expire }) {
+      const c = s.lire(CLE);
+      if (!c) throw new Echec("invalide");
+      // Jamais plus que le nom et les guildes, quoi que demande le serveur.
+      if (String(permissions) !== "account" || !urls?.length || !(Date.parse(expire) - maintenant() < 24 * 3600e3)) throw new Echec("api");
+      const { subtoken } = await appeler("createsubtoken", c.cle, { permissions: "account", urls: urls.join(), expire });
+      if (typeof subtoken !== "string" || !subtoken || subtoken.includes(c.cle)) throw new Echec("api");
+      return subtoken;
     },
     signaler: prevenir,
   };

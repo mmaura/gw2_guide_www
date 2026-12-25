@@ -4,11 +4,15 @@ source/
 # Dépendances et génération
 node_modules/
 dist/
+target/
 .astro/
 .wrangler/
 
 # Secrets
 .env
-.env.*
+.env*
 
 *.log
+
+# Logs et base du serveur d'historique
+serveur/donnees/

@@ -1,3 +1,5 @@
+import { HISTORIQUE_API } from "./config.js";
+
 // Registre des fonctions principales. L'accueil, le menu et la recherche en dépendent :
 // pour ajouter une fonction, ajouter une entrée ici et ses pages dans src/pages/<id>/.
 export const fonctions = [
@@ -19,8 +21,8 @@ export const fonctions = [
     id: "historique",
     nom: "Historique et statistiques de raid",
     route: "/historique/",
-    description: "",
-    disponible: false,
+    description: "Les combats de la guilde, à partir des logs arcdps.",
+    disponible: !!HISTORIQUE_API,
   },
 ];
 

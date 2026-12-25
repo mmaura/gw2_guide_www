@@ -10,7 +10,7 @@ Un site web en français, évolutif et intégrable en iframe, avec trois fonctio
 
 S'y ajoutent un moteur de recherche, un espace joueur par clé API et l'export PDF.
 
-**Ce dépôt ne contient que le site** : générateur, gabarits, styles, déploiement. Les guides viennent de <https://github.com/mmaura/gw2_guides> (branche `main`), seule source du contenu.
+**Ce dépôt ne contient que le site, son serveur d'historique** (`serveur/`) **et le programme du PC qui lui envoie les logs** (`gw2_arcdps_loader/`) : générateur, gabarits, styles, déploiement. Les guides viennent de <https://github.com/mmaura/gw2_guides> (branche `main`), seule source du contenu.
 
 ## À lire selon la tâche
 
@@ -20,7 +20,8 @@ Ne lire que le fichier utile, sans l'importer ici.
 |---|---|
 | Récupérer, convertir ou publier les guides | [memoire/guides.md](memoire/guides.md) |
 | Routes, paramètres, nouvelle fonction, iframe | [memoire/architecture.md](memoire/architecture.md) |
-| Clé API, succès, tableau de bord, historique | [memoire/compte-api.md](memoire/compte-api.md) |
+| Clé API, succès, tableau de bord | [memoire/compte-api.md](memoire/compte-api.md) |
+| Historique des combats, serveur de logs, gw2_arcdps_loader (programme du PC), Elite Insights | [memoire/historique.md](memoire/historique.md) |
 | Identifiants attendus dans les fiches (`donnees.json`) | [memoire/donnees-fiches.md](memoire/donnees-fiches.md) |
 | Recherche, PDF, impression, licence, droits | [memoire/recherche-pdf-licence.md](memoire/recherche-pdf-licence.md) |
 | Couleurs, composants, réglages de l'iframe | [THEME-GUILDE.md](THEME-GUILDE.md) |
@@ -38,14 +39,15 @@ Ne lire que le fichier utile, sans l'importer ici.
 - Ne jamais modifier `source/` ni copier les guides dans ce dépôt.
 - Ne pas coder en dur la liste des boss. Un lien interne ou une image introuvable fait échouer la génération, et rien n'est alors publié.
 - Site non commercial : attribution, licence et mention ArenaNet affichées.
-- Une clé API de joueur ne va ni dans le dépôt, ni dans un journal, ni ailleurs qu'à `api.guildwars2.com`. Clé de test : `.env.local`, jamais affichée.
+- Une clé API de joueur ne va ni dans le dépôt, ni dans un journal, ni ailleurs qu'à `api.guildwars2.com`. Clé de test : `.env.local`, jamais affichée. Seule exception, **à valider** : une sous-clé temporaire va à notre serveur d'historique (`memoire/historique.md`).
 - Ce dépôt peut devenir public : aucune donnée personnelle, aucun mot de passe, aucun chemin propre à un ordinateur.
 - Ne pas faire de commit ni de push sans demande du responsable du projet.
+- Un log de combat contient les noms de compte de tout le groupe : ni log, ni extrait, ni base dans le dépôt.
 - Noter ici ou dans `memoire/` les décisions durables et les commandes du projet dès qu'elles existent.
 
 ## Décidé (25 décembre 2026)
 
-- Priorité aux guides PVE. L'historique viendra ensuite, autour de `dps.report`.
+- Historique (**en pause**) : hébergé par nous avec Elite Insights, sans `dps.report`, base PostgreSQL. Programme du PC : `gw2_arcdps_loader`, en Rust, avec icône de notification et ses propres fenêtres. Voir `memoire/historique.md`.
 - Clé API : succès et points de maîtrise affichés dans les guides. Tableau de bord à faire.
 - Killproofs : non inclus, sans intérêt pour ce projet. Ne pas les reproposer.
 - Les pages `statut.md` ne sont pas publiées et leurs liens sont retirés.

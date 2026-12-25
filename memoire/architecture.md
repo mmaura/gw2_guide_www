@@ -5,6 +5,7 @@
 - Trois fonctions principales : guides PVE (en cours), Activity mentor (à venir), historique et statistiques de raid (à venir).
 - Chacune s'appelle de manière autonome, par sa route et avec des paramètres.
 - Ajouter une fonction principale doit être facile.
+- Le pod K3S existant ne sert que du statique. **Il devra être adapté pour exécuter aussi le code côté serveur** (serveur d'historique, voir [historique.md](historique.md)).
 - Le site s'intègre facilement en iframe, probablement sur `https://vote-guilde.uberjoe01.workers.dev`. Apparence et réglages : [THEME-GUILDE.md](../THEME-GUILDE.md).
 
 ## Faits vérifiés (25 décembre 2026)
@@ -32,7 +33,8 @@ Astro 7, site statique. Commandes :
 | `GUIDES_DIR=../gw2_guides npm run dev` | prévisualisation d'une copie locale des guides |
 | `npm run verifier-succes` | compare les succès des `donnees.json` à l'API officielle, hors génération |
 | `npm run maitrises` | met à jour `src/data/maitrises.json` depuis l'API, hors génération |
-| `npm test` | teste le module de compte |
+| `npm test` | teste les modules de compte et d'historique |
+| `PUBLIC_HISTORIQUE_API=https://… npm run build` | génère le site avec la fonction Historique ouverte ; sans la variable, elle reste « à venir » |
 | `npm run build` | génère `dist/`, puis contrôle liens et ancres (`scripts/verifier.mjs`) |
 
 - **Ajouter une fonction** : une entrée dans `src/fonctions.js` (accueil et menu en dépendent), ses pages dans `src/pages/<id>/`, ses textes dans `src/pages/recherche.json.js`.

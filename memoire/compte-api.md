@@ -12,14 +12,14 @@ Si l'utilisateur saisit sa clé API, ou si elle est passée dans l'URL (intégra
 
 - La clé passe dans le fragment de l'adresse (`#cle=…`), retiré dès sa lecture. Jamais dans `?cle=…`, qui finit dans les journaux des serveurs.
 - Elle est gardée dans `localStorage` sans limite de durée (les clés sont en lecture seule), avec un bouton d'effacement visible.
-- Les guides PVE passent d'abord ; l'historique viendra ensuite, avec `dps.report` au cœur et [Elite Insights](https://github.com/baaron4/GW2-Elite-Insights-Parser) (licence MIT) comme outil possible.
+- L'historique des combats vient des logs, pas de l'API ; la clé sert seulement à y reconnaître le joueur, par une sous-clé temporaire : [historique.md](historique.md).
 - Killproofs écartés par le responsable du projet, quelle que soit la source (API du jeu ou killproof.me).
 
 ## En place
 
-Succès et points de maîtrise dans les guides. Tableau de bord et historique : à faire.
+Succès et points de maîtrise dans les guides. Tableau de bord : à faire.
 
-- `src/lib/compte.js` (clé, appels, cache, erreurs ; testé par `npm test`, API simulée), `src/components/Compte.astro` (panneau et affichage), présents sur chaque page. Une future fonction réutilise ce module.
+- `src/lib/compte.js` (clé, appels, cache, erreurs ; testé par `npm test`, API simulée), `src/components/Compte.astro` (panneau et affichage), présents sur chaque page. Une autre fonction passe par `src/lib/compte-navigateur.js`, l'instance commune à la page. Effacer la clé ou changer de compte efface aussi la session de l'historique.
 - Enregistrement : contrôle du format, `tokeninfo`, `account`, puis `account/achievements`. Permissions exigées : `account` et `progression`.
 - Succès gardés 30 minutes dans `localStorage`, partagés par toutes les pages, avec bouton « Actualiser ». Après un échec, pas de nouvel essai automatique pendant 2 minutes ; les anciens succès restent affichés.
 - Clé reçue par un lien : prise si aucune n'est enregistrée ou si c'est le même compte. Pour un autre compte, le joueur choisit : un lien piégé ne peut donc pas remplacer sa clé.
@@ -66,8 +66,6 @@ API officielle, `https://api.guildwars2.com/v2/` :
 
 Services tiers :
 
-- **dps.report** : `getUploads` donne les logs envoyés avec un `userToken`, dates de combat comprises (`encounterTime`). Ce jeton se protège comme un mot de passe et ne se déduit pas de la clé API.
-- Un log public de dps.report donne `encounter.bossId`, `isCm`, `isLegendaryCm`, `success`, `duration`, `encounterTime` et `players`. `bossId` égale le `triggerID` du JSON Elite Insights (vérifié sur un log d'Arkk). L'envoi est limité à 25 requêtes par minute.
 - **gw2wingman** : API JSON appelable depuis le navigateur (testé sur `/api/bosses`).
 
 ## À vérifier
@@ -77,7 +75,7 @@ Services tiers :
 
 ## Conséquences
 
-- L'API officielle ne fournit pas d'historique de sessions : il faut une source tierce, ou des relevés datés faits par le site à partir de la première visite.
+- L'API officielle ne fournit pas d'historique de sessions : il vient des logs de combat ([historique.md](historique.md)).
 - Strikes et fractales n'ont pas d'équivalent trouvé de `account/raids` ; leurs succès restent consultables.
 
 ## Recommandations (non validées)

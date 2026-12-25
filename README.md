@@ -14,9 +14,15 @@ npm run build     # génère le site dans dist/ et contrôle les liens
 npm test          # lance les tests
 ```
 
+## Serveur d'historique
+
+`serveur/` reçoit les logs de combat arcdps et en tire l'historique. Voir [serveur/LISEZMOI.md](serveur/LISEZMOI.md).
+
+`gw2_arcdps_loader/` est le programme du PC qui envoie ces logs, pour Windows et Linux. Voir [gw2_arcdps_loader/LISEZMOI.md](gw2_arcdps_loader/LISEZMOI.md).
+
 ## Clé API
 
-La clé reste dans le navigateur du joueur et n'est envoyée qu'à l'API officielle, `api.guildwars2.com`.
+La clé reste dans le navigateur du joueur et n'est envoyée qu'à l'API officielle, `api.guildwars2.com`. Le serveur d'historique ne reçoit qu'une sous-clé temporaire, limitée au nom du compte et à ses guildes.
 
 ## Licences
 

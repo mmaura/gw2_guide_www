@@ -1,0 +1,7 @@
+# Outils de construction seulement : rien de ce conteneur n'est distribué.
+# Debian 12 : l'exécutable Linux demande la glibc 2.35 ou plus récente.
+FROM docker.io/library/rust:1.100.1-bookworm
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends cmake gcc-mingw-w64-x86-64 \
+ && rustup target add x86_64-pc-windows-gnu \
+ && rustup component add clippy rustfmt

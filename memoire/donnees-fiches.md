@@ -1,6 +1,6 @@
 # Données à joindre aux fiches (`donnees.json`)
 
-Relient une fiche au compte du joueur et, plus tard, à ses logs `dps.report`. Elles sont écrites dans `gw2_guides`, jamais ici. État au 25 décembre 2026 : présentes sur `main` pour les 36 boss et les 15 ailes et fractales. 3 succès « Mentor de raid » sans identifiant (Dhuum, Horreur sans âme, Sabir).
+Relient une fiche au compte du joueur et, plus tard, à ses logs de combat ([historique.md](historique.md)). Elles sont écrites dans `gw2_guides`, jamais ici. État au 25 décembre 2026 : présentes sur `main` pour les 36 boss et les 15 ailes et fractales. 3 succès « Mentor de raid » sans identifiant (Dhuum, Horreur sans âme, Sabir).
 
 ## Format
 

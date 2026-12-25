@@ -1,0 +1,326 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// Convertisseur traite la file d'attente, un log à la fois par exemplaire du
+// serveur : Elite Insights utilise déjà plusieurs cœurs et beaucoup de mémoire.
+//
+// Chaque log pris l'est avec un bail court, renouvelé pendant la conversion. Si
+// l'exemplaire s'arrête brutalement, le bail expire et un autre reprend le log.
+type Convertisseur struct {
+	base   *Base
+	config Config
+	reveil chan struct{}
+}
+
+func nouveauConvertisseur(b *Base, c Config) *Convertisseur {
+	return &Convertisseur{b, c, make(chan struct{}, 1)}
+}
+
+// Reveiller signale un nouveau log, sans jamais bloquer.
+func (c *Convertisseur) Reveiller() {
+	select {
+	case c.reveil <- struct{}{}:
+	default:
+	}
+}
+
+// erreurDefinitive : recommencer donnerait le même résultat.
+type erreurDefinitive struct{ error }
+
+type travail struct {
+	id                int64
+	sha, chemin, bail string
+	essais            int
+}
+
+var errBailPerdu = errors.New("log repris par un autre exemplaire")
+
+// Nettoyer efface les fichiers temporaires laissés par un arrêt brutal, sans
+// toucher à ceux, récents, d'un autre exemplaire du serveur.
+func (c *Convertisseur) Nettoyer() error {
+	d := c.base.absolu("tmp")
+	entrees, err := os.ReadDir(d)
+	for _, e := range entrees {
+		if i, errInfo := e.Info(); errInfo == nil && time.Since(i.ModTime()) > time.Hour+2*c.config.DelaiEI {
+			err = errors.Join(err, os.RemoveAll(filepath.Join(d, e.Name())))
+		}
+	}
+	return err
+}
+
+// Tourner traite la file jusqu'à l'arrêt du serveur.
+func (c *Convertisseur) Tourner(ctx context.Context) {
+	// Relit la base de temps en temps : essais différés, baux expirés, logs
+	// reçus par un autre exemplaire ou relancés par l'administration.
+	tic := time.NewTicker(5 * time.Second)
+	defer tic.Stop()
+	for ctx.Err() == nil {
+		t, err := c.prendre(ctx)
+		if err == nil {
+			c.traiter(ctx, t)
+			continue
+		}
+		if !errors.Is(err, pgx.ErrNoRows) && ctx.Err() == nil {
+			slog.Error("file d'attente", "erreur", err)
+		}
+		select {
+		case <-ctx.Done():
+		case <-c.reveil:
+		case <-tic.C:
+		}
+	}
+}
+
+func (c *Convertisseur) prendre(ctx context.Context) (t travail, err error) {
+	// Un log interrompu à chaque essai fait sans doute tomber le serveur.
+	if _, err = c.base.Exec(ctx, `UPDATE logs SET etat = $1, erreur = 'conversion interrompue', bail = NULL, bail_fin = NULL
+		WHERE etat = $2 AND bail_fin < now() AND essais >= $3`, echec, enCours, c.config.EssaisMax); err != nil {
+		return
+	}
+	t.bail = secret("")
+	err = c.base.QueryRow(ctx, `UPDATE logs SET etat = $1, essais = essais + 1, bail = $2, bail_fin = now() + $3::bigint * interval '1 millisecond'
+		WHERE id = (SELECT id FROM logs
+			WHERE (etat = $4 AND prochain_essai <= now()) OR (etat = $1 AND bail_fin < now())
+			ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
+		RETURNING id, sha256, chemin, essais`,
+		enCours, t.bail, c.config.Bail.Milliseconds(), enAttente).Scan(&t.id, &t.sha, &t.chemin, &t.essais)
+	return
+}
+
+// tenir renouvelle le bail et interrompt la conversion s'il est perdu.
+func (c *Convertisseur) tenir(ctx context.Context, t travail, abandonner context.CancelCauseFunc) {
+	tic := time.NewTicker(c.config.Bail / 3)
+	defer tic.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tic.C:
+			r, err := c.base.Exec(ctx, `UPDATE logs SET bail_fin = now() + $1::bigint * interval '1 millisecond'
+				WHERE id = $2 AND bail = $3`, c.config.Bail.Milliseconds(), t.id, t.bail)
+			if err == nil && r.RowsAffected() == 0 {
+				abandonner(errBailPerdu)
+				return
+			}
+		}
+	}
+}
+
+func (c *Convertisseur) traiter(ctx context.Context, t travail) {
+	debut := time.Now()
+	ctxBail, abandonner := context.WithCancelCause(ctx)
+	go c.tenir(ctxBail, t, abandonner)
+	err := c.convertir(ctxBail, t)
+	perdu := errors.Is(err, errBailPerdu) || err != nil && errors.Is(context.Cause(ctxBail), errBailPerdu)
+	abandonner(nil)
+	duree := time.Since(debut).Milliseconds()
+	if err == nil {
+		slog.Info("log converti", "log", t.id, "duree_ms", duree)
+		return
+	}
+	if perdu {
+		slog.Warn("log laissé à un autre exemplaire", "log", t.id)
+		return
+	}
+
+	// Écrit même pendant l'arrêt du serveur.
+	ctxFin, annuler := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer annuler()
+	liberer := func(etat, message string, attente time.Duration, rendu int) {
+		if _, err := c.base.Exec(ctxFin, `UPDATE logs SET etat = $1, erreur = $2, essais = essais - $3,
+			prochain_essai = now() + $4::bigint * interval '1 millisecond', bail = NULL, bail_fin = NULL
+			WHERE id = $5 AND bail = $6`, etat, message, rendu, attente.Milliseconds(), t.id, t.bail); err != nil {
+			slog.Error("état du log non enregistré", "log", t.id, "erreur", err)
+		}
+	}
+	var definitive erreurDefinitive
+	switch {
+	case ctx.Err() != nil: // arrêt demandé : l'essai ne compte pas
+		liberer(enAttente, "", 0, 1)
+	case errors.As(err, &definitive) || t.essais >= c.config.EssaisMax:
+		slog.Warn("conversion abandonnée", "log", t.id, "essais", t.essais, "erreur", err)
+		liberer(echec, err.Error(), 0, 0)
+	default:
+		slog.Warn("conversion à refaire", "log", t.id, "essais", t.essais, "erreur", err)
+		liberer(enAttente, err.Error(), c.config.Reessai*time.Duration(t.essais), 0)
+	}
+}
+
+func (c *Convertisseur) convertir(ctx context.Context, t travail) error {
+	dossier, err := os.MkdirTemp(filepath.Join(c.base.dossier, "tmp"), "travail-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dossier)
+
+	brut, err := c.lancerEI(ctx, t, dossier)
+	if err != nil {
+		return err
+	}
+	resume, propre, err := resumer(brut)
+	if err != nil {
+		return erreurDefinitive{err}
+	}
+	provisoire := filepath.Join(dossier, "final.json.gz")
+	if err := ecrireGzip(provisoire, propre); err != nil {
+		return err
+	}
+	if err := c.base.ranger(provisoire, cheminJSON(t.sha)); err != nil {
+		return err
+	}
+	return c.base.enregistrerCombat(ctx, t, resume, c.config.Tolerance)
+}
+
+// configEI : aucun envoi à dps.report ni à Wingman, et pas de rapport HTML,
+// que rien ne sert encore. Le log d'origine permet de le produire plus tard.
+const configEI = `SaveAtOut=false
+OutLocation=%s
+SaveOutHTML=false
+SaveOutCSV=false
+SaveOutJSON=true
+IndentJSON=false
+CompressRaw=false
+SaveOutTrace=false
+ParseCombatReplay=true
+UploadToDPSReports=false
+UploadToWingman=false
+SendEmbedToWebhook=false
+SendSimpleMessageToWebhook=false
+`
+
+func (c *Convertisseur) lancerEI(ctx context.Context, t travail, dossier string) ([]byte, error) {
+	sortie := filepath.Join(dossier, "sortie")
+	if err := os.Mkdir(sortie, 0o700); err != nil {
+		return nil, err
+	}
+	conf := filepath.Join(dossier, "ei.conf")
+	if err := os.WriteFile(conf, fmt.Appendf(nil, configEI, sortie), 0o600); err != nil {
+		return nil, err
+	}
+	// Copie : EI ne touche jamais au log conservé.
+	entree := filepath.Join(dossier, "log"+filepath.Ext(t.chemin))
+	if err := copier(c.base.absolu(t.chemin), entree); err != nil {
+		return nil, err
+	}
+
+	ctxEI, annuler := context.WithTimeout(ctx, c.config.DelaiEI)
+	defer annuler()
+	args := append(append([]string{}, c.config.CommandeEI[1:]...), "-c", conf, entree)
+	cmd := exec.CommandContext(ctxEI, c.config.CommandeEI[0], args...)
+	cmd.Dir = dossier
+	// EI n'a pas à connaître nos réglages, dont l'accès à la base.
+	for _, v := range os.Environ() {
+		if !strings.HasPrefix(v, "HISTORIQUE_") {
+			cmd.Env = append(cmd.Env, v)
+		}
+	}
+	// Groupe de processus à part, pour arrêter aussi les enfants d'EI.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 5 * time.Second
+	texte := &tampon{max: 4 << 20}
+	cmd.Stdout = texte
+	cmd.Stderr = texte
+	errLancement := cmd.Run()
+	if ctxEI.Err() != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, fmt.Errorf("conversion arrêtée après %s", c.config.DelaiEI)
+	}
+
+	// Le code de retour d'EI vaut 0 même en cas d'échec : seule la ligne
+	// « Processed - {…} » fait foi.
+	resultat, trouve := lireResultat(texte.Bytes())
+	if !trouve {
+		if errLancement != nil {
+			return nil, fmt.Errorf("Elite Insights n'a pas rendu de résultat (%w)", errLancement)
+		}
+		return nil, errors.New("Elite Insights n'a pas rendu de résultat")
+	}
+	if !resultat.Parsed {
+		err := fmt.Errorf("Elite Insights a refusé le log (%s)", resultat.Reason)
+		// Setting couvre notamment les combats trop courts.
+		if resultat.Reason == "FileContent" || resultat.Reason == "Setting" {
+			return nil, erreurDefinitive{err}
+		}
+		return nil, err
+	}
+	fichiers, _ := filepath.Glob(filepath.Join(sortie, "*.json"))
+	if len(fichiers) != 1 {
+		return nil, fmt.Errorf("%d JSON produits au lieu d'un", len(fichiers))
+	}
+	return os.ReadFile(fichiers[0])
+}
+
+type resultatEI struct {
+	Parsed bool   `json:"parsed"`
+	Reason string `json:"reason"`
+}
+
+func lireResultat(sortie []byte) (r resultatEI, trouve bool) {
+	s := bufio.NewScanner(bytes.NewReader(sortie))
+	s.Buffer(nil, 4<<20)
+	for s.Scan() {
+		if _, objet, ok := strings.Cut(s.Text(), "Processed - "); ok {
+			trouve = json.Unmarshal([]byte(objet), &r) == nil
+		}
+	}
+	return
+}
+
+// tampon garde la fin de la sortie d'EI, là où se trouve le résultat.
+type tampon struct {
+	bytes.Buffer
+	max int
+}
+
+func (t *tampon) Write(p []byte) (int, error) {
+	if trop := t.Len() + len(p) - t.max; trop > 0 {
+		t.Next(trop)
+	}
+	return t.Buffer.Write(p)
+}
+
+func copier(source, destination string) error {
+	e, err := os.Open(source)
+	if err != nil {
+		return err
+	}
+	defer e.Close()
+	s, err := os.OpenFile(destination, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(s, e)
+	return errors.Join(err, s.Close())
+}
+
+func ecrireGzip(chemin string, contenu []byte) error {
+	f, err := os.OpenFile(chemin, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	z := gzip.NewWriter(f)
+	_, err = z.Write(contenu)
+	return errors.Join(err, z.Close(), f.Sync(), f.Close())
+}

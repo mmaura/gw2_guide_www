@@ -36,7 +36,8 @@
   </div>
 </div>
 <script>
-  import { creerCompte, etatSucces, MESSAGES } from "../lib/compte.js";
+  import { etatSucces, MESSAGES } from "../lib/compte.js";
+  import { compte } from "../lib/compte-navigateur.js";
   import { ajusterHauteur } from "../lib/panneaux.js";
 
   const $ = (id: string) => document.getElementById(id)!;
@@ -45,7 +46,6 @@
   const zone = bouton.parentElement!;
   const saisie = $("site-cle") as HTMLInputElement;
   const formulaire = $("site-compte-form") as HTMLFormElement;
-  const compte = creerCompte({ fetch: fetch.bind(window), stockage: () => localStorage, enLigne: () => navigator.onLine });
 
   const montrer = (visible: boolean) => {
     panneau.hidden = !visible;

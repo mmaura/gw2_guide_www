@@ -28,8 +28,8 @@ Annoncé au responsable du projet avant de commencer :
 - Go pour le serveur. Le contrôle des logs y est écrit une fois (`serveur/evtc`), et une autre dans le programme du PC (`src/archive.rs`) : garder les mêmes règles.
 - Logs d'origine et JSON sur disque, la base ne garde que les résumés et des chemins relatifs. Une conversion à la fois par exemplaire du serveur.
 - Plusieurs exemplaires possibles s'ils partagent la base **et** le dossier de données (volume partagé sur K3S). Un log est pris avec un bail d'une minute, renouvelé pendant la conversion : après un arrêt brutal, il est repris une minute plus tard au plus.
-- Création de compte et envoi : le code les réserve encore aux guildes de `GUILDS` ; limitation levée, à retirer (lot 26 de [a-faire.md](a-faire.md)). Session du site : 30 jours. Appareil : 30 jours, prolongés aujourd'hui à chaque preuve du compte GW2 sur le site (se connecter sans clé dans le navigateur ne prouve rien) ; règle de remplacement à trancher, [compte-utilisateur.md](compte-utilisateur.md). Expiré, il n'est pas prolongé : il faut associer le PC de nouveau.
-- Le départ d'une guilde est constaté à la preuve suivante. Il n'aura plus d'effet que sur l'étiquette des combats.
+- Création de compte et envoi : ouverts à tout compte vérifié, avec ou sans guilde (lot 26). Session du site : 30 jours. Appareil : 30 jours, prolongés aujourd'hui à chaque preuve du compte GW2 sur le site (se connecter sans clé dans le navigateur ne prouve rien) ; règle de remplacement à trancher, [compte-utilisateur.md](compte-utilisateur.md). Expiré, il n'est pas prolongé : il faut associer le PC de nouveau.
+- Le départ d'une guilde est constaté à la preuve suivante. Il n'a d'effet que sur l'étiquette des combats.
 - Une portée `manage`, en plus de l'envoi (`upload`) : [compte-utilisateur.md](compte-utilisateur.md).
 - Le log est envoyé tel quel dans le corps de la requête, sans nom de fichier ; son type se déduit du contenu.
 - Pas de rapport HTML produit : il charge des scripts externes, et le site a sa propre page de rendu. Le log d'origine, conservé, permettra de le produire.
@@ -42,7 +42,7 @@ Annoncé au responsable du projet avant de commencer :
 
 La clé API prouve un compte GW2 et ses guildes, sans connecter le joueur : création du compte, preuve d'appartenance, demande de masquage. Connexion par mot de passe, profil et droits : [compte-utilisateur.md](compte-utilisateur.md).
 
-**À valider : exception à la règle de la clé API.** La clé enregistrée ne va toujours qu'à `api.guildwars2.com`. Notre serveur reçoit une **sous-clé temporaire**, qui permet seulement de lire les informations générales du compte (`/v2/account` : nom, guildes, monde, date de création, temps de jeu…). Le serveur n'en garde que l'identifiant, le nom et les guildes (aujourd'hui, les seules guildes admises).
+**À valider : exception à la règle de la clé API.** La clé enregistrée ne va toujours qu'à `api.guildwars2.com`. Notre serveur reçoit une **sous-clé temporaire**, qui permet seulement de lire les informations générales du compte (`/v2/account` : nom, guildes, monde, date de création, temps de jeu…). Le serveur n'en garde que l'identifiant, le nom et toutes les guildes.
 
 1. `POST /api/challenges` : le serveur donne un défi aléatoire, valable 5 minutes et une seule fois.
 2. Le navigateur demande la sous-clé à `/v2/createsubtoken`, avec la permission `account`, la fin fixée par le serveur et trois adresses permises : `/v2/tokeninfo`, `/v2/account` et `/v2/account/historique-<défi>`. La dernière n'existe pas : elle lie la sous-clé au défi.

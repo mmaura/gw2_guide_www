@@ -337,7 +337,7 @@ fn refusal_messages() {
     for (code, error, text, kept) in [
         (422, "invalid_log", "log invalide (422)", true),
         (413, "log_too_large", "log trop gros (413)", true),
-        (403, "not_in_guild", "ce compte n'est pas membre de la guilde (403)", true),
+        (403, "account_not_verified", "l'envoi de logs demande un compte vérifié (403)", true),
         (500, "internal_error", "erreur interne (500)", true),
         (418, "from_the_future", "réponse inattendue du serveur (418)", true),
         // The only 403 that loses the association.

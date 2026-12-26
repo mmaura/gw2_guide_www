@@ -52,9 +52,7 @@ const REFUSAL_MESSAGES: &[(&str, &str)] = &[
     ("invalid_token", "jeton absent, inconnu, expiré ou révoqué"),
     ("log_not_found", "log inconnu"),
     ("log_too_large", "log trop gros"),
-    ("membership_expired", "appartenance à la guilde à prouver de nouveau avec la clé API"),
-    ("no_guild_allowed", "aucune guilde n'est admise sur ce serveur"),
-    ("not_in_guild", "ce compte n'est pas membre de la guilde"),
+    ("membership_expired", "compte Guild Wars 2 à prouver de nouveau avec la clé API"),
     ("rate_limited", "trop de demandes, réessayer plus tard"),
     ("upload_interrupted", "envoi interrompu"),
 ];

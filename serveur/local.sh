@@ -134,14 +134,13 @@ lancer)
 		--read-only --tmpfs /tmp --tmpfs /home/app/.local/share:mode=1777 --tmpfs /home/app/.config:mode=1777 \
 		--cap-drop=all --security-opt=no-new-privileges --memory=2g --pids-limit=512 \
 		--secret "$bd-adresse,uid=1654,gid=1654,mode=0400" -e "DATABASE_URL_FILE=/run/secrets/$bd-adresse" \
-		-e GUILDS -e ALLOWED_ORIGINS -e SITE_URL -e SMTP_HOST -e SMTP_PORT -e SMTP_FROM -e SMTP_USER -e SMTP_DISABLE_TLS \
+		-e ALLOWED_ORIGINS -e SITE_URL -e SMTP_HOST -e SMTP_PORT -e SMTP_FROM -e SMTP_USER -e SMTP_DISABLE_TLS \
 		-p "127.0.0.1:${SERVER_PORT:-8787}:8787" -v "$donnees:/donnees:Z" "$@" "$image" >/dev/null || code=$?
 	# The container has its own copy, which also serves its restarts.
 	[ -z "$initial" ] || podman secret rm "$initial_secret" >/dev/null
 	[ "$code" = 0 ] || exit "$code"
 	[ -z "$initial" ] || echo "Compte initial : résultat, et mot de passe tant qu'il n'est pas changé, avec « sh serveur/local.sh journal »."
 	echo "http://127.0.0.1:${SERVER_PORT:-8787}/api/health"
-	[ -n "${GUILDS:-}" ] || echo "Création de compte et preuve du compte GW2 fermées : la variable GUILDS n'est pas réglée."
 	[ -n "${SMTP_HOST:-}" ] || echo "Mails fermés, donc création de compte et mot de passe oublié aussi : ni SMTP_HOST ni MAIL_MODE=test."
 	;;
 arreter) podman stop "$nom" "$bd" >/dev/null && podman rm "$nom" "$bd" >/dev/null && podman rm -f --ignore "$mails" >/dev/null ;;

@@ -169,7 +169,7 @@ func (b *bancComptes) demander(methode, chemin, jeton string, corps any) string 
 // mot de passe. Celui-ci est « mdp ».
 func (b *bancComptes) joueur(id, nom, courriel string) string {
 	b.Helper()
-	code, _ := b.request(id, nom, courriel, "autre", strings.ToLower(guilde))
+	code, _ := b.request(id, nom, courriel, strings.ToLower(guilde))
 	b.attendu("demande de compte", code, 202)
 	_, _, lien := b.dernier(courriel)
 	code, v := b.poster("/api/email-links/confirm", "", map[string]string{"token": lien, "password_proof": preuveDe("mdp")})
@@ -261,21 +261,32 @@ func TestCompteVerifie(t *testing.T) {
 	b.attendu("empreinte Argon2id", n, 1)
 }
 
-func TestCreationWithoutGuild(t *testing.T) {
-	b := monterComptes(t, nil)
-	refused := func(what string) {
-		b.Helper()
-		code, v := b.request("id-1", "Un.1111", "un@exemple.test", "autre")
-		b.attendu(what, fmt.Sprint(code, v["code"]), "403not_in_guild")
+// Any player with a verified account signs up, pairs a PC and uploads fights
+// that everybody reads: without a guild, or with one this server never saw.
+func TestAnyPlayer(t *testing.T) {
+	for name, guilds := range map[string][]string{"no guild": nil, "any guild": {ailleurs}} {
+		t.Run(name, func(t *testing.T) {
+			b := monterComptes(t, nil)
+			const email = "un@exemple.test"
+			code, _ := b.request("id-1", "Un.1111", email, guilds...)
+			b.attendu("request", code, 202)
+			_, _, link := b.dernier(email)
+			code, v := b.poster("/api/email-links/confirm", "", map[string]string{"token": link, "password_proof": preuveDe("mdp")})
+			b.attendu("created", code, 201)
+			site := fmt.Sprint(v["token"])
+			_, v = b.appel("GET", "/api/account", site, nil)
+			b.attendu("guild count", v["guild_count"], len(guilds))
+
+			b.envoi(b.associer(site, "PC"), jour(1, "Un.1111@"+ailleurs), "202 1 false")
+			b.envoi(site, jour(2, "Un.1111"), "202 2 false")
+			b.vider()
+			b.attendu("fights, for a visitor", b.readable("", 3), "2 1")
+			label := strings.Join(guilds, "") // represented without being a member: no label
+			b.attendu("labels", b.guildsOf(1)+" "+b.guildsOf(2), label+" "+label)
+			b.attendu("nothing to assign", b.aClasser(site), "0:")
+			b.attendu("foreign guild", b.demander("POST", "/api/assignments", site, map[string]any{"logs": []int{1}, "guild_id": guildeC}), "409 not_assignable")
+		})
 	}
-	refused("inconnu, sans guilde")
-	b.attendu("inconnu non enregistré", b.scan("SELECT count(*)::text FROM accounts WHERE gw2_id <> 'BENCH'"), "0")
-	b.request("id-1", "Un.1111", "un@exemple.test", guilde)
-	b.interne().facteur.Attendre()
-	refused("connu, guilde quittée")
-	b.attendu("départ noté", b.scan("SELECT count(*)::text FROM account_guilds WHERE account_id <> $1", b.account), "0")
-	b.interne().facteur.Attendre()
-	b.attendu("un seul mail", b.smtp.nombre("un@exemple.test"), 1)
 }
 
 func TestLiens(t *testing.T) {
@@ -484,15 +495,15 @@ func jour(n int, joueurs ...string) string {
 }
 
 func TestGuildePortee(t *testing.T) {
-	b := monterComptes(t, func(conf *Config) { conf.Guildes = []string{guilde, guildeC} })
-	un, pcUn := b.membre("id-1", "Un.1111", strings.ToLower(guilde), ailleurs)
+	b := monterComptes(t, nil)
+	un, pcUn := b.membre("id-1", "Un.1111", strings.ToLower(guilde))
 	deux, _ := b.membre("id-2", "Deux.2222", guildeC)
 	trois, pcTrois := b.membre("id-3", "Trois.3333", guildeC, guilde)
 	tous := []string{"x.1@" + guildeC, "x.2@" + ailleurs}
 	for i, cas := range []struct{ pc, moi string }{
 		{pcUn, "Un.1111@" + strings.ToLower(guilde)}, // 1 : la sienne, sans tenir compte de la casse
-		{pcUn, "Un.1111@" + guildeC},                 // 2 : admise, mais il n'en est pas membre : sa seule guilde
-		{pcUn, "Un.1111@" + ailleurs},                // 3 : pas admise : sa seule guilde
+		{pcUn, "Un.1111@" + guildeC},                 // 2 : il n'en est pas membre : sa seule guilde
+		{pcUn, "Un.1111@" + ailleurs},                // 3 : unknown to this server: his only guild
 		{pcUn, "Un.1111"},                            // 4 : valeur absente
 		{pcUn, "Un.1111@"},                           // 5 : vide
 		{pcUn, "Un.1111@" + zero},                    // 6 : à zéro
@@ -531,14 +542,14 @@ func TestGuildePortee(t *testing.T) {
 }
 
 func TestDoublonsEtDeparts(t *testing.T) {
-	b := monterComptes(t, func(conf *Config) { conf.Guildes = []string{guilde, guildeC} })
+	b := monterComptes(t, nil)
 	un, pcUn := b.membre("id-1", "Un.1111", guilde)
 	_, pcDeux := b.membre("id-2", "Deux.2222", guildeC, guilde)
 	_, pcTrois := b.membre("id-3", "Trois.3333", guilde, guildeC)
 	trio := []string{"Un.1111@" + guilde, "Deux.2222@" + guildeC, "Trois.3333@" + ailleurs}
 
-	// 1 : doublon pendant l'attente. 2 : après la conversion. 3 : guilde non
-	// admise pour un membre de deux guildes, donc à classer.
+	// 1 : doublon pendant l'attente. 2 : après la conversion. 3 : guilde
+	// étrangère à un membre de deux guildes, donc à classer.
 	b.envoi(pcUn, jour(1, trio...), "202 1 false")
 	b.envoi(pcDeux, jour(1, trio...), "200 1 true")
 	b.envoi(pcUn, jour(2, trio...), "202 2 false")
@@ -570,11 +581,7 @@ func TestDoublonsEtDeparts(t *testing.T) {
 	b.attendu("suppression", b.demander("POST", "/api/account/deletion", un, map[string]string{"password_proof": preuveDe("mdp")}), 200)
 	b.attendu("combats gardés", b.fightsOf(guilde), "4 3 2 1")
 
-	// Neither a guild removed from the settings nor an old proof hides a fight.
-	b.interne().config.Guildes = []string{guildeC}
-	b.attendu("guilde retirée", b.readable(quatre, 5), "4 3 2 1")
-	b.interne().config.Guildes = []string{guilde, guildeC}
-
+	// An old proof does not hide a fight.
 	b.sql("UPDATE accounts SET membership_verified_at = now() - interval '31 days'")
 	b.attendu("preuve périmée", b.readable(quatre, 5), "4 3 2 1")
 	b.attendu("log d'un autre", b.demander("GET", "/api/logs/3", quatre, nil), "404 log_not_found")
@@ -595,7 +602,7 @@ func (b *bancComptes) aClasser(jeton string) string {
 func TestClassement(t *testing.T) {
 	const guildeD = "DDDDDDDD-0000-0000-0000-000000000004"
 	b := monterComptes(t, func(conf *Config) {
-		conf.Guildes, conf.BD = []string{guilde, guildeC, guildeD}, withPool(conf.BD, parallelPool)
+		conf.BD = withPool(conf.BD, parallelPool)
 	})
 	un, pcUn := b.membre("id-1", "Un.1111", guilde, guildeC)
 	deux, pcDeux := b.membre("id-2", "Deux.2222", guilde, guildeC, guildeD)
@@ -621,7 +628,7 @@ func TestClassement(t *testing.T) {
 	b.attendu("liste refusée", b.demander("GET", "/api/assignments", pcUn, nil), "403 insufficient_scope")
 	b.attendu("choix refusé", choisir(pcUn, guilde, 1), "403 insufficient_scope")
 	b.attendu("guilde non candidate à l'envoi", choisir(un, guildeD, 1), "409 not_assignable")
-	b.attendu("guilde non admise", choisir(un, ailleurs, 1), "409 not_assignable")
+	b.attendu("foreign guild", choisir(un, ailleurs, 1), "409 not_assignable")
 	b.attendu("log d'un autre", choisir(trois, guilde, 2), "409 not_assignable")
 	b.attendu("un seul mauvais : rien n'est classé", choisir(un, guilde, 2, 3, 99), "409 not_assignable")
 	b.attendu("liste vide", choisir(un, guilde), "400 bad_request")
@@ -661,23 +668,27 @@ func TestClassement(t *testing.T) {
 	// Plus aucune candidate : rien n'est demandé.
 	b.envoi(pcDeux, jour(8, "x.1"), "202 7 false")
 	b.vider()
-	b.prove("id-2", "Deux.2222", "autre")
-	b.attendu("parti de tout", b.demander("GET", "/api/assignments", deux, nil), "403 not_in_guild")
+	b.prove("id-2", "Deux.2222")
+	b.attendu("parti de tout", b.aClasser(deux), "0:")
 	b.attendu("combat sans guilde", b.guildsOf(7), "")
 	b.attendu("lisible quand même", b.demander("GET", "/api/fights/7", "", nil), 200)
 
-	// Guilde retirée des réglages : la liste règle ce qui n'a plus qu'une possibilité.
+	// Guild left before the conversion: the list settles what has one choice left.
 	b.prove("id-2", "Deux.2222", guilde, guildeC)
 	b.attendu("revenu", b.aClasser(deux), "1: 7(2)")
-	b.interne().config.Guildes = []string{guilde}
-	b.attendu("guilde retirée", b.aClasser(deux), "0:")
-	b.attendu("classé seul", b.guildsOf(7), guilde)
+	b.envoi(pcDeux, jour(9, "x.1"), "202 8 false")
+	b.prove("id-2", "Deux.2222", guilde)
+	b.attendu("settled by the proof", b.guildsOf(7), guilde)
+	b.vider()
+	b.attendu("converted after the proof", b.guildsOf(8), "")
+	b.attendu("guild left", b.aClasser(deux), "0:")
+	b.attendu("settled by the list", b.guildsOf(8), guilde)
 }
 
 // Le même fichier, envoyé par des membres de deux guildes pendant qu'il est
 // converti, appartient aux deux quel que soit l'ordre.
 func TestDoublonsSimultanes(t *testing.T) {
-	b := monterComptes(t, func(c *Config) { c.Guildes, c.BD = []string{guilde, guildeC}, withPool(c.BD, parallelPool) })
+	b := monterComptes(t, func(c *Config) { c.BD = withPool(c.BD, parallelPool) })
 	_, un := b.membre("id-1", "Un.1111", guilde, guildeC)
 	_, deux := b.membre("id-2", "Deux.2222", guilde, guildeC)
 	fini := make(chan struct{})
@@ -726,7 +737,7 @@ func TestAppartenance(t *testing.T) {
 
 	prouver := func(id string, guildes ...string) (int, map[string]any) {
 		defi, fin := b.defi()
-		return b.poster("/api/membership", site, map[string]string{"challenge": defi, "subtoken": b.sousCle(defi, fin, id, "Un.2222", guildes, nil)})
+		return b.poster("/api/membership", site, map[string]string{"challenge": defi, "subtoken": b.sousCle(defi, fin, id, "Un.2222", guildList(guildes), nil)})
 	}
 	code, v = prouver("id-9", guilde)
 	b.attendu("clé d'un autre", fmt.Sprint(code, v["code"]), "409different_account")
@@ -739,16 +750,21 @@ func TestAppartenance(t *testing.T) {
 	expire := b.associer(site, "Vieux PC")
 	b.sql("UPDATE tokens SET expires_at = now() + interval '1 hour' WHERE name = 'PC'")
 	b.sql("UPDATE tokens SET expires_at = now() - interval '1 second' WHERE name = 'Vieux PC'")
+	extended := func() (long bool) {
+		b.base.QueryRow(context.Background(), "SELECT expires_at > now() + interval '47 hours' FROM tokens WHERE name = 'PC'").Scan(&long)
+		return
+	}
 	prouver("id-1", guilde)
-	var long bool
-	b.base.QueryRow(context.Background(), "SELECT expires_at > now() + interval '47 hours' FROM tokens WHERE name = 'PC'").Scan(&long)
-	b.attendu("appareil prolongé", long, true)
+	b.attendu("appareil prolongé", extended(), true)
 	b.attendu("appareil expiré", b.demander("POST", "/api/logs", expire, nil), "401 invalid_token")
 
-	code, v = prouver("id-1", "autre")
+	// So does a proof without any guild.
+	b.sql("UPDATE tokens SET expires_at = now() + interval '1 hour' WHERE name = 'PC'")
+	code, v = prouver("id-1")
 	b.attendu("départ", fmt.Sprint(code, v["guild_count"]), "200 0")
-	b.attendu("classement perdu", b.demander("GET", "/api/assignments", site, nil), "403 not_in_guild")
-	b.attendu("appareil perdu", b.demander("GET", "/api/logs/1", pc, nil), "401 invalid_token")
+	b.attendu("nothing to assign", b.aClasser(site), "0:")
+	b.attendu("device extended without a guild", extended(), true)
+	b.attendu("device kept", b.demander("GET", "/api/logs/1", pc, nil), 200)
 }
 
 // Le droit d'envoyer est relu à chaque envoi, quelles que soient les portées du jeton.
@@ -765,6 +781,14 @@ func TestEnvoiNonVerifie(t *testing.T) {
 	b.attendu("compte non vérifié", b.demander("POST", "/api/logs", pc, nil), "403 account_not_verified")
 	b.sql("UPDATE accounts SET email = 'un@exemple.test', password_hash = 'x' WHERE id = $1", compte)
 	b.attendu("compte vérifié", b.demander("POST", "/api/logs", pc, nil), "422 invalid_log")
+
+	// Account deleted between the check and the write: nothing is stored.
+	b.envoi(pc, jour(1, "Un.1111"), "202 1 false")
+	b.sql("UPDATE accounts SET email = NULL, password_hash = NULL WHERE id = $1", compte)
+	err = pgx.BeginFunc(context.Background(), b.base, func(tx pgx.Tx) error {
+		return b.interne().noterEnvoi(context.Background(), tx, 1, Jeton{Compte: &compte, Verifie: true})
+	})
+	b.attendu("deleted during the upload", err, errNonVerifie)
 }
 
 func TestConcurrence(t *testing.T) {
@@ -936,7 +960,7 @@ func TestMigrationDepuisV1(t *testing.T) {
 }
 
 // TestMigrationDepuisV2 : deux logs déjà attribués, reconvertis pour lire la
-// guilde portée ; l'un en porte une non admise, et va à sa seule guilde.
+// guilde portée ; l'un en porte une autre, et va à sa seule guilde.
 func TestMigrationDepuisV2(t *testing.T) {
 	ctx, adresse, dossier := context.Background(), baseVide(t), t.TempDir()
 	c, err := pgx.Connect(ctx, adresse)

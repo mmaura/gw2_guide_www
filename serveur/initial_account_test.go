@@ -37,7 +37,7 @@ func mountInitial(t *testing.T) *bancComptes {
 
 // initialSubtoken is what local.sh asks for: no challenge in its addresses.
 func (b *bancComptes) initialSubtoken(id, name string, change func(map[string]any), guilds ...string) string {
-	return b.sousCle("", time.Now().Add(5*time.Minute), id, name, guilds, func(m map[string]any) {
+	return b.sousCle("", time.Now().Add(5*time.Minute), id, name, guildList(guilds), func(m map[string]any) {
 		m["urls"] = initialAccountURLs
 		if change != nil {
 			change(m)
@@ -90,7 +90,7 @@ func TestInitialAccount(t *testing.T) {
 	if first == "" {
 		t.Fatal("no password in the log")
 	}
-	b.attendu("guild kept", b.scan("SELECT string_agg(guild_id, ' ') FROM account_guilds g JOIN accounts c ON c.id = g.account_id WHERE gw2_id = 'ID-1'"), guilde)
+	b.attendu("guilds kept", b.scan("SELECT string_agg(guild_id, ' ' ORDER BY guild_id) FROM account_guilds g JOIN accounts c ON c.id = g.account_id WHERE gw2_id = 'ID-1'"), guilde+" OTHER")
 	b.attendu("clear password in the base", strings.Contains(b.scan("SELECT string_agg(c::text, ' ') FROM accounts c"), first), false)
 	code, site := b.login(firstMail, first)
 	b.attendu("login", code, 201)
@@ -189,6 +189,13 @@ func TestInitialPasswordCleared(t *testing.T) {
 	b.attendu("one account", b.scan("SELECT count(*)::text FROM accounts WHERE gw2_id = 'ID-1'"), "1")
 }
 
+func TestInitialAccountWithoutGuild(t *testing.T) {
+	b := mountInitial(t)
+	if password, log := b.start(firstMail, b.initialSubtoken("ID-1", "First.1234", nil)); password == "" {
+		t.Error(log)
+	}
+}
+
 func TestInitialAccountRefused(t *testing.T) {
 	b := mountInitial(t)
 	good := func() string { return b.initialSubtoken("ID-1", "First.1234", nil, guilde) }
@@ -208,10 +215,8 @@ func TestInitialAccountRefused(t *testing.T) {
 		"permissions": {firstMail, bad("permissions", []string{"account", "wallet"}), nil, "refused or expired"},
 		"addresses":   {firstMail, bad("urls", urlsDefi("x")), nil, "refused or expired"},
 		"long life":   {firstMail, bad("expires_at", time.Now().Add(time.Hour).UTC().Format(time.RFC3339)), nil, "refused or expired"},
-		"guild":       {firstMail, b.initialSubtoken("ID-1", "First.1234", nil, "other"), nil, "code=not_in_guild"},
 		"taken":       {"bench@exemple.test", good(), nil, "left unchanged"},
 		"API down":    {firstMail, good(), func() { b.gw2.panne = 503 }, "API unavailable"},
-		"no guild":    {firstMail, good(), func() { api.config.Guildes = nil }, "GUILDS is empty"},
 		"deployed":    {firstMail, good(), func() { api.config.Origines = []string{"http://localhost:4321", "https://site.example"} }, "ALLOWED_ORIGINS"},
 		"no origin":   {firstMail, good(), func() { api.config.Origines = nil }, "ALLOWED_ORIGINS"},
 	} {

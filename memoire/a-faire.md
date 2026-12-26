@@ -7,9 +7,9 @@ Ordre, un seul lot à la fois (validé par le responsable le 26 décembre 2026) 
 1. Lot 15, choix de la méthode de traduction : **terminé**, résultat dans [conventions.md](conventions.md).
 2. Lot 16 : passage à l'anglais (16a, table des noms, **terminé** : [correspondances.md](correspondances.md) ; 16b, essai du cloud, **terminé** : [Contrôles du lot 16](#contrôles-du-lot-16) ; 16c, codes d'erreur, 16d, comptes, sessions et appareils, 16e, logs et combats, et 16f, base de données, **terminés**).
 3. Lots 17a à 17k : traduction.
-4. Lot 2 (lecture publique, serveur) : **terminé**, fait avant le 16g à la demande du responsable. Lots 3, 4, 26, 27, puis 7 à 11 (place des lots 26 et 27 proposée, à valider), écrits directement en anglais et traduisibles. Leurs noms français de fichiers, routes et champs se lisent alors dans la table du lot 16a. Tout texte va dans les deux catalogues ; une page citée vaut pour ses deux langues, captures comprises. Le lot 10 attend une réponse, sans retenir les autres.
+4. Lots 2 (lecture publique, serveur) et 26 (retrait de la limitation de guilde) : **terminés**, faits avant le 16g à la demande du responsable ; reste du lot 26 : `serveur/bout-en-bout.sh`, adapté mais pas relancé avec de vrais logs. Lots 3, 4, 27, puis 7 à 11 (place du lot 27 proposée, à valider), écrits directement en anglais et traduisibles. Leurs noms français de fichiers, routes et champs se lisent alors dans la table du lot 16a. Tout texte va dans les deux catalogues ; une page citée vaut pour ses deux langues, captures comprises. Le lot 10 attend une réponse, sans retenir les autres.
 
-Lots 18 à 25, rencontres PVE : après le lot 16 et les lots 2 à 4 et 26 (ordre laissé à notre choix par le responsable).
+Lots 18 à 25, rencontres PVE : après le lot 16 et les lots 3 et 4 (ordre laissé à notre choix par le responsable).
 
 Les lots 12 et 13 sont indépendants, mais pas pendant les nuits du lot 16.
 
@@ -147,7 +147,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 
 - **Autonome** : clone neuf, sans conversation, `.env.local`, `source/` ni vrai log, et personne pour répondre. Tout nom vient de la table du lot 16a. Un nom absent : prendre l'équivalent anglais évident pour un nom interne, l'ajouter à la table et le signaler ; pour un nom du contrat (route, JSON, code, base), s'arrêter. L'agent fait lui-même le travail, sans déléguer.
 - **Départ** : `git fetch origin lot-16-anglais && git switch lot-16-anglais`. Le clone part sinon de la branche par défaut, `main`. Relire ensuite `AGENTS.md` : celui de `main`, chargé au départ, peut ne pas contenir l'autorisation de commit.
-- **Suite, sans parallèle** : chaque lot part du précédent. Le dernier commit `Lot … terminé` doit être celui du lot précédent (`Lot 16x terminé`) ; seuls des commits de documentation peuvent le suivre. **Exception** : le 16g part de `Lot 2 terminé`, intégré après `Lot 16f terminé`. Les contrôles doivent passer **avant** toute modification. Sinon : s'arrêter, sans rien modifier ni pousser, et dire pourquoi.
+- **Suite, sans parallèle** : chaque lot part du précédent. Le dernier commit `Lot … terminé` doit être celui du lot précédent (`Lot 16x terminé`) ; seuls des commits de documentation peuvent le suivre. **Exception** : le 16g part de `Lot 26 terminé`, intégré après `Lot 16f terminé` et `Lot 2 terminé`. Les contrôles doivent passer **avant** toute modification. Sinon : s'arrêter, sans rien modifier ni pousser, et dire pourquoi.
 - **Fin** : contrôles du lot passés, lot retiré d'ici, puis un seul commit `Lot 16x terminé`, contrôles et réserves dans le message, et push sur `lot-16-anglais`. En échec ou incomplet : ni commit ni push, donc les nuits suivantes s'arrêtent d'elles-mêmes.
 - **Renommage seulement** : même comportement, textes affichés inchangés. Exceptions : les journaux du serveur (16i) et du programme du PC (16o à 16q), et les anomalies à signaler, sans les corriger. Les textes affichés restent en français jusqu'aux lots 17.
 - **Commentaires** : traduits en anglais, sans en ajouter ni en perdre, par le lot qui traite le fichier (16g à 16r). Les lots 16c à 16f n'écrivent en anglais que ceux qu'ils ajoutent ou modifient. Les libellés des tests (noms de cas, messages d'échec) comptent comme des commentaires. Garder les renvois vers `memoire/`.
@@ -196,7 +196,7 @@ cargo test --locked
 ### Lot 16g. Serveur : socle, configuration, ligne de commande
 
 - **But** : noms internes, noms de fichiers et commentaires du socle en anglais, commandes comprises.
-- **Dépend de** : lots 16f et 2, terminés. Le dernier commit de lot attendu est `Lot 2 terminé`.
+- **Dépend de** : lots 16f, 2 et 26, terminés. Le dernier commit de lot attendu est `Lot 26 terminé`.
 - **Fichiers** (environ 1 500 lignes) : `serveur/main.go`, `config.go`, `base.go`, `api.go`, `jetons.go`, `acces.go`, `debit.go`, `gw2.go` ; commandes appelées par `serveur/local.sh`, `bout-en-bout.sh` et `Containerfile` (`CMD`). Tests : seulement ce qu'il faut pour compiler.
 - **Méthode** : `git mv` pour les fichiers, `gopls rename` si disponible, sinon par identifiant, en compilant souvent.
 - **Attention** : les commentaires SQL des migrations déjà écrites ne changent pas. Les textes de l'aide et des erreurs de la ligne de commande restent français jusqu'au lot 17h ; seuls les noms de commandes changent.
@@ -497,25 +497,12 @@ Règles communes : fichiers désignés par leur nom actuel, le nouveau se lit da
 - **Affichage** : Legendary Insight, Unstable Fractal Essence, Boneskinner Ritual Vial, titres de CM ; icône, nombre, date des données, visibles de tous. **Recommandé, pas validé** : lien vers la page du compte pour les connectés seulement ; sans connexion, compteurs une seule fois, sur le personnage le plus joué de la rencontre. Le choix se fait dans la réponse du serveur, qui ne dit pas pourquoi les autres personnages n'en ont pas.
 - **Fini quand** : réponse sans session sans lien, ni nom de compte, ni compteurs en double pour un joueur à deux personnages ; tests avec un faux serveur (réponse normale, profil absent, panne, lenteur, JSON invalide) ; importation ni retardée ni en échec ; pas de second appel avant 24 h, ni avec deux exemplaires ; aucun appel pour un anon ; aucune requête du navigateur vers killproof.me ; captures sans anomalie.
 
-## Lot 26. Retrait de la limitation de guilde
-
-- **But** : tout compte vérifié s'inscrit, associe un PC et envoie des logs, avec ou sans guilde.
-- **Dépend de** : lot 2, terminé. Recommandé après le lot 4, qui réécrit une partie des mêmes pages. Mise en ligne seulement après le lot 27.
-- **Lire** : [compte-utilisateur.md](compte-utilisateur.md), « Ouverture à tous les joueurs » et « API ».
-- **Fichiers, serveur** : `serveur/config.go:31` et `:91` (`GUILDS`), `comptes.go:35` (`ouverte`), `acces.go:21` (`errGuilde`), `:27` (`admises`), `:91` (`noterEnvoi`), `:118` (`guildesDe`), `:126` (`guildesLisibles`), `:141` (`peutEnvoyer`), `:154` (`enregistrerGuildes`), `profil.go:158-190` et `:261` (`registerUnverified`), `classement.go:54-103`, `initial_account.go:140` ; textes de guilde et contrôles d'accès restants dans `api.go` et `details.go` ; `local.sh:137` et `:144`.
-- **Fichiers, site** : `src/pages/compte/index.astro` (textes et profil, `:14` à `:273` et `:373`), `src/pages/historique/index.astro:10`, `:19`, `:28`, `src/lib/historique.js:9`, `:10`, `:19` (messages), `src/fonctions.js:24`. Programme du PC : textes « de la guilde » de `Cargo.toml`, `fenetre.rs` et `systeme/linux.rs`.
-- **Tests** : `serveur/profil_test.go` (`TestCreationWithoutGuild`, `TestGuildePortee`, `TestDoublonsEtDeparts`, `TestClassement`, `TestAppartenance`), `comptes_test.go` (`TestGuilde`), `initial_account_test.go:214`, `serveur_test.go:107`, `serveur/bout-en-bout.sh:40-104` ; `tests/historique.test.mjs:103`, `session.test.mjs:102`, `serveur-simule.mjs`.
-- **À garder** : preuve du compte GW2, étiquette donnée par la guilde représentée, classement facultatif. Une guilde choisie doit toujours être une des siennes.
-- **Attention** : une preuve sans guilde révoque aujourd'hui les appareils : elle doit les prolonger comme une autre, tant que la règle de remplacement n'est pas tranchée. Un inconnu sans guilde doit être enregistré. Le rappel « à classer » devient une proposition, pas un avertissement. Retirer les codes `not_in_guild` et `no_guild_allowed` du serveur, du site et du programme du PC. Aucune migration obligatoire ; les anciens envois ne connaissent que les guildes admises à l'époque.
-- **Documentation** : `serveur/LISEZMOI.md` (`GUILDS`, compte initial, refus d'un envoi, exemples), [historique.md](historique.md), [compte-utilisateur.md](compte-utilisateur.md).
-- **Fini quand** : tests d'un joueur sans guilde et d'un joueur d'une guilde quelconque (création, association, envoi, combat visible de tous), d'un départ de toutes ses guildes (appareils gardés), d'un compte non vérifié toujours refusé, d'une guilde étrangère refusée au classement ; plus aucun `GUILDS` hors de l'historique des décisions ; contrôles du serveur, du site et du programme du PC, et `bout-en-bout.sh`, passent.
-
 ## Lot 27. Garde-fous contre les abus
 
 **Exigé avant la mise en ligne** : l'inscription est ouverte à tous. Valeurs à trancher par le responsable ([compte-utilisateur.md](compte-utilisateur.md), « À trancher ») ; toutes réglables par variable d'environnement.
 
 - **But** : qu'un compte ne puisse ni remplir le disque, ni bloquer la conversion des autres, et qu'on puisse l'arrêter.
-- **Dépend de** : lot 26 ; valeurs des quotas et seuils.
+- **Dépend de** : lot 26, terminé ; valeurs des quotas et seuils.
 - **Lire** : [compte-utilisateur.md](compte-utilisateur.md), « Ouverture à tous les joueurs » et « Identité et sessions » ; [historique.md](historique.md), « Choisi par nous ».
 - **Fichiers** : `serveur/api.go:211` (`envoyer`) et `:293` (`dejaRecu`), `comptes.go` (`associer`, `echanger`), `file.go:94` (`prendre`), `jetons.go`, `profil.go:122` (`detacher`), `:261` (`registerUnverified`) et `:381` (`confirmer`), `main.go` (commandes), `config.go`, `base.go` (migration : blocage), `gw2_arcdps_loader/src/client.rs` et `envoi.rs` (nouveaux refus), textes du site, `serveur/LISEZMOI.md`.
 - **Quota par compte** : envois et volume par période, comptés en base. La limite actuelle est par jeton (`api.go:213`) : associer plusieurs PC la multiplie.

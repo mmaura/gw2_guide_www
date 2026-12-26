@@ -110,8 +110,8 @@ test("clé effacée pendant la connexion", async () => {
 
 test("refus et serveur absent", async () => {
   const b = await banc();
-  b.serveur = (a) => a === "POST /api/email-links" && [{ code: "not_in_guild" }, 403];
-  await echoue(b.h.associerCourriel(COURRIEL), "not_in_guild");
+  b.serveur = (a) => a === "POST /api/email-links" && [{ code: "already_verified" }, 409];
+  await echoue(b.h.associerCourriel(COURRIEL), "already_verified");
   b.serveur = () => { throw new TypeError("Failed to fetch"); };
   await echoue(b.h.associerCourriel(COURRIEL), "server_unreachable");
   b.serveur = () => ["Bad gateway", 502];

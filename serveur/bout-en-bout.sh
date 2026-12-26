@@ -8,7 +8,7 @@ set -eu
 [ $# -gt 0 ] || { sed -n '2,7p' "$0"; exit 1; }
 ici=$(cd "$(dirname "$0")" && pwd)
 # Les réglages du vrai serveur, s'ils sont dans l'environnement, ne servent pas ici.
-unset GUILDS ALLOWED_ORIGINS SITE_URL MAIL_MODE SMTP_HOST SMTP_PORT SMTP_FROM SMTP_USER SMTP_PASSWORD SMTP_PASSWORD_FILE SMTP_DISABLE_TLS GW2_API_URL
+unset ALLOWED_ORIGINS SITE_URL MAIL_MODE SMTP_HOST SMTP_PORT SMTP_FROM SMTP_USER SMTP_PASSWORD SMTP_PASSWORD_FILE SMTP_DISABLE_TLS GW2_API_URL
 # Never the settings file of the developer: it holds a real API key.
 export ENV_FILE=/dev/null
 export CONTAINER_NAME=gw2-historique-essai SERVER_PORT="${SERVER_PORT:-8799}" MAIL_PORT="${MAIL_PORT:-8798}"
@@ -37,13 +37,12 @@ demarrer() {
 	done
 }
 sql() { local_ psql -Atqc "$1"; }
-# Verified sender, member of the only allowed guild, with a site session (token 1).
+# Verified sender without any guild, with a site session (token 1).
 # Only the token hash goes through the command line.
 nouveau_jeton() {
 	token=gw2h_$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
 	printf 'Authorization: Bearer %s\n' "$token" >"$tmp/entete"
 	sql "INSERT INTO accounts (gw2_id, name, membership_verified_at, email, password_hash) VALUES ('SENDER', 'Sender.5678', now(), 'sender@exemple.test', 'x');
-		INSERT INTO account_guilds (account_id, guild_id) SELECT id, '$guild' FROM accounts WHERE gw2_id = 'SENDER';
 		INSERT INTO tokens (kind, account_id, name, scopes, secret_hash, expires_at)
 			SELECT 'password', id, 'Sender', '{upload,manage}', '$(printf %s "$token" | sha256sum | cut -d ' ' -f 1)', now() + interval '1 day'
 			FROM accounts WHERE gw2_id = 'SENDER'"
@@ -60,9 +59,7 @@ attendre() { # tous les logs de 1 à $1
 	done
 }
 
-guild=AAAAAAAA-0000-0000-0000-000000000001 # fictive
 effacer
-export GUILDS="$guild"
 demarrer a
 nouveau_jeton
 controle "sans jeton : lecture" "$(code "$api/fights")" 200
@@ -103,12 +100,11 @@ effacer
 # Vrai serveur de mails, avec des valeurs fictives : réglages transmis, mot de passe caché.
 mdp=essai-$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')
 (
-	unset GUILDS
 	export SITE_URL=https://exemple.test SMTP_HOST=smtp.exemple.test SMTP_PORT=465 \
 		SMTP_FROM='Portail <robot@exemple.test>' SMTP_USER=robot SMTP_PASSWORD="$mdp"
 	demarrer smtp
 )
-controle "preuve du compte GW2 fermée sans guilde" "$(code -X POST "$api/challenges")" 403
+controle "preuve du compte GW2 ouverte sans réglage de guilde" "$(code -X POST "$api/challenges")" 200
 controle "réglages SMTP transmis" "$(podman exec "$CONTAINER_NAME" printenv SITE_URL SMTP_HOST SMTP_PORT SMTP_USER | tr '\n' ' ')" "https://exemple.test smtp.exemple.test 465 robot "
 controle "mot de passe SMTP lisible par le serveur seul" "$(podman exec "$CONTAINER_NAME" cat "/run/secrets/$CONTAINER_NAME-mails-mdp")" "$mdp"
 controle "mot de passe SMTP absent du conteneur et du journal" "$( (podman inspect "$CONTAINER_NAME"; podman logs "$CONTAINER_NAME") 2>&1 | grep -cF "$mdp" || true)" 0

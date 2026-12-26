@@ -32,20 +32,9 @@ func lireJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	return true
 }
 
-func (a *API) ouverte(w http.ResponseWriter) bool {
-	if len(a.config.Guildes) == 0 {
-		erreurCode(w, http.StatusForbidden, "no_guild_allowed", "no guild is allowed on this server")
-		return false
-	}
-	return true
-}
-
 // defi donne au navigateur de quoi fabriquer une sous-clé valable ici, une
 // seule fois et quelques minutes.
 func (a *API) defi(w http.ResponseWriter, r *http.Request) {
-	if !a.ouverte(w) {
-		return
-	}
 	defi := secret("")
 	// À la seconde : c'est la précision des dates d'une sous-clé.
 	expire := time.Now().Add(dureeDefi).Truncate(time.Second)
@@ -159,8 +148,8 @@ func (a *API) revoquer(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) associer(w http.ResponseWriter, r *http.Request) {
-	// Sans guilde admise, l'appareil ne pourrait rien envoyer.
-	if err := a.peutEnvoyer(r.Context(), jetonDe(r)); err != nil {
+	// Without a verified account, the device could not upload anything.
+	if err := peutEnvoyer(jetonDe(r)); err != nil {
 		a.echec(w, r, err)
 		return
 	}

@@ -467,7 +467,7 @@ impl Fenetre {
             }
             champ(ui, "Compte", &d.compte);
             paragraphe(ui, "Les logs de combat de ce PC seront envoyés à ce serveur, au nom de ce compte. Ils contiennent les noms de compte de tout le groupe.");
-            note(ui, "Ne continuer que si vous venez de cliquer sur « Associer ce PC » sur le site de la guilde.");
+            note(ui, "Ne continuer que si vous venez de cliquer sur « Associer ce PC » sur le site de l'historique.");
             if d.change {
                 alerte(ui, &format!("Attention : ce n'est pas l'association actuelle. Aujourd'hui, les logs vont à {}, au nom de {}.", v.serveur, v.compte));
                 if v.attente > 0 {

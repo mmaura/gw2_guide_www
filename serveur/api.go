@@ -232,7 +232,7 @@ func (a *API) envoyer(w http.ResponseWriter, r *http.Request) {
 	if !a.permis(w, &a.limiteEnvois, strconv.FormatInt(jeton, 10)) {
 		return
 	}
-	if err := a.peutEnvoyer(r.Context(), jetonDe(r)); err != nil {
+	if err := peutEnvoyer(jetonDe(r)); err != nil {
 		a.echec(w, r, err)
 		return
 	}

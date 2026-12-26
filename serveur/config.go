@@ -28,7 +28,6 @@ type Config struct {
 
 	BD            string // adresse PostgreSQL, mot de passe compris : ne jamais l'afficher
 	APIGW2        string
-	Guildes       []string // identifiants admis à se connecter par le site
 	DureeSite     time.Duration
 	DureeAppareil time.Duration
 	DemandesParIP int
@@ -87,9 +86,6 @@ func lireConfig() (Config, error) {
 	}
 	for _, o := range liste("ALLOWED_ORIGINS") {
 		c.Origines = append(c.Origines, strings.TrimSuffix(o, "/"))
-	}
-	for _, g := range liste("GUILDS") {
-		c.Guildes = append(c.Guildes, strings.ToUpper(g))
 	}
 	for _, p := range liste("TRUSTED_PROXIES") {
 		reseau, err := netip.ParsePrefix(p)

@@ -1,6 +1,6 @@
 # Compte utilisateur : contrat entre le site et le serveur
 
-**Ce fichier décrit la cible.** Comptes vérifiés, coffre et appareils sont en place, mais le code réserve encore l'inscription, l'envoi et la lecture aux guildes admises (`GUILDS`) ; il n'archive et ne masque rien. Lots 2 à 4, 7 à 11, 26 et 27 de [a-faire.md](a-faire.md).
+**Ce fichier décrit la cible.** Comptes vérifiés, coffre et appareils sont en place, avec inscription et envoi ouverts à tout compte vérifié ; mais la page Historique demande encore une connexion, et le code n'archive et ne masque rien. Lots 3, 4, 7 à 11 et 27 de [a-faire.md](a-faire.md).
 
 Clé API dans le navigateur et preuve par sous-clé : [compte-api.md](compte-api.md), [historique.md](historique.md).
 
@@ -23,21 +23,21 @@ Le 26 décembre 2026 :
 - **Pas d'administration** : ni rôle, ni jeton, ni envoi à part. Le responsable du projet est un utilisateur comme les autres ; les tâches du serveur se font en ligne de commande.
 - Le serveur de mails se règle par variables d'environnement : [serveur/LISEZMOI.md](../serveur/LISEZMOI.md).
 
-## Ouverture à tous les joueurs (décidé le 26 décembre 2026, à faire)
+## Ouverture à tous les joueurs (décidé et codé le 26 décembre 2026, lot 26)
 
 - **La limitation de guilde est levée.** Tout joueur ayant un compte vérifié (mail confirmé et compte GW2 prouvé par la clé) peut s'inscrire, associer un PC et envoyer des logs, quelle que soit sa guilde, ou sans guilde. La preuve du compte GW2 reste obligatoire.
 - La guilde est une **étiquette facultative** du combat (classement, filtre futur), jamais une condition d'accès ni de visibilité. Un combat sans guilde est visible comme les autres ; ne pas le classer n'est pas une anomalie.
-- La liste `GUILDS` disparaît, sans remplaçant.
+- La liste des guildes admises (`GUILDS`) a disparu, sans remplaçant.
 - **Exigé avant la mise en ligne** : garde-fous contre les abus, absents du code (lot 27 de [a-faire.md](a-faire.md)). **Recommandé** : que le remplacement par « anon » soit prêt aussi (lots 10 et 11).
-- **Vérifié dans le code** : aujourd'hui, `GUILDS` vide ferme le serveur (`serveur/comptes.go`, `ouverte`). Un combat sans guilde est visible de tous depuis le lot 2. Aucune migration obligatoire : `uploads.guild_id` accepte déjà l'absence de guilde.
-- **Déduit, à confirmer** : toutes les guildes du compte GW2 sont enregistrées, puisqu'il n'y a plus de liste pour les filtrer. Le dire au joueur.
+- **Vérifié par les tests** : un joueur sans guilde, ou d'une guilde quelconque, crée son compte, associe un PC et envoie ; ses combats sont visibles de tous. Aucune migration. Les envois d'avant le lot 26 ne connaissent que les guildes admises à l'époque.
+- **Validé par le responsable** (26 décembre 2026) : toutes les guildes du compte GW2 sont enregistrées, puisqu'il n'y a plus de liste pour les filtrer. La page du compte le dit au joueur. Pour en changer : `recordedGuilds` (`serveur/acces.go`) et les textes de `src/pages/compte/index.astro` (`GUILDS_RECORDED`, « Nous voyons »).
 
 ### À trancher
 
 Propositions, rien n'est décidé :
 
 - **Quotas et seuils** : envois et volume par compte, nombre d'appareils, taille de la file, espace disque minimal. Aucune valeur choisie.
-- **Prolongation des appareils** : elle dépend aujourd'hui de la preuve d'appartenance. Proposé : prolonger à chaque envoi accepté, tant que le compte est vérifié et non bloqué. En attendant, la preuve du compte GW2 prolonge, avec ou sans guilde.
+- **Prolongation des appareils** : elle dépend aujourd'hui de la preuve du compte GW2, avec ou sans guilde. Proposé : prolonger à chaque envoi accepté, tant que le compte est vérifié et non bloqué.
 - **Conservation** : prévue par guilde active. Recommandé : par compte actif, celui de l'un des expéditeurs du combat ; définir alors ce qui rend un compte actif (preuve par la clé, connexion ou envoi).
 - **Rencontres** : revendication et rôle de la guilde, [rencontres.md](rencontres.md), « À trancher ».
 
@@ -129,7 +129,7 @@ Le mot de passe ne quitte jamais le navigateur. Le serveur ne garde de la preuve
 
 Prouver un compte GW2 par la clé n'ouvre pas de session et ne donne aucun jeton : [historique.md](historique.md), « Preuve du compte GW2 ».
 
-N'avoir aucune guilde ne révoque rien et ne refuse rien (à faire, lot 26 : le code révoque encore les appareils et répond 403 `not_in_guild`).
+N'avoir aucune guilde ne révoque rien et ne refuse rien.
 
 ## API
 

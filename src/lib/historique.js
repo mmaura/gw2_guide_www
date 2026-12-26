@@ -10,8 +10,6 @@ export const MESSAGES_HISTORIQUE = {
   internal_error: SERVER_DOWN,
   database_unavailable: SERVER_DOWN,
   invalid_token: "La session a pris fin. Se reconnecter pour continuer.",
-  not_in_guild: "Ce compte Guild Wars 2 n'est membre d'aucune guilde admise sur ce site.",
-  no_guild_allowed: "Aucune guilde n'est encore admise sur ce site : la vérification des comptes est fermée.",
   bad_request: NOT_UNDERSTOOD,
   invalid_parameter: NOT_UNDERSTOOD,
   invalid_challenge: "La demande a expiré. Réessayer.",
@@ -21,7 +19,7 @@ export const MESSAGES_HISTORIQUE = {
   device_not_found: "Cet appareil est déjà révoqué.",
   insufficient_scope: "Cette action demande d'être connecté avec son adresse mail et son mot de passe.",
   account_not_verified: "Cette action demande un compte vérifié : adresse mail confirmée et mot de passe créé.",
-  membership_expired: "L'appartenance à la guilde est à vérifier de nouveau : enregistrer sa clé API, puis revenir sur cette page.",
+  membership_expired: "Ce compte Guild Wars 2 est à vérifier de nouveau : enregistrer sa clé API, puis revenir sur cette page.",
   different_account: MESSAGES.different_account,
   invalid_credentials: "Adresse mail ou mot de passe incorrect.",
   password_too_short: "Le mot de passe doit faire au moins 12 caractères.",
@@ -43,11 +41,25 @@ const RETRY_MESSAGES = {
   one: "Trop de demandes. Réessayer dans {count} minute.",
   other: "Trop de demandes. Réessayer dans {count} minutes.",
 };
-const minutePlural = new Intl.PluralRules("fr");
+const plural = new Intl.PluralRules("fr");
+const withCount = (messages, count) => (messages[plural.select(count)] ?? messages.other).replace("{count}", count);
 function explainWait(seconds) {
   const count = Math.ceil(seconds / 60);
-  return (RETRY_MESSAGES[minutePlural.select(count)] ?? RETRY_MESSAGES.other).replace("{count}", count);
+  return withCount(RETRY_MESSAGES, count);
 }
+
+const GUILD_COUNT_MESSAGES = {
+  none: "Aucune guilde n'est connue pour ce compte. Ce n'est pas un problème : tout fonctionne sans guilde.",
+  one: "{count} guilde de ce compte est enregistrée. Elle sert seulement à classer vos combats.",
+  other: "{count} guildes de ce compte sont enregistrées. Elles servent seulement à classer vos combats.",
+};
+const ASSIGNMENT_MESSAGES = {
+  one: "{count} combat peut être classé dans une de vos guildes, si vous le souhaitez.",
+  other: "{count} combats peuvent être classés dans une de vos guildes, si vous le souhaitez.",
+};
+export const describeGuildCount = (count) => (count ? withCount(GUILD_COUNT_MESSAGES, count) : GUILD_COUNT_MESSAGES.none);
+export const describeAssignments = (count) => withCount(ASSIGNMENT_MESSAGES, count);
+
 export function expliquer({ code, retryAfter }) {
   if (code === "rate_limited" && retryAfter > 0) return explainWait(retryAfter);
   for (const messages of [MESSAGES_HISTORIQUE, MESSAGES]) if (Object.hasOwn(messages, code)) return messages[code];

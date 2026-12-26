@@ -172,7 +172,7 @@ func (a *API) profil(w http.ResponseWriter, r *http.Request) {
 // appartenance prouve de nouveau les guildes du compte connecté.
 func (a *API) appartenance(w http.ResponseWriter, r *http.Request) {
 	var q accountProof
-	if !a.ouverte(w) || !lireJSON(w, r, &q) {
+	if !lireJSON(w, r, &q) {
 		return
 	}
 	g, ok := a.prouver(w, r, q)
@@ -187,7 +187,7 @@ func (a *API) appartenance(w http.ResponseWriter, r *http.Request) {
 		if _, err := enregistrerCompte(ctx, tx, g); err != nil {
 			return err
 		}
-		return a.enregistrerGuildes(ctx, tx, c.ID, a.admises(*g.Guildes))
+		return a.enregistrerGuildes(ctx, tx, c.ID, recordedGuilds(*g.Guildes))
 	})
 	if err != nil {
 		a.echec(w, r, err)
@@ -205,7 +205,7 @@ func (a *API) demanderCompte(w http.ResponseWriter, r *http.Request) {
 		accountProof
 		Courriel string `json:"email"`
 	}
-	if !a.ouverte(w) || !lireJSON(w, r, &q) {
+	if !lireJSON(w, r, &q) {
 		return
 	}
 	// Checked before the proof, which can be used only once.
@@ -256,35 +256,23 @@ func (a *API) demanderCompte(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// registerUnverified stores a proven GW2 account and its guilds. A verified
+// registerUnverified stores a proven GW2 account and its guilds, if any. A verified
 // account is refused and left untouched: only its own session may change it.
 func (a *API) registerUnverified(ctx context.Context, g compteGW2) (id int64, err error) {
-	guilds := a.admises(*g.Guildes)
 	err = pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
 		var verified bool
 		err := tx.QueryRow(ctx, "SELECT id, password_hash IS NOT NULL FROM accounts WHERE gw2_id = $1 FOR UPDATE", g.ID).Scan(&id, &verified)
-		known := err == nil
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
 		if verified {
 			return errDejaVerifie
 		}
-		if len(guilds) == 0 {
-			// Départ constaté pour un compte connu ; un inconnu n'est pas enregistré.
-			if known {
-				return a.enregistrerGuildes(ctx, tx, id, nil)
-			}
-			return nil
-		}
 		if id, err = enregistrerCompte(ctx, tx, g); err != nil {
 			return err
 		}
-		return a.enregistrerGuildes(ctx, tx, id, guilds)
+		return a.enregistrerGuildes(ctx, tx, id, recordedGuilds(*g.Guildes))
 	})
-	if err == nil && len(guilds) == 0 {
-		err = errGuilde
-	}
 	return id, err
 }
 

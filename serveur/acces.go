@@ -10,22 +10,23 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Droits d'un joueur, tirés de ses guildes. Règles : memoire/compte-utilisateur.md.
+// Who may upload, and the guilds of a player. A guild only labels fights: it is
+// never a condition of access. Rules: memoire/compte-utilisateur.md.
 
 // dureeAppartenance : au-delà, la clé API doit prouver de nouveau les guildes.
 const dureeAppartenance = 30 * 24 * time.Hour
 
 var (
 	errAppartenance = refus{http.StatusForbidden, "membership_expired", "guild membership must be proved again with the API key"}
-	errGuilde       = refus{http.StatusForbidden, "not_in_guild", "this account is not a member of an allowed guild"}
 	errNonVerifie   = refus{http.StatusForbidden, "account_not_verified", "uploading logs requires a verified account"}
 )
 
-// admises garde, en majuscules, les seules guildes qui ont un historique ici.
-// Les autres guildes d'un joueur ne sont pas enregistrées.
-func (a *API) admises(guildes []string) (l []string) {
-	for _, g := range guildes {
-		if g = strings.ToUpper(g); slices.Contains(a.config.Guildes, g) && !slices.Contains(l, g) {
+// recordedGuilds decides which guilds of a player are stored: all of them, in
+// upper case, since labelling needs them. To store fewer, change only this
+// function and the texts of the account page that tell the player.
+func recordedGuilds(guilds []string) (l []string) {
+	for _, g := range guilds {
+		if g = strings.ToUpper(g); !slices.Contains(l, g) {
 			l = append(l, g)
 		}
 	}
@@ -33,7 +34,7 @@ func (a *API) admises(guildes []string) (l []string) {
 }
 
 // guildeDuLog est la guilde que l'expéditeur portait en jeu, s'il en était
-// membre à l'envoi, ou sa seule guilde admise. Vide : c'est à lui de choisir.
+// membre à l'envoi, ou sa seule guilde. Vide : il peut en choisir une.
 func guildeDuLog(nom *string, membre []string, portees map[string]string) string {
 	if nom != nil {
 		if portee := strings.ToUpper(portees[*nom]); slices.Contains(membre, portee) {
@@ -85,14 +86,14 @@ func (a *API) noterEnvoi(ctx context.Context, tx pgx.Tx, log int64, j Jeton) err
 		return err
 	}
 	var nom *string
+	var verified bool
 	var guildes []string
-	if err := tx.QueryRow(ctx, `SELECT name, ARRAY(SELECT guild_id FROM account_guilds
-		WHERE account_id = accounts.id AND guild_id = ANY($2::text[])) FROM accounts WHERE id = $1`,
-		*j.Compte, a.config.Guildes).Scan(&nom, &guildes); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT name, password_hash IS NOT NULL, ARRAY(SELECT guild_id FROM account_guilds
+		WHERE account_id = accounts.id) FROM accounts WHERE id = $1`, *j.Compte).Scan(&nom, &verified, &guildes); err != nil {
 		return err
 	}
-	if len(guildes) == 0 {
-		return errGuilde // départ constaté pendant l'envoi
+	if !verified {
+		return errNonVerifie // account deleted during the upload
 	}
 	// Renvoyé par le même joueur : un log déjà attribué ne change plus. Sinon,
 	// l'envoi compte de nouveau, par exemple après avoir prouvé une autre guilde.
@@ -104,18 +105,17 @@ func (a *API) noterEnvoi(ctx context.Context, tx pgx.Tx, log int64, j Jeton) err
 	return etiqueter(ctx, tx, log)
 }
 
-// guildesDe rend les guildes encore admises d'un compte et la date de leur preuve.
+// guildesDe rend les guildes d'un compte et la date de leur preuve.
 // Inside a transaction, e must be that transaction: asking the pool for a second
 // connection while holding one blocks everybody once the pool is empty.
 func (a *API) guildesDe(ctx context.Context, e executeur, compte int64) (guildes []string, prouveesLe time.Time, err error) {
 	err = e.QueryRow(ctx, `SELECT membership_verified_at, ARRAY(SELECT guild_id FROM account_guilds
-		WHERE account_id = accounts.id AND guild_id = ANY($2::text[])) FROM accounts WHERE id = $1`,
-		compte, a.config.Guildes).Scan(&prouveesLe, &guildes)
+		WHERE account_id = accounts.id) FROM accounts WHERE id = $1`, compte).Scan(&prouveesLe, &guildes)
 	return
 }
 
-// guildesLisibles returns the guilds to which this token may assign fights.
-// Reading fights needs none: it is public.
+// guildesLisibles returns the guilds to which this token may assign fights,
+// possibly none. Reading fights needs none: it is public.
 func (a *API) guildesLisibles(ctx context.Context, e executeur, j Jeton) ([]string, error) {
 	guildes, prouveesLe, err := a.guildesDe(ctx, e, *j.Compte)
 	switch {
@@ -123,27 +123,21 @@ func (a *API) guildesLisibles(ctx context.Context, e executeur, j Jeton) ([]stri
 		return nil, err
 	case time.Since(prouveesLe) > dureeAppartenance:
 		return nil, errAppartenance
-	case len(guildes) == 0:
-		return nil, errGuilde
 	}
 	return guildes, nil
 }
 
 // peutEnvoyer est contrôlé à chaque envoi. La date de la preuve n'y compte pas :
 // un PC continue d'envoyer même si son joueur ne passe pas par le site.
-func (a *API) peutEnvoyer(ctx context.Context, j Jeton) error {
+func peutEnvoyer(j Jeton) error {
 	if !j.Verifie {
 		return errNonVerifie
 	}
-	guildes, _, err := a.guildesDe(ctx, a.base, *j.Compte)
-	if err == nil && len(guildes) == 0 {
-		err = errGuilde
-	}
-	return err
+	return nil
 }
 
-// enregistrerGuildes note les guildes prouvées. Sans guilde admise, le joueur
-// est parti : ses appareils s'arrêtent.
+// enregistrerGuildes stores the proven guilds, possibly none, and extends the
+// devices: the proof of the GW2 account is what counts, not the guilds.
 func (a *API) enregistrerGuildes(ctx context.Context, tx pgx.Tx, compte int64, guildes []string) error {
 	if _, err := tx.Exec(ctx, "UPDATE accounts SET membership_verified_at = now() WHERE id = $1", compte); err != nil {
 		return err
@@ -151,17 +145,13 @@ func (a *API) enregistrerGuildes(ctx context.Context, tx pgx.Tx, compte int64, g
 	if _, err := tx.Exec(ctx, "DELETE FROM account_guilds WHERE account_id = $1", compte); err != nil {
 		return err
 	}
-	if len(guildes) == 0 {
-		_, err := tx.Exec(ctx, "UPDATE tokens SET revoked_at = now() WHERE account_id = $1 AND kind = 'device' AND revoked_at IS NULL", compte)
-		return err
-	}
 	if _, err := tx.Exec(ctx, "INSERT INTO account_guilds (account_id, guild_id) SELECT $1, unnest($2::text[])", compte, guildes); err != nil {
 		return err
 	}
-	if err := classerSeules(ctx, tx, compte, a.config.Guildes); err != nil {
+	if err := classerSeules(ctx, tx, compte); err != nil {
 		return err
 	}
-	// Appartenance prouvée : les appareils encore actifs sont prolongés.
+	// Only devices still active are extended.
 	_, err := tx.Exec(ctx, "UPDATE tokens SET expires_at = $2 WHERE account_id = $1 AND kind = 'device' AND "+jetonActif,
 		compte, time.Now().Add(a.config.DureeAppareil))
 	return err

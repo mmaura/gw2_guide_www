@@ -5,7 +5,7 @@ Reçoit les logs arcdps, les convertit avec [Elite Insights](https://github.com/
 ```bash
 sh serveur/local.sh construire             # teste le code et construit l'image
 sh serveur/local.sh tester                 # tests Go, avec un PostgreSQL jetable
-GUILDS=<id> sh serveur/local.sh lancer    # http://127.0.0.1:8787, avec son PostgreSQL
+sh serveur/local.sh lancer                 # http://127.0.0.1:8787, avec son PostgreSQL
 sh serveur/local.sh jeton lister
 sh serveur/local.sh jeton revoquer <id>
 sh serveur/local.sh log relancer-echecs    # après une mise à jour d'Elite Insights
@@ -18,20 +18,20 @@ sh serveur/bout-en-bout.sh <log.zevtc>...  # contrôle l'image avec de vrais log
 
 Contrôler le détail des combats sur de vraies conversions : `TestDetailsReels` compare les tranches aux totaux d'Elite Insights, si `DETAILS_JSON` désigne des fichiers `.json.gz`.
 
-Les logs et les JSON sont dans `serveur/donnees/`, la base dans le volume podman `gw2-historique-bd`. PostgreSQL n'a aucun port ouvert ; son mot de passe, tiré au hasard au premier lancement, est dans les secrets de podman. Sans `GUILDS`, aucun compte ne peut être créé.
+Les logs et les JSON sont dans `serveur/donnees/`, la base dans le volume podman `gw2-historique-bd`. PostgreSQL n'a aucun port ouvert ; son mot de passe, tiré au hasard au premier lancement, est dans les secrets de podman.
 
 **Mise à jour** : la base migre au démarrage. La version 2 ferme les sessions du site et les appareils. La version 3 reconvertit tous les logs, pour lire la guilde représentée en jeu ; les combats retrouvent leur guilde au fur et à mesure. La version 4 révoque les anciens jetons créés en ligne de commande ; leurs logs restent en base, sans guilde, tant qu'un membre ne les envoie pas aussi.
 
-**Compte initial** : si `.env.local`, à la racine du dépôt, contient `GW2_API_KEY` (permission `account`) et `FIRST_MAIL`, `lancer` crée ce compte, sans mail. Il faut aussi `GUILDS`, avec une guilde du joueur.
+**Compte initial** : si `.env.local`, à la racine du dépôt, contient `GW2_API_KEY` (permission `account`) et `FIRST_MAIL`, `lancer` crée ce compte, sans mail.
 
 ```bash
-GUILDS=<id> sh serveur/local.sh lancer
+sh serveur/local.sh lancer
 sh serveur/local.sh journal | grep 'initial account'   # password=…
 ```
 
 Se connecter sur le site avec cette adresse et ce mot de passe, puis en choisir un autre. D'ici là, chaque démarrage en affiche un nouveau et annule l'ancien ; ensuite, plus rien n'est tiré ni affiché. C'est la seule exception à la règle « aucun secret dans un journal » : dans ce cas, le journal est supprimé avec le conteneur au lieu d'aller dans celui du système. La clé ne va qu'à `api.guildwars2.com`. Si l'API est en panne, le serveur démarre quand même : relancer plus tard. Détails : [memoire/compte-utilisateur.md](../memoire/compte-utilisateur.md).
 
-**Essayer les mails** : `MAIL_MODE=test GUILDS=<id> sh serveur/local.sh lancer` ajoute [Mailpit](https://mailpit.axllent.org), un faux serveur de mails. Rien ne sort du PC, les mails se lisent sur <http://127.0.0.1:8025>.
+**Essayer les mails** : `MAIL_MODE=test sh serveur/local.sh lancer` ajoute [Mailpit](https://mailpit.axllent.org), un faux serveur de mails. Rien ne sort du PC, les mails se lisent sur <http://127.0.0.1:8025>.
 
 Pour voir la page du site avec ce serveur : `npm run dev`, puis <http://localhost:4321/historique/>.
 
@@ -57,7 +57,7 @@ Jeton dans `Authorization: Bearer <jeton>`, avec la portée indiquée. Portée �
 
 Preuve du compte GW2 : [memoire/historique.md](../memoire/historique.md). Association : [memoire/programme-pc.md](../memoire/programme-pc.md). Comptes vérifiés, sessions, coffre, combats à classer, droits de lecture et d'envoi, avec leurs routes : [memoire/compte-utilisateur.md](../memoire/compte-utilisateur.md). Tout jeton est lié à un compte et vient du site : la ligne de commande sait seulement les lister et les révoquer.
 
-Refus d'un envoi : 401 jeton, 403 compte non vérifié ou sans guilde admise, 413 trop gros, 422 pas un log arcdps complet, 429 trop d'envois (`Retry-After`).
+Refus d'un envoi : 401 jeton, 403 compte non vérifié, 413 trop gros, 422 pas un log arcdps complet, 429 trop d'envois (`Retry-After`).
 
 ```bash
 curl -H "Authorization: Bearer $JETON" --data-binary @combat.zevtc http://127.0.0.1:8787/api/logs
@@ -71,10 +71,9 @@ curl -H "Authorization: Bearer $JETON" --data-binary @combat.zevtc http://127.0.
 | `DATABASE_URL_FILE` | | fichier contenant l'adresse PostgreSQL (`postgres://…`) : à préférer |
 | `DATABASE_URL` | | la même adresse, en clair dans l'environnement |
 | `DATA_DIR` | `donnees` (`/donnees` dans l'image) | logs et JSON |
-| `GUILDS` | aucune | identifiants des guildes admises, séparés par des virgules ; vide, aucun compte GW2 ne peut être prouvé, donc aucun compte créé |
 | `INITIAL_ACCOUNT_FILE` | | serveur local seulement, écrit par `local.sh` : adresse mail, puis sous-clé, une par ligne ; refusé si une des `ALLOWED_ORIGINS` n'est pas ce PC |
 | `SITE_TOKEN_DAYS` | 30 | durée d'une session du site |
-| `DEVICE_TOKEN_DAYS` | 30 | durée d'un appareil, prolongée quand le joueur prouve son appartenance à la guilde sur le site |
+| `DEVICE_TOKEN_DAYS` | 30 | durée d'un appareil, prolongée quand le joueur prouve de nouveau son compte GW2 sur le site, avec ou sans guilde |
 | `REQUESTS_PER_MINUTE` | 20 | demandes par minute et par adresse IP, pour les routes sans jeton et les codes d'association |
 | `TRUSTED_PROXIES` | aucun | réseaux des proxys dont `X-Forwarded-For` est cru, comme `10.42.0.0/16` |
 | `GW2_API_URL` | `https://api.guildwars2.com` | remplaçable pour les tests |
@@ -95,12 +94,11 @@ curl -H "Authorization: Bearer $JETON" --data-binary @combat.zevtc http://127.0.
 | `LOG_UPLOADS_PER_MINUTE` | 60 | envois par minute et par jeton |
 | `FIGHT_TOLERANCE_SECONDS` | 10 | écart de début accepté entre deux logs du même combat |
 
-`local.sh` lit `GUILDS`, `ALLOWED_ORIGINS` (défaut `http://localhost:4321`), et pour le PC seulement `SERVER_PORT` (8787), `HOST_DATA_DIR` (dossier des logs et des JSON), `CONTAINER_NAME` (nom), `SERVER_IMAGE`, `MAIL_MODE`, `MAIL_PORT` et `ENV_FILE` (autre fichier que `.env.local`, pour les essais ; `GW2_API_URL` n'est lu qu'avec lui). Il transmet `SITE_URL` (défaut : la première origine) et les `SMTP_*` ; le mot de passe passe par un secret de podman.
+`local.sh` lit `ALLOWED_ORIGINS` (défaut `http://localhost:4321`), et pour le PC seulement `SERVER_PORT` (8787), `HOST_DATA_DIR` (dossier des logs et des JSON), `CONTAINER_NAME` (nom), `SERVER_IMAGE`, `MAIL_MODE`, `MAIL_PORT` et `ENV_FILE` (autre fichier que `.env.local`, pour les essais ; `GW2_API_URL` n'est lu qu'avec lui). Il transmet `SITE_URL` (défaut : la première origine) et les `SMTP_*` ; le mot de passe passe par un secret de podman.
 
 Exemple complet, avec des valeurs fictives. Le fichier du mot de passe reste hors du dépôt :
 
 ```bash
-export GUILDS=01234567-89AB-CDEF-0123-456789ABCDEF     # plusieurs : séparées par des virgules
 export ALLOWED_ORIGINS=https://guilde.example SITE_URL=https://guilde.example
 export SMTP_HOST=smtp.guilde.example SMTP_PORT=587
 export SMTP_FROM='Portail de guilde <portail@guilde.example>'
@@ -108,5 +106,3 @@ export SMTP_USER=portail@guilde.example
 export SMTP_PASSWORD_FILE=$HOME/.config/gw2/smtp-mdp
 sh serveur/local.sh lancer
 ```
-
-L'identifiant d'une guilde se trouve avec `https://api.guildwars2.com/v2/guild/search?name=<nom>`.

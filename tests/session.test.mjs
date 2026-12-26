@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { creerCompte, HISTORIQUE, ouvrir } from "../src/lib/compte.js";
-import { creerHistorique, expliquer } from "../src/lib/historique.js";
+import { creerHistorique, describeAssignments, describeGuildCount, expliquer } from "../src/lib/historique.js";
 import { creerServeur } from "./serveur-simule.mjs";
 
 const cle = (c) => `${c.repeat(8)}-${`${c.repeat(4)}-`.repeat(3)}${c.repeat(20)}-${`${c.repeat(4)}-`.repeat(3)}${c.repeat(12)}`;
@@ -98,18 +98,32 @@ test("création refusée : chaque essai refait sa preuve", async () => {
   n.avant = (a) => { if (a === "POST email-links") s.defis.clear(); };
   await echoue(n.h.associerCourriel(COURRIEL), "invalid_challenge");
   n.avant = null;
-  s.guildless.add("Un.1111");
-  await echoue(n.h.associerCourriel(COURRIEL), "not_in_guild");
-  assert.equal(s.comptes.has("Un.1111"), false);
-  s.guildless.clear();
   s.mailWait = 90;
   await assert.rejects(n.h.associerCourriel(COURRIEL), (e) => e.code === "rate_limited" && expliquer(e) === "Trop de demandes. Réessayer dans 2 minutes.");
   s.mailWait = 0;
   assert.equal(s.mails.length, 0);
   await n.h.associerCourriel(COURRIEL);
   assert.equal(s.mails.length, 1);
-  assert.equal(new Set(demandes()).size, 5, "un défi neuf à chaque essai");
+  assert.equal(new Set(demandes()).size, 4, "un défi neuf à chaque essai");
   assert.equal(enregistree(n), A);
+});
+
+test("a player without any guild: account, paired PC, nothing to assign", async () => {
+  const s = nouveauServeur();
+  s.guildless.add("Un.1111");
+  const n = await verifie(s);
+  const profile = await n.h.profil();
+  assert.equal(profile.guild_count, 0);
+  assert.match(describeGuildCount(profile.guild_count), /tout fonctionne sans guilde/);
+  assert.match((await n.h.associer()).adresse, /\/pair\?/);
+  assert.deepEqual(await n.h.aClasser(), { total: 0, fights: [] });
+});
+
+test("guild texts agree with the count", () => {
+  assert.match(describeGuildCount(1), /^1 guilde de ce compte est enregistrée/);
+  assert.match(describeGuildCount(3), /^3 guildes de ce compte sont enregistrées/);
+  assert.match(describeAssignments(1), /^1 combat peut être classé/);
+  assert.match(describeAssignments(2), /^2 combats peuvent être classés/);
 });
 
 test("création : compte déjà vérifié, adresse déjà prise", async () => {

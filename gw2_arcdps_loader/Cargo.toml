@@ -4,7 +4,7 @@ version = "0.2.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
-description = "Envoie les logs arcdps à l'historique de la guilde"
+description = "Envoie les logs arcdps au site d'historique des combats"
 
 [dependencies]
 dunce = "1"

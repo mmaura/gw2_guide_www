@@ -7,11 +7,13 @@ import { HISTORIQUE_API } from "../../config.js";
 // Sans serveur, il ne reste que la clé gardée dans le navigateur.
 const serveur = !!HISTORIQUE_API;
 const OUI = "Oui", NON = "Non";
+// What the server stores is decided by "recordedGuilds" (serveur/acces.go): keep these texts in step.
+const GUILDS_RECORDED = "Toutes les guildes de votre compte Guild Wars 2 sont enregistrées sur notre serveur. Elles servent seulement à classer vos combats.";
 const possibilites = [
   ["Lire les guides, chercher, enregistrer en PDF", OUI, OUI, OUI],
   ["Voir ses succès et points de maîtrise dans les guides", NON, OUI, "Oui, avec sa clé"],
   ...(serveur ? [
-    ["Consulter les combats de ses guildes admises sur ce site", NON, NON, OUI],
+    ["Consulter l'historique des combats", NON, NON, OUI],
     ["Garder sa clé sur le serveur, chiffrée, pour la retrouver sur un autre appareil", NON, NON, OUI],
     ["Envoyer ses combats depuis son PC", NON, NON, OUI],
   ] : []),
@@ -129,7 +131,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
           <p data-si="already-verified"><a class="bouton" href="#connexion">Se connecter</a></p>
           <div data-si="!mdp">
             <h3>Créer un compte</h3>
-            <p>Un compte vérifié sert à consulter et à envoyer vos combats, et à retrouver votre clé API sur tous vos appareils. Il est réservé aux membres des guildes admises sur ce site. Vous en avez déjà un ? <a href="#connexion">Connectez-vous</a>.</p>
+            <p>Un compte vérifié sert à consulter et à envoyer vos combats, et à retrouver votre clé API sur tous vos appareils. Il est ouvert à tous les joueurs, avec ou sans guilde. Vous en avez déjà un ? <a href="#connexion">Connectez-vous</a>.</p>
             <ol>
               <li>Enregistrez votre <a href="#cle-api">clé API</a> : elle montre quel compte Guild Wars 2 est le vôtre.</li>
               <li>Donnez votre adresse mail ici.</li>
@@ -139,7 +141,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
               <div class="champ">
                 <label for="profil-courriel">Adresse mail, pour le compte <strong data-texte="nom"></strong></label>
                 <input type="email" id="profil-courriel" name="courriel" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" aria-describedby="profil-courriel-aide" required>
-                <p class="discret" id="profil-courriel-aide">Notre serveur vérifie que ce compte Guild Wars 2 est bien le vôtre. Il ne reçoit pas votre clé, seulement une clé temporaire.</p>
+                <p class="discret" id="profil-courriel-aide">Notre serveur vérifie que ce compte Guild Wars 2 est bien le vôtre. Il ne reçoit pas votre clé, seulement une clé temporaire. {GUILDS_RECORDED}</p>
               </div>
               <button type="submit" class="primary">Recevoir le lien</button>
             </form>
@@ -162,7 +164,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
             </details>
             <details>
               <summary>Supprimer mon compte</summary>
-              <p>Votre adresse mail, votre mot de passe, la clé gardée sur le serveur et tous vos accès sont effacés, PC associés compris. Votre nom de compte Guild Wars 2 et les combats déjà envoyés restent sur le serveur, à la disposition des guildes qui peuvent les lire. C'est définitif.</p>
+              <p>Votre adresse mail, votre mot de passe, la clé gardée sur le serveur et tous vos accès sont effacés, PC associés compris. Votre nom de compte Guild Wars 2 et les combats déjà envoyés restent sur le serveur, où tout le monde peut lire ces combats. C'est définitif.</p>
               <form data-form="suppression">
                 <input class="invisible" type="email" autocomplete="username" data-texte="courriel" tabindex="-1" aria-hidden="true" readonly>
                 <ChampMotDePasse id="suppression-mdp" libelle="Mot de passe, pour confirmer" />
@@ -175,7 +177,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
         <section class="card" id="a-classer" data-si="mdp a-classer">
           <h2>Combats à classer</h2>
           <p class="compte-message" role="status" tabindex="-1"></p>
-          <p>Pendant ces combats, vous ne représentiez en jeu aucune de vos guildes admises sur ce site. Choisissez à quelle guilde ils vont : tous ses membres pourront les lire. Ce choix est définitif.</p>
+          <p>Pendant ces combats, vous ne représentiez en jeu aucune de vos guildes. Si vous le souhaitez, choisissez dans laquelle les classer. Ce n'est pas obligatoire : classés ou non, tout le monde peut les lire. Une fois fait, le choix est définitif.</p>
           <p class="discret" id="classer-reste"></p>
           <div id="classer-listes"></div>
         </section>
@@ -185,7 +187,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
           <p class="compte-message" role="status" tabindex="-1"></p>
           <p data-si="!mdp">Pour associer un PC, il faut un compte vérifié et être <a href="#connexion">connecté</a> avec son adresse mail et son mot de passe.</p>
           <div data-si="mdp">
-            <p>Associer un PC lui donne le droit d'envoyer vos combats, rien d'autre. Les combats envoyés peuvent être lus par la guilde que vous représentiez en jeu, ou que vous aurez choisie. Lancez d'abord <strong>gw2_arcdps_loader</strong> sur ce PC : voir <a href="#import">la notice</a>.</p>
+            <p>Associer un PC lui donne le droit d'envoyer vos combats, rien d'autre. Tout le monde peut lire les combats envoyés, avec les noms des personnages ; les noms de compte sont réservés aux joueurs connectés. Lancez d'abord <strong>gw2_arcdps_loader</strong> sur ce PC : voir <a href="#import">la notice</a>.</p>
             <p class="compte-boutons"><button type="button" class="primary" data-action="associer">Associer ce PC</button></p>
             <p id="lien-programme" hidden><a target="_blank" rel="noopener noreferrer">Continuer dans gw2_arcdps_loader</a> <span class="discret">Lien valable deux minutes, une seule fois.</span></p>
             <h3>Accès en cours</h3>
@@ -243,8 +245,8 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
       <ul>
         <li>Fermer la fenêtre n'arrête pas le programme : son icône reste près de l'horloge. Sur les bureaux Linux sans cette zone, comme GNOME, lancez-le de nouveau pour revoir la fenêtre.</li>
         <li>Flèche dorée : tout va bien. Deux barres grises : en pause. Point d'exclamation rouge : rien ne part, ouvrez la fenêtre pour savoir pourquoi.</li>
-        <li><strong>Avant le combat, représentez votre guilde en jeu.</strong> Le combat va à la guilde que vous représentez à ce moment-là : tous ses membres peuvent le lire, et elle le garde si vous partez.</li>
-        <li>Vous avez oublié ? Avec une seule guilde admise sur ce site, le combat va à celle-ci. Avec plusieurs, il vous attend dans « Combats à classer », qui apparaît alors sur cette page : vous choisissez la guilde.</li>
+        <li><strong>Une guilde n'est pas nécessaire.</strong> Si vous représentez une de vos guildes en jeu pendant le combat, il est classé dans cette guilde, et y reste si vous la quittez.</li>
+        <li>Vous n'en représentiez aucune ? Si vous n'avez qu'une guilde, le combat y est classé. Si vous en avez plusieurs, vous pouvez en choisir une dans « Combats à classer », qui apparaît alors sur cette page.</li>
         <li><strong>Passez sur ce site au moins une fois par mois</strong>, connecté avec votre adresse mail et votre clé API enregistrée. Sinon l'envoi s'arrête : vos combats attendent sur votre PC, et il faut l'associer de nouveau.</li>
         <li>Un combat enregistré contient les noms de compte de tout le groupe.</li>
         <li>PC vendu ou perdu ? Retirez-le dans «&nbsp;Mes appareils&nbsp;», avec «&nbsp;Révoquer&nbsp;».</li>
@@ -264,13 +266,13 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
     <ul>
       <li><strong>Dans ce navigateur :</strong> elle y reste jusqu'à ce que vous vous déconnectiez, et n'est envoyée qu'à ArenaNet, pour lire vos succès. Sur un ordinateur partagé, déconnectez-vous en partant.</li>
       {serveur && <li><strong>Sur le serveur, si vous le choisissez :</strong> votre navigateur l'enferme d'abord dans un coffre qui s'ouvre avec votre mot de passe. Nous gardons le coffre fermé. Même la personne qui gère le site ou sa base de données n'a pas ce qu'il faut pour l'ouvrir.</li>}
-      {serveur && <li><strong>Pour vérifier votre compte :</strong> le serveur reçoit une clé temporaire, valable cinq minutes, qui permet seulement de lire les informations générales de votre compte Guild Wars 2. Il n'en garde que l'identifiant, le nom et vos guildes admises sur ce site.</li>}
+      {serveur && <li><strong>Pour vérifier votre compte :</strong> le serveur reçoit une clé temporaire, valable cinq minutes, qui permet seulement de lire les informations générales de votre compte Guild Wars 2. Il n'en garde que l'identifiant, le nom et les guildes. {GUILDS_RECORDED}</li>}
     </ul>
     {serveur ? (
       <Fragment>
         <h3>Ce que nous voyons, et ce que nous ne voyons pas</h3>
         <ul>
-          <li><strong>Nous voyons :</strong> votre nom de compte Guild Wars 2, vos guildes admises sur ce site, votre adresse mail (il faut bien pouvoir vous écrire), le nom de vos PC associés et les combats envoyés, avec le nom de compte et la guilde représentée de chaque joueur du groupe.</li>
+          <li><strong>Nous voyons :</strong> votre nom de compte Guild Wars 2, toutes vos guildes, votre adresse mail (il faut bien pouvoir vous écrire), le nom de vos PC associés et les combats envoyés, avec le nom de compte et la guilde représentée de chaque joueur du groupe.</li>
           <li><strong>Nous ne voyons pas :</strong> votre mot de passe, ni votre clé API.</li>
         </ul>
         <h3>Si vous oubliez votre mot de passe</h3>
@@ -296,7 +298,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
 <script>
   import { MESSAGES } from "../../lib/compte.js";
   import { compte, guildes, historique } from "../../lib/compte-navigateur.js";
-  import { expliquer } from "../../lib/historique.js";
+  import { describeGuildCount, expliquer } from "../../lib/historique.js";
 
   const page = document.getElementById("page-compte")!;
   const $ = (id: string) => document.getElementById(id)!;
@@ -372,8 +374,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
         : "Elle est seulement dans ce navigateur.",
       guildes: !profil ? ""
         : !(Date.parse(profil.membership_expires_at) > Date.now()) ? expliquer({ code: profil.echec ?? "membership_expired" })
-        : !profil.guild_count ? "Aucune guilde admise sur ce site n'est connue pour ce compte."
-        : `${profil.guild_count === 1 ? "Une de vos guildes est admise" : `${profil.guild_count} de vos guildes sont admises`} sur ce site.`,
+        : describeGuildCount(profil.guild_count),
     };
     for (const e of page.querySelectorAll<HTMLElement>("[data-texte]")) {
       const t = textes[e.dataset.texte!];

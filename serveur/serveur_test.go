@@ -104,7 +104,6 @@ func monter(t *testing.T, regler func(*Config)) *banc {
 		Origines: []string{"https://permis.example"}, DelaiEI: 10 * time.Second, EssaisMax: 2,
 		TailleMax: 1 << 20, TailleMaxBrut: 1 << 20, EnvoisParMin: 100, Tolerance: 10 * time.Second,
 		Bail: time.Minute, BD: withPool(baseVide(t), 1), DureeSite: time.Hour, DureeAppareil: 48 * time.Hour, DemandesParIP: 1000,
-		Guildes: []string{guilde},
 	}
 	if regler != nil {
 		regler(&c)

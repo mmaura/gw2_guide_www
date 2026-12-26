@@ -160,7 +160,7 @@ fn regler_auto(f: &Path, actif: bool) -> io::Result<()> {
     let programme = programme.to_str().filter(|p| !p.contains(['\n', '\r'])).ok_or_else(|| io::Error::other("chemin du programme illisible"))?;
     fs::create_dir_all(f.parent().unwrap_or(Path::new("/")))?;
     let texte = format!(
-        "[Desktop Entry]\nType=Application\nName=gw2_arcdps_loader\nComment=Envoie les logs arcdps à l'historique de la guilde\nExec={}\nTerminal=false\n",
+        "[Desktop Entry]\nType=Application\nName=gw2_arcdps_loader\nComment=Envoie les logs arcdps au site d'historique des combats\nExec={}\nTerminal=false\n",
         exec(programme)
     );
     ecrire_fichier(f, texte.as_bytes())

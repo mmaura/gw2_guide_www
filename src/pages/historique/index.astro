@@ -7,7 +7,7 @@ import "../../styles/combats.css";
 // Boss des guides : nom français, instance et fiche, par identifiant de combat.
 const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.donnees.boss_ids ?? []).map((id: number) => [id, rencontre(p)])));
 ---
-<Base titre="Historique" description="Historique des combats de la guilde, à partir des logs arcdps.">
+<Base titre="Historique" description="Historique des combats des joueurs, à partir des logs arcdps.">
   <section class="card">
     <h1 id="h-titre">Historique des combats</h1>
     {HISTORIQUE_API ? (
@@ -16,7 +16,7 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
         <div id="historique" data-guides={JSON.stringify(guides)} data-reperes={JSON.stringify(reperes)} hidden>
           <p class="compte-message" id="h-message" role="status"></p>
           <div id="h-deconnecte" hidden>
-            <p>L'historique est réservé aux membres des guildes admises. Connectez-vous avec votre adresse mail et votre mot de passe.</p>
+            <p>Pour consulter l'historique, connectez-vous avec votre adresse mail et votre mot de passe. Aucune guilde n'est demandée.</p>
             <p class="compte-boutons">
               <a class="bouton" href="/compte/#connexion">Se connecter</a>
               <a class="bouton" href="/compte/#profil">Créer un compte</a>
@@ -25,7 +25,7 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
           <div id="h-connecte" hidden>
             <div id="h-session">
               <p>Connecté : <strong id="h-compte"></strong>, jusqu'au <span id="h-fin"></span>. <a href="/compte/">Gérer mon compte et mes appareils</a></p>
-              <p class="avertissement" id="h-classer" hidden><span></span> <a href="/compte/#a-classer">Choisir la guilde</a></p>
+              <p class="discret" id="h-classer" hidden><span></span> <a href="/compte/#a-classer">Choisir la guilde</a></p>
             </div>
             <div id="h-contenu"></div>
           </div>
@@ -38,7 +38,7 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
 <script>
   import { compte, historique, magasin } from "../../lib/compte-navigateur.js";
   import { ecrireAdresse, ecrireNombre, intituler, joindre, lireAdresse, temps } from "../../lib/combats.js";
-  import { expliquer } from "../../lib/historique.js";
+  import { describeAssignments, expliquer } from "../../lib/historique.js";
   import { el, rendreCombat } from "../../lib/rendu-combat.js";
 
   const racine = document.getElementById("historique");
@@ -69,14 +69,14 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
       $("h-classer").hidden = true;
       if (s) verifier(s.id);
     }
-    // Lire le profil renouvelle l'appartenance aux guildes, dont dépend la lecture des combats.
+    // Reading the profile proves the GW2 account again, which extends the paired PCs. An old proof
+    // does not prevent from reading the fights.
     async function verifier(id: number) {
       const perimee = () => id !== verifiee;
       dire("Lecture de l'historique…");
       try {
-        const p = await historique!.profil();
+        await historique!.profil();
         if (perimee()) return;
-        if (!(Date.parse(p.membership_expires_at) > Date.now())) return dire(expliquer({ code: p.echec ?? "membership_expired" }), true);
         await (adresse.combat ? montrerCombat(adresse.combat, perimee) : Promise.all([montrerListe(perimee), rappeler()]));
       } catch (e) {
         if (!perimee() || !historique!.session()) dire(expliquer(e), true);
@@ -84,7 +84,7 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
     }
     async function rappeler() {
       const { total } = await historique!.aClasser().catch(() => ({ total: 0 }));
-      $("h-classer").querySelector("span")!.textContent = total > 1 ? `${total} combats attendent d'être classés.` : "Un combat attend d'être classé.";
+      $("h-classer").querySelector("span")!.textContent = describeAssignments(total);
       $("h-classer").hidden = !total;
     }
 

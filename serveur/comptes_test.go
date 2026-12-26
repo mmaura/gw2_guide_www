@@ -59,7 +59,7 @@ func monterComptes(t *testing.T, regler func(*Config)) *bancComptes {
 	t.Cleanup(s.Close)
 	courrier, reglages := nouveauFauxSMTP(t)
 	b := monter(t, func(c *Config) {
-		c.APIGW2, c.Guildes, c.SMTP = s.URL, []string{guilde}, reglages
+		c.APIGW2, c.SMTP = s.URL, reglages
 		if regler != nil {
 			regler(c)
 		}
@@ -103,14 +103,17 @@ func (b *bancComptes) sousCle(defi string, fin time.Time, id, nom string, guilde
 func (b *bancComptes) request(id, nom, courriel string, guildes ...string) (int, map[string]any) {
 	b.Helper()
 	defi, fin := b.defi()
-	return b.poster("/api/email-links", "", map[string]string{"email": courriel, "challenge": defi, "subtoken": b.sousCle(defi, fin, id, nom, guildes, nil)})
+	return b.poster("/api/email-links", "", map[string]string{"email": courriel, "challenge": defi, "subtoken": b.sousCle(defi, fin, id, nom, guildList(guildes), nil)})
 }
+
+// guildList tells « no guild », an empty list, from a missing list.
+func guildList(guilds []string) []string { return append([]string{}, guilds...) }
 
 // prove proves the guilds of a player again, with the session opened by « joueur ».
 func (b *bancComptes) prove(id, nom string, guildes ...string) (int, map[string]any) {
 	b.Helper()
 	defi, fin := b.defi()
-	return b.poster("/api/membership", b.sites[id], map[string]string{"challenge": defi, "subtoken": b.sousCle(defi, fin, id, nom, guildes, nil)})
+	return b.poster("/api/membership", b.sites[id], map[string]string{"challenge": defi, "subtoken": b.sousCle(defi, fin, id, nom, guildList(guildes), nil)})
 }
 
 func (b *bancComptes) scan(requete string, args ...any) (s string) {
@@ -134,11 +137,11 @@ func TestAccountIdentity(t *testing.T) {
 	b.interne().limiteCourriels.nombre = 100
 	request := func(id, nom string) {
 		b.Helper()
-		code, v := b.request(id, nom, "un@exemple.test", "autre", strings.ToLower(guilde))
+		code, v := b.request(id, nom, "un@exemple.test", "other", strings.ToLower(guilde), guilde)
 		b.attendu("demande de "+nom, fmt.Sprint(code, v), "202 map[requested:true]") // no token
 	}
 	request("id-1", "Un.1111")
-	b.attendu("guildes admises seules", b.scan("SELECT string_agg(guild_id, ' ') FROM account_guilds WHERE account_id <> $1", b.account), guilde)
+	b.attendu("every guild, once", b.scan("SELECT string_agg(guild_id, ' ' ORDER BY guild_id) FROM account_guilds WHERE account_id <> $1", b.account), guilde+" OTHER")
 
 	// Nom changé : même compte. Nom repris par un autre compte : permis.
 	request("ID-1", "Nouveau.2222")
@@ -226,6 +229,7 @@ func proofRefused(t *testing.T, route string, success int) {
 	refuser("API en panne", 502, "gw2_unavailable", map[string]string{"challenge": defi, "subtoken": b.sousCle(defi, fin, "id-1", "Un.1111", ok, nil)})
 }
 
+// Leaving every guild takes nothing away.
 func TestGuilde(t *testing.T) {
 	b := monterComptes(t, nil)
 	profil := b.joueur("id-1", "Un.1111", "un@exemple.test")
@@ -239,32 +243,22 @@ func TestGuilde(t *testing.T) {
 	code, _ = b.appel("GET", "/api/assignments", profil, nil)
 	b.attendu("accès gardé", code, 200)
 
-	code, v := b.prove("id-1", "Un.1111", "autre")
+	code, v := b.prove("id-1", "Un.1111")
 	b.attendu("guilde quittée", fmt.Sprint(code, v["guild_count"]), "200 0")
 	code, _ = b.appel("POST", "/api/logs", pc, []byte("EVTC1"))
-	b.attendu("appareil coupé", code, 401)
+	b.attendu("device kept", code, 202)
 	code, _ = b.appel("GET", "/api/assignments", tiers, nil)
 	b.attendu("autre joueur intact", code, 200)
 
-	// La session par mot de passe garde le profil et la lecture, sans envoyer ni classer.
 	code, v = b.appel("GET", "/api/account", profil, nil)
 	b.attendu("profil gardé", fmt.Sprint(code, v["guild_count"], v["email"]), "200 0un@exemple.test")
-	for _, route := range []string{"GET /api/assignments", "POST /api/logs", "POST /api/pairings"} {
+	for route, wanted := range map[string]int{"GET /api/assignments": 200, "POST /api/logs": 202, "POST /api/pairings": 201} {
 		m, chemin, _ := strings.Cut(route, " ")
-		code, v = b.appel(m, chemin, profil, []byte("EVTC1"))
-		b.attendu(route+" après le départ", fmt.Sprint(code, v["code"]), "403not_in_guild")
+		code, _ = b.appel(m, chemin, profil, []byte("EVTC2"))
+		b.attendu(route+" après le départ", code, wanted)
 	}
 	code, _ = b.appel("GET", "/api/fights", profil, nil)
 	b.attendu("lecture après le départ", code, 200)
-	b.prove("id-1", "Un.1111", guilde)
-	code, _ = b.appel("GET", "/api/assignments", profil, nil)
-	b.attendu("retour dans la guilde", code, 200)
-
-	ferme := monterComptes(t, func(c *Config) { c.Guildes = nil })
-	for _, route := range []string{"/api/challenges", "/api/email-links"} {
-		code, v = ferme.poster(route, "", map[string]string{})
-		b.attendu("aucune guilde réglée "+route, fmt.Sprint(code, v["code"]), "403no_guild_allowed")
-	}
 }
 
 func TestAssociation(t *testing.T) {

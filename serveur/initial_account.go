@@ -134,12 +134,8 @@ func (a *API) prepareInitialAccount(ctx context.Context, wanted InitialAccount) 
 	return password, nil
 }
 
-// proveInitialAccount applies the rules of any creation: proven GW2 account and
-// allowed guild. An account already verified is returned as it is.
+// proveInitialAccount applies the rule of any creation: a proven GW2 account. An account already verified is returned as it is.
 func (a *API) proveInitialAccount(ctx context.Context, subtoken string) (int64, error) {
-	if len(a.config.Guildes) == 0 {
-		return 0, errors.New("no allowed guild, GUILDS is empty")
-	}
 	if subtoken == "" {
 		return 0, errors.New("no sub-key, the Guild Wars 2 API did not give one at launch")
 	}

@@ -84,11 +84,9 @@ Les réponses 404 et 405 du routeur de Go (adresse inconnue) restent en texte si
 | `jeton` | `invalid_token` | 16c |  | 401 |
 | `portee` | `insufficient_scope` | 16c |  | 403 |
 | `appartenance` | `membership_expired` | 16c |  | 403 |
-| `guilde` | `not_in_guild` | 16c |  | 403 |
 | `non_verifie` | `account_not_verified` | 16c |  | 403 |
 | `classement` | `not_assignable` | 16c |  | 409 |
 | `requete` | `bad_request` | 16c |  | 400 |
-| `fermee` | `no_guild_allowed` | 16c |  | 403 |
 | `sous_cle` | `invalid_subtoken` | 16c |  | 403 |
 | `defi` | `invalid_challenge` | 16c |  | 403 |
 | `gw2` | `gw2_unavailable` | 16c |  | 502 |
@@ -868,7 +866,6 @@ Noms dont la traduction mot à mot tromperait ou se heurterait à une autre. Les
 | `revoquerJeton` | `revokeToken` | 16g |  |  |
 | `envoi` | `scopeUpload` | 16g |  |  |
 | `gestion` | `scopeManage` | 16g |  |  |
-| `admises` | `allowedGuilds` | 16g |  |  |
 | `guildeDuLog` | `guildOfLog` | 16g |  |  |
 | `etiqueter` | `assignGuilds` | 16g |  |  |
 | `noterEnvoi` | `recordUpload` | 16g |  |  |

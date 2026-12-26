@@ -1,6 +1,6 @@
 // Serveur des comptes en mémoire, d'après memoire/compte-utilisateur.md : sert aux tests, sans réseau.
 // Il reste naïf : une seule personne à la fois, ni lien expiré. Réglages des tests : « guildless », joueurs
-// sans guilde admise ; « mailClosed », envoi de mails non réglé ; « mailWait », secondes d'attente imposées.
+// sans aucune guilde ; « mailClosed », envoi de mails non réglé ; « mailWait », secondes d'attente imposées.
 export function creerServeur({ maintenant = Date.now, noms = {} } = {}) {
   const s = { comptes: new Map(), tokens: new Map(), liens: new Map(), defis: new Set(), mails: [], recus: [], prochain: 100, guildless: new Set(), mailClosed: false, mailWait: 0 };
   const dans = (ms) => new Date(maintenant() + ms).toISOString();
@@ -37,17 +37,13 @@ export function creerServeur({ maintenant = Date.now, noms = {} } = {}) {
       s.defis.add(defi);
       return [200, { challenge: defi, permissions: ["account"], urls: ["/v2/tokeninfo", "/v2/account", `/v2/account/historique-${defi}`], expires_at: dans(300e3) }];
     },
-    // Même ordre de contrôles que le serveur : adresse, envoi de mails, preuve, compte, guilde, débit.
+    // Même ordre de contrôles que le serveur : adresse, envoi de mails, preuve, compte, débit.
     "POST email-links": ({ email, ...corps }) => {
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email ?? "")) return erreur(400, "invalid_email");
       if (s.mailClosed) return erreur(503, "email_disabled");
       const { name: nom, refus } = prouver(corps);
       if (refus) return refus;
       if (s.comptes.get(nom)?.password_proof) return erreur(409, "already_verified");
-      if (s.guildless.has(nom)) {
-        if (s.comptes.has(nom)) appartenir(s.comptes.get(nom));
-        return erreur(403, "not_in_guild");
-      }
       const c = compteDe(nom);
       appartenir(c);
       if (s.mailWait) return [...erreur(429, "rate_limited"), { "Retry-After": String(s.mailWait) }];

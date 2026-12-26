@@ -5,7 +5,7 @@ Un lot = un agent neuf, environ 25 appels d'outils. Ne lire que la mémoire cit�
 Ordre, un seul lot à la fois (validé par le responsable le 26 décembre 2026) :
 
 1. Lot 15, choix de la méthode de traduction : **terminé**, résultat dans [conventions.md](conventions.md).
-2. Lot 16 : passage à l'anglais (16a, table des noms, **terminé** : [correspondances.md](correspondances.md)).
+2. Lot 16 : passage à l'anglais (16a, table des noms, **terminé** : [correspondances.md](correspondances.md) ; 16b, essai du cloud, **terminé** : [Contrôles du lot 16](#contrôles-du-lot-16)).
 3. Lots 17a à 17k : traduction.
 4. Lots 2, 3, 4, puis 7 à 11, écrits directement en anglais et traduisibles. Leurs noms français de fichiers, routes et champs se lisent alors dans la table du lot 16a. Tout texte va dans les deux catalogues ; une page citée vaut pour ses deux langues, captures comprises. Le lot 10 attend une réponse, sans retenir les autres.
 
@@ -144,14 +144,15 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 
 ## Lot 16. Code existant en anglais
 
-**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). Les lots 16c à 16q sont faits la nuit, par des tâches cloud planifiées. 16a, 16b et 16r à 16t se font en local, avec le responsable.
+**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). Les lots 16c à 16q sont faits la nuit, par des tâches cloud planifiées. 16a et 16b sont terminés ; 16r à 16t se font en local, avec le responsable.
 
-**Autorisation du responsable** (26 décembre 2026, inscrite dans `AGENTS.md`) : ces tâches cloud, et elles seules, peuvent faire des commits et les pousser sur la seule branche `lot-16-anglais`. Jamais sur `main` ni `historique`, sans fusion ni push forcé. Il relit avant toute fusion.
+**Autorisation du responsable** (26 décembre 2026, inscrite dans `AGENTS.md`) : ces tâches cloud, et elles seules, peuvent faire des commits et les pousser sur la seule branche `lot-16-anglais`. Jamais sur `main` ni `historique`, sans fusion ni push forcé. Il relit avant toute fusion. Protection faite sur GitHub : suppression et push forcé interdits sur `main` et `historique`.
 
 ### Calendrier des tâches cloud
 
 - **Décidé** (26 décembre 2026) : lots 16 **et 17** faits par des tâches cloud pendant les vacances du responsable, du 30 décembre 2026 au 2 janvier 2027, à toute heure, en évitant de saturer ses sessions Claude. Pas avant. L'autorisation de commit et de push vaut aussi pour le lot 17, sur la seule branche `lot-17-traduction`.
-- **Avant le 30 décembre** : essai réel du programme du PC par le responsable (27 au soir), 16b fait avec lui, réponses du lot 17c, tâches planifiées avec son accord.
+- **Avant le 30 décembre** : essai réel du programme du PC par le responsable (27 au soir), réponses du lot 17c, tâches planifiées avec son accord. 16b est terminé.
+- **À confirmer par le responsable** : environnement cloud sans secret, `gw2_guides` en lecture seulement. « Sans connecteur » est vérifié pour la tâche d'essai.
 - **Validé** (26 décembre 2026) : le lot 17 commence dès la fin du 16q, avant la relecture du lot 16. Les lots 16r à 16t et 17k demandent le responsable ou son PC : les faire à son retour ; partir de `Lot 16q terminé` pour créer `lot-17-traduction` et commencer 17a, sans attendre la fusion. Les contrôles locaux des lots 17 (captures, Mailpit, fenêtre) se font alors aussi au retour. Un lot à la fois, à intervalle régulier. Les règles ci-dessous valent aussi pour le lot 17, avec sa branche et ses contrôles ; « Renommage seulement » et « Commandes » ne concernent que le lot 16.
 
 ### Règles des lots de nuit
@@ -167,9 +168,9 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 
 ### Contrôles du lot 16
 
-**Vérifié dans le cloud le 26 décembre 2026** : W, P, N et le push sur `lot-16-anglais`. **S reste à y revérifier** (lot 16b). Machine : Ubuntu 24.04, `root`, 4 processeurs, 15 Gio de mémoire, 60 Go libres, Node 22.24.0, Go 1.27.5, Rust 1.100.1, Docker 29.10.2.
+**Vérifié dans le cloud le 26 décembre 2026** (lot 16b) : S, W, P, N et le push sur `lot-16-anglais`. Machine : Ubuntu 24.04, `root`, 4 processeurs, 15 Gio de mémoire, 60 Go libres, Node 22.24.0, Go 1.27.5, Rust 1.100.1, Docker 29.10.2.
 
-**S, serveur.** En local : `sh serveur/local.sh tester` (podman, images `postgres:18` et `golang:1.27.5-trixie`, modules Go). Dans le cloud, même contenu avec Docker, depuis la racine. Le démon est arrêté au départ. Sans le certificat du proxy (`ca-bundle.crt`), les modules Go échouent (`x509: certificate signed by unknown authority`) ; avec, ils passent. Images : 12 s.
+**S, serveur.** En local : `sh serveur/local.sh tester` (podman, images `postgres:18` et `golang:1.27.5-trixie`, modules Go). Dans le cloud, même contenu avec Docker, depuis la racine. Le démon est arrêté au départ. Sans le certificat du proxy (`ca-bundle.crt`), les modules Go échouent (`x509: certificate signed by unknown authority`) ; avec, ils passent. Vérifié dans le cloud : deux passages de suite réussis, environ 1 min 40 avec le téléchargement de l'image Go, 1 min 30 ensuite, dont environ 51 s de tests.
 
 ```sh
 dockerd > /tmp/dockerd.log 2>&1 &
@@ -184,7 +185,7 @@ docker run --rm --network container:pg-tests -v "$PWD/serveur:/src:ro" -w /src \
 docker rm -f pg-tests
 ```
 
-Au premier essai, `TestClassement` s'est bloqué : une transaction demandait une deuxième connexion à un pool de 4. Corrigé et vérifié en local. Les tests tournent maintenant avec un pool de 1 (4 pour les demandes simultanées), quelle que soit la machine : un tel blocage échoue en 20 s, et toute la suite s'arrête à 3 minutes.
+Au premier essai, `TestClassement` s'est bloqué : une transaction demandait une deuxième connexion à un pool de 4. Corrigé, et vérifié en local et dans le cloud. Les tests tournent maintenant avec un pool de 1 (4 pour les demandes simultanées), quelle que soit la machine : un tel blocage échoue en 20 s, et toute la suite s'arrête à 3 minutes.
 
 **W, site.** `npm ci`, `npm test`, puis `GUIDES_DIR=<clone de gw2_guides> PUBLIC_API=http://127.0.0.1:8787 npm run build`. Node 22.23.4 au moins. Pas besoin de l'API GW2. Vérifié dans le cloud : 60 tests et génération réussis, moins de 30 s en tout.
 
@@ -203,16 +204,6 @@ cargo test --locked
 **N, noms.** `node scripts/check-names.mjs <lot>`, écrit au lot 16a : aucun ancien nom de ce lot ne reste, hors exceptions de la table. À partir de 16g, il signale aussi, dans les fichiers du lot, les noms internes contenant un mot français de la table, et les commentaires et journaux qui semblent français (accents, mots courants). Un faux signalement : ajouter une exception à la table, avec sa raison, plutôt que renommer à tort. C'est un repérage, pas une preuve : l'agent relit le reste. Vérifié dans le cloud : le script marche.
 
 **Contrôlable en local seulement** (lot 16t) : vrais logs et Elite Insights (`serveur/bout-en-bout.sh`), migration d'une copie de la vraie base, captures d'écran (Chrome refuse en principe de démarrer en `root` sans option que `scripts/captures.mjs` ne passe pas), programme Windows sous Wine, association d'un vrai PC, vraie clé API, vrais mails.
-
-### Lot 16b. Essai du cloud, avec le responsable
-
-- **But** : savoir quels contrôles marchent dans le cloud, avant la première nuit.
-- **Fait** (26 décembre 2026) : premier essai. W, P, N et push acceptés, commandes corrigées ci-dessus. S bloqué par un interblocage du serveur, corrigé depuis.
-- **Protection faite** sur GitHub : suppression et push forcé interdits sur `main` et `historique`.
-- **À confirmer par le responsable** : environnement sans secret ni connecteur, `gw2_guides` en lecture seulement.
-- **À faire** : une fois la correction sur `lot-16-anglais`, relancer à la main une tâche qui exécute S seul, **sans rien modifier**.
-- **Si S échoue encore** : corriger ici la commande, ou faire en local les lots qui en dépendent. Ne pas lancer de nuit sans contrôle.
-- **Fini quand** : S marqué vérifié ci-dessus ; dernier commit `Lot 16b terminé`.
 
 ### Lot 16c. Contrat : erreurs
 

@@ -211,9 +211,9 @@ func TestInitialAccountRefused(t *testing.T) {
 		"guild":       {firstMail, b.initialSubtoken("ID-1", "First.1234", nil, "other"), nil, "code=guilde"},
 		"taken":       {"bench@exemple.test", good(), nil, "left unchanged"},
 		"API down":    {firstMail, good(), func() { b.gw2.panne = 503 }, "API unavailable"},
-		"no guild":    {firstMail, good(), func() { api.config.Guildes = nil }, "GUILDES is empty"},
-		"deployed":    {firstMail, good(), func() { api.config.Origines = []string{"http://localhost:4321", "https://site.example"} }, "ORIGINES"},
-		"no origin":   {firstMail, good(), func() { api.config.Origines = nil }, "ORIGINES"},
+		"no guild":    {firstMail, good(), func() { api.config.Guildes = nil }, "GUILDS is empty"},
+		"deployed":    {firstMail, good(), func() { api.config.Origines = []string{"http://localhost:4321", "https://site.example"} }, "ALLOWED_ORIGINS"},
+		"no origin":   {firstMail, good(), func() { api.config.Origines = nil }, "ALLOWED_ORIGINS"},
 	} {
 		config := api.config
 		if c.set != nil {
@@ -247,7 +247,7 @@ func TestInitialAccountRefused(t *testing.T) {
 func TestInitialAccountFile(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "account")
 	os.WriteFile(file, []byte("first@exemple.test\na.b.c\n"), 0o600)
-	t.Setenv("BD_ADRESSE", "postgres://x")
+	t.Setenv("DATABASE_URL", "postgres://x")
 	if c, err := lireConfig(); err != nil || c.InitialAccount != nil {
 		t.Error("active without settings", err)
 	}

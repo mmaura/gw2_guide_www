@@ -22,7 +22,7 @@ Exemples :
   npm run -s captures -- /guides/ --iframe --largeurs 320 --js 'document.querySelector("summary").click()'
   npm run -s captures -- / --url http://127.0.0.1:4321 --evaluer 'document.title'
 La capture part de la position de défilement : --js 'document.querySelector("#id").scrollIntoView()' cadre une section.
-Navigateur : Chromium, Chrome ou Brave du PATH, ou variable NAVIGATEUR. Code de sortie : 1 anomalie, 2 essai impossible.`;
+Navigateur : Chromium, Chrome ou Brave du PATH, ou variable BROWSER_PATH. Code de sortie : 1 anomalie, 2 essai impossible.`;
 
 const RACINE = fileURLToPath(new URL("..", import.meta.url));
 const LARGEUR_PLANCHE = 1560;
@@ -83,12 +83,12 @@ async function servirDist() {
 }
 
 function trouverNavigateur() {
-  const noms = process.env.NAVIGATEUR ? [process.env.NAVIGATEUR] : ["chromium", "chromium-browser", "google-chrome-stable", "google-chrome", "brave", "brave-browser"];
+  const noms = process.env.BROWSER_PATH ? [process.env.BROWSER_PATH] : ["chromium", "chromium-browser", "google-chrome-stable", "google-chrome", "brave", "brave-browser"];
   for (const nom of noms) for (const d of nom.includes(path.sep) ? [""] : (process.env.PATH ?? "").split(path.delimiter)) {
     const f = path.join(d, nom);
     try { accessSync(f, constants.X_OK); if (statSync(f).isFile()) return f; } catch { /* suivant */ }
   }
-  throw new Impossible(`Navigateur introuvable (${noms.join(", ")}) : en installer un ou donner son chemin dans la variable NAVIGATEUR.`);
+  throw new Impossible(`Navigateur introuvable (${noms.join(", ")}) : en installer un ou donner son chemin dans la variable BROWSER_PATH.`);
 }
 
 // Dialogue par tube, sans port ouvert : le navigateur s'arrête aussi de lui-même si ce script est tué.

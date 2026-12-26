@@ -61,7 +61,7 @@ func (a *API) ensureInitialAccount(ctx context.Context) {
 func (a *API) prepareInitialAccount(ctx context.Context, wanted InitialAccount) (password string, err error) {
 	// The log of a deployed server may be kept or read elsewhere.
 	if !onlyLocalOrigins(a.config.Origines) {
-		return "", errors.New("ORIGINES is not limited to this computer")
+		return "", errors.New("ALLOWED_ORIGINS is not limited to this computer")
 	}
 	email, ok := normaliser(wanted.Email)
 	if !ok {
@@ -138,7 +138,7 @@ func (a *API) prepareInitialAccount(ctx context.Context, wanted InitialAccount) 
 // allowed guild. An account already verified is returned as it is.
 func (a *API) proveInitialAccount(ctx context.Context, subtoken string) (int64, error) {
 	if len(a.config.Guildes) == 0 {
-		return 0, errors.New("no allowed guild, GUILDES is empty")
+		return 0, errors.New("no allowed guild, GUILDS is empty")
 	}
 	if subtoken == "" {
 		return 0, errors.New("no sub-key, the Guild Wars 2 API did not give one at launch")

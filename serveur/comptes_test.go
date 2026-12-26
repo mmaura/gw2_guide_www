@@ -403,7 +403,7 @@ func TestLimiteParAdresse(t *testing.T) {
 
 func TestConfig(t *testing.T) {
 	const mdp = "motdepasse-secret"
-	t.Setenv("BD_ADRESSE", "")
+	t.Setenv("DATABASE_URL", "")
 	if _, err := lireConfig(); err == nil {
 		t.Error("base manquante acceptée")
 	}

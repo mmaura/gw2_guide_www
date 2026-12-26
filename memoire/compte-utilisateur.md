@@ -139,7 +139,7 @@ Autres codes : `courriel` (400, adresse invalide), `lien` (403, lien inconnu, ex
 Règles :
 
 - `/api/courriels` et `/api/oublis` répondent pareil, et aussi vite, que l'adresse soit connue ou non. Une adresse déjà prise reçoit un mail qui le dit. Une connexion avec une adresse inconnue coûte le même calcul.
-- Lien du mail : `<SITE>/compte/#lien=<jeton>`, 24 heures à la création, 1 heure à la réinitialisation, une seule fois. Il est dans le fragment, retiré dès sa lecture, et n'agit pas sans action du joueur. La page affiche le compte GW2 concerné : on peut avoir saisi l'adresse d'un autre.
+- Lien du mail : `<SITE_URL>/compte/#lien=<jeton>`, 24 heures à la création, 1 heure à la réinitialisation, une seule fois. Il est dans le fragment, retiré dès sa lecture, et n'agit pas sans action du joueur. La page affiche le compte GW2 concerné : on peut avoir saisi l'adresse d'un autre.
 - Une nouvelle demande annule le lien précédent du même compte, même si l'adresse demandée est déjà prise : sinon, l'ancien lien le révélerait.
 - Seules les guildes admises du joueur sont enregistrées, pas les autres. Envoyer des logs ne demande pas une preuve de moins de 30 jours.
 - Réinitialiser efface le coffre et ferme toutes les sessions du site. Changer de mot de passe remplace le coffre dans la même transaction (`coffre` nul : effacé) et ferme les autres sessions.
@@ -157,7 +157,7 @@ Règles :
 - Changement, réinitialisation, détachement et suppression retirent l'indicateur. Changer pour le même mot de passe ne le retire pas.
 - Un mot de passe choisi n'est jamais remplacé, que le compte soit trouvé par l'adresse ou par le compte GW2. Tant qu'il est initial, une nouvelle valeur de `FIRST_MAIL` corrige l'adresse.
 - **Choisi par nous, à valider** : un compte supprimé par son joueur est recréé au `lancer` suivant ; pour l'éviter, retirer les variables de `.env.local`.
-- Inactif sans `INITIAL_ACCOUNT_FILE`, et refusé si une des `ORIGINES` n'est pas `localhost`, `127.0.0.1` ou `::1` : un serveur déployé ne l'active pas par accident.
+- Inactif sans `INITIAL_ACCOUNT_FILE`, et refusé si une des `ALLOWED_ORIGINS` n'est pas `localhost`, `127.0.0.1` ou `::1` : un serveur déployé ne l'active pas par accident.
 - Le serveur calcule la preuve comme `deriver` (`src/lib/chiffrement.js`). `serveur/testdata/password-proof.json`, calculé par le code du site, est contrôlé par les tests des deux côtés.
 
 ## Risques connus

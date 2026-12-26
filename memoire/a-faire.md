@@ -5,7 +5,7 @@ Un lot = un agent neuf, environ 25 appels d'outils. Ne lire que la mémoire cit�
 Ordre, un seul lot à la fois (validé par le responsable le 26 décembre 2026) :
 
 1. Lot 15, choix de la méthode de traduction : **terminé**, résultat dans [conventions.md](conventions.md).
-2. Lots 14 puis 16 : passage à l'anglais.
+2. Lot 16 : passage à l'anglais.
 3. Lots 17a à 17k : traduction.
 4. Lots 2, 3, 4, puis 7 à 11, écrits directement en anglais et traduisibles. Leurs noms français de fichiers, routes et champs se lisent alors dans la table du lot 16a. Tout texte va dans les deux catalogues ; une page citée vaut pour ses deux langues, captures comprises. Le lot 10 attend une réponse, sans retenir les autres.
 
@@ -143,44 +143,6 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 - **Fichiers** : `src/pages/index.astro:9` (images des cartes), `src/lib/illustrations.js:8` (bannière : proportion 2,6, 880 px de large). Les images viennent aujourd'hui de `source/`, à ne pas modifier : prévoir un dossier du site.
 - **Fini quand** : image validée par le responsable, origine et licence notées ; `npm run -s captures -- / --largeurs 320,880` sans anomalie, avec `PUBLIC_API` à la génération.
 
-## Lot 14. Variables d'environnement en anglais
-
-- **But** : plus aucune variable d'environnement en français. Rien n'est déployé : pas d'ancien nom accepté en double.
-- **Lire** : [conventions.md](conventions.md).
-- **Noms proposés** :
-
-| Actuel | Nouveau |
-|---|---|
-| `ECOUTE` | `LISTEN_ADDR` |
-| `BD_ADRESSE`, `BD_FICHIER` | `DATABASE_URL`, `DATABASE_URL_FILE` |
-| `DONNEES` | `DATA_DIR` |
-| `GUILDES` | `GUILDS` |
-| `ORIGINES` | `ALLOWED_ORIGINS` |
-| `PROXYS` | `TRUSTED_PROXIES` |
-| `SITE` | `SITE_URL` |
-| `API_GW2` | `GW2_API_URL` |
-| `JETON_SITE_JOURS`, `JETON_APPAREIL_JOURS` | `SITE_TOKEN_DAYS`, `DEVICE_TOKEN_DAYS` |
-| `DEMANDES_PAR_MIN` | `REQUESTS_PER_MINUTE` |
-| `SMTP_HOTE`, `SMTP_EXPEDITEUR`, `SMTP_UTILISATEUR` | `SMTP_HOST`, `SMTP_FROM`, `SMTP_USER` |
-| `SMTP_MDP`, `SMTP_MDP_FICHIER` | `SMTP_PASSWORD`, `SMTP_PASSWORD_FILE` |
-| `SMTP_SANS_TLS=oui` | `SMTP_DISABLE_TLS=true` |
-| `EI_COMMANDE`, `EI_DELAI_S` | `EI_COMMAND`, `EI_TIMEOUT_SECONDS` |
-| `EI_ESSAIS_MAX`, `EI_REESSAI_S` | `EI_MAX_ATTEMPTS`, `EI_RETRY_SECONDS` |
-| `LOG_TAILLE_MAX_MO`, `LOG_TAILLE_BRUTE_MAX_MO` | `LOG_MAX_SIZE_MB`, `LOG_MAX_RAW_SIZE_MB` |
-| `LOG_ENVOIS_PAR_MIN` | `LOG_UPLOADS_PER_MINUTE` |
-| `COMBAT_TOLERANCE_S` | `FIGHT_TOLERANCE_SECONDS` |
-| `EI_LICENCE_SHA256` (image) | `EI_LICENSE_SHA256` |
-| `PORT_SERVEUR`, `PORT_MAILS` | `SERVER_PORT`, `MAIL_PORT` |
-| `DONNEES_PC`, `CONTENEUR`, `IMAGE_SERVEUR` | `HOST_DATA_DIR`, `CONTAINER_NAME`, `SERVER_IMAGE` |
-| `MAILS=essai` | `MAIL_MODE=test` |
-| `NAVIGATEUR` (scripts) | `BROWSER_PATH` |
-| `TEST_BD` (tests du serveur) | `TEST_DATABASE_URL` |
-
-  Inchangées : `SMTP_PORT`, `DETAILS_JSON`, `EI_VERSION`, `EI_SHA256`, `GUIDES_DIR`, `PUBLIC_API`.
-- **Fichiers** : `serveur/config.go`, `serveur/courriel.go`, `serveur/*_test.go`, `serveur/local.sh`, `serveur/bout-en-bout.sh`, `serveur/Containerfile`, `serveur/LISEZMOI.md`, `gw2_arcdps_loader/` (scripts, `Containerfile`), `scripts/`, et les mémoires, dont les lots de ce fichier.
-- **Attention** : dans `.env.local`, ne regarder que les noms, jamais les valeurs ; ne pas le modifier, donner au responsable les noms à changer.
-- **Fini quand** : une recherche des anciens noms (mots entiers) ne trouve plus que ce tableau ; contrôles du serveur et du site passent.
-
 ## Lot 16. Code existant en anglais
 
 **Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). Les lots 16c à 16q sont faits la nuit, par des tâches cloud planifiées. 16a, 16b et 16r à 16t se font en local, avec le responsable.
@@ -234,7 +196,6 @@ cargo test --locked
 ### Lot 16a. Table des noms, en local
 
 - **But** : tous les choix écrits avant la première nuit, et validés par le responsable.
-- **Dépend de** : lots 6 et 14.
 - **Lire** : [conventions.md](conventions.md) ; [compte-utilisateur.md](compte-utilisateur.md), « API » ; [programme-pc.md](programme-pc.md), « Associer un PC ».
 - **À écrire** : `memoire/correspondances.md`, tableaux ancien nom → nouveau nom, avec le lot qui le change.
   - Codes d'erreur, y compris ceux à créer pour les réponses qui n'ont qu'un texte (`erreur()` dans `serveur/api.go`), et forme `{"code", "message"}`, message en anglais pour le diagnostic seulement.
@@ -507,6 +468,6 @@ Règles communes : textes français inchangés, sauf une phrase assemblée par m
 
 - Valider la page de rendu d'un combat et les points « à valider » de [historique.md](historique.md), [programme-pc.md](programme-pc.md) et [rendu-combats.md](rendu-combats.md).
 - Sessions et bilan par boss (tries avant le down, meilleur temps, meilleur try) : proposés, ni validés ni commencés.
-- Déploiement sur K3S : PostgreSQL, volume persistant, sauvegardes de la base et des fichiers (échéance à fixer), vrai serveur de mails (`SMTP_*`), `PROXYS` réglé, sinon tous les visiteurs partagent la même limite de débit.
+- Déploiement sur K3S : PostgreSQL, volume persistant, sauvegardes de la base et des fichiers (échéance à fixer), vrai serveur de mails (`SMTP_*`), `TRUSTED_PROXIES` réglé, sinon tous les visiteurs partagent la même limite de débit.
 - Tableau de bord du joueur : [compte-api.md](compte-api.md).
 - Mise à disposition du programme du PC : [programme-pc.md](programme-pc.md), « Reste à faire ».

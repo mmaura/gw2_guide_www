@@ -12,12 +12,12 @@ RUN CGO_ENABLED=0 go vet ./... \
 FROM docker.io/library/golang:1.27.5-trixie AS ei
 ARG EI_VERSION=3.34.1.0
 ARG EI_SHA256=c906a09a157160b82ed9eb0ab9f314ce8a8fe8fa63adcc84604ef7db30c62b71
-ARG EI_LICENCE_SHA256=8554a4f7203099cf99212878bdc316029b0b8aadbd9f57da762ff64f912199f6
+ARG EI_LICENSE_SHA256=8554a4f7203099cf99212878bdc316029b0b8aadbd9f57da762ff64f912199f6
 RUN apt-get update && apt-get install -y --no-install-recommends unzip
 RUN base=https://github.com/baaron4/GW2-Elite-Insights-Parser/releases/download/v$EI_VERSION \
  && curl -fsSL -o /tmp/ei.zip $base/GW2EICLI.zip \
  && curl -fsSL -o /tmp/LICENSE https://raw.githubusercontent.com/baaron4/GW2-Elite-Insights-Parser/v$EI_VERSION/LICENSE \
- && printf '%s  /tmp/ei.zip\n%s  /tmp/LICENSE\n' $EI_SHA256 $EI_LICENCE_SHA256 | sha256sum -c - \
+ && printf '%s  /tmp/ei.zip\n%s  /tmp/LICENSE\n' $EI_SHA256 $EI_LICENSE_SHA256 | sha256sum -c - \
  && mkdir /ei && unzip -q /tmp/ei.zip -d /ei && cp /tmp/LICENSE /ei/LICENSE && chmod -R a+rX /ei
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
@@ -26,7 +26,7 @@ RUN mkdir -p /donnees /home/app/.local/share /home/app/.config \
  && chown -R app:app /donnees /home/app
 COPY --from=ei /ei /opt/ei
 COPY --from=construction /historique /usr/local/bin/historique
-ENV HOME=/home/app DONNEES=/donnees ECOUTE=0.0.0.0:8787
+ENV HOME=/home/app DATA_DIR=/donnees LISTEN_ADDR=0.0.0.0:8787
 USER app
 VOLUME /donnees
 EXPOSE 8787

@@ -55,7 +55,7 @@ Ne lire que le fichier utile, sans l'importer ici.
 - Ce dépôt est public : aucune donnée personnelle, aucun mot de passe, aucun chemin propre à un ordinateur.
 - Ne pas faire de commit ni de push sans demande du responsable du projet. Exception : les tâches cloud du lot 16, sur la seule branche `lot-16-anglais` (`memoire/a-faire.md`).
 - Un log de combat contient les noms de compte de tout le groupe : ni log, ni extrait, ni base dans le dépôt.
-- Variables d'environnement : **toutes en anglais**, globales au projet, sans préfixe par fonction (`GUILDS`, `SITE_URL`, `SMTP_HOST`…). Les anciens noms français sont à renommer (lot 14 de `memoire/a-faire.md`).
+- Variables d'environnement : **toutes en anglais**, globales au projet, sans préfixe par fonction (`GUILDS`, `SITE_URL`, `SMTP_HOST`…).
 - Noter ici ou dans `memoire/` les décisions durables et les commandes du projet dès qu'elles existent.
 
 ## Décidé (25 et 26 décembre 2026)

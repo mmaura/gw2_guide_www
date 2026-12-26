@@ -36,31 +36,31 @@ type ConfigSMTP struct {
 }
 
 func lireConfigSMTP(port int) (c ConfigSMTP, err error) {
-	c = ConfigSMTP{Site: strings.TrimRight(os.Getenv("SITE"), "/"), Hote: os.Getenv("SMTP_HOTE"), Port: port,
-		Utilisateur: os.Getenv("SMTP_UTILISATEUR"), MDP: os.Getenv("SMTP_MDP"),
-		SansTLS: os.Getenv("SMTP_SANS_TLS") == "oui"}
+	c = ConfigSMTP{Site: strings.TrimRight(os.Getenv("SITE_URL"), "/"), Hote: os.Getenv("SMTP_HOST"), Port: port,
+		Utilisateur: os.Getenv("SMTP_USER"), MDP: os.Getenv("SMTP_PASSWORD"),
+		SansTLS: os.Getenv("SMTP_DISABLE_TLS") == "true"}
 	if c.Hote == "" {
 		return
 	}
 	u, errSite := url.Parse(c.Site)
 	if errSite != nil || u.Host == "" || u.RawQuery != "" || u.Fragment != "" || u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1")) {
-		return c, errors.New("SITE : adresse https du site attendue pour envoyer des mails")
+		return c, errors.New("SITE_URL : adresse https du site attendue pour envoyer des mails")
 	}
-	if c.Expediteur, err = mail.ParseAddress(os.Getenv("SMTP_EXPEDITEUR")); err != nil {
-		return c, errors.New("SMTP_EXPEDITEUR : adresse mail attendue")
+	if c.Expediteur, err = mail.ParseAddress(os.Getenv("SMTP_FROM")); err != nil {
+		return c, errors.New("SMTP_FROM : adresse mail attendue")
 	}
-	if f := os.Getenv("SMTP_MDP_FICHIER"); f != "" {
+	if f := os.Getenv("SMTP_PASSWORD_FILE"); f != "" {
 		contenu, err := os.ReadFile(f)
 		if err != nil {
-			return c, fmt.Errorf("SMTP_MDP_FICHIER : %w", err)
+			return c, fmt.Errorf("SMTP_PASSWORD_FILE : %w", err)
 		}
 		c.MDP = strings.TrimSpace(string(contenu))
 	}
 	if (c.Utilisateur == "") != (c.MDP == "") {
-		return c, errors.New("SMTP_UTILISATEUR et le mot de passe vont ensemble")
+		return c, errors.New("SMTP_USER et le mot de passe vont ensemble")
 	}
 	if c.SansTLS && c.Utilisateur != "" {
-		return c, errors.New("SMTP_SANS_TLS : jamais avec un mot de passe")
+		return c, errors.New("SMTP_DISABLE_TLS : jamais avec un mot de passe")
 	}
 	return
 }

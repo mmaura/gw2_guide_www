@@ -67,6 +67,6 @@ Les catalogues n'existent pas avant les lots 17. D'ici là, un nouveau texte fra
 
 ## État vérifié
 
-- Presque toutes les variables d'environnement sont en français : renommage au lot 14.
+- Variables d'environnement et arguments d'image : tous en anglais, sans ancien nom accepté. Liste dans [serveur/LISEZMOI.md](../serveur/LISEZMOI.md). Les noms des secrets et du volume podman, et le dossier `/donnees` de l'image, restent : les changer couperait l'accès aux données existantes.
 - Aucun système de traduction. Textes en dur dans `src/`, `serveur/` et `gw2_arcdps_loader/src/`. Point de départ : `MESSAGES_HISTORIQUE` (`src/lib/historique.js`) associe déjà un code à un texte ; beaucoup d'erreurs du serveur n'ont encore qu'un texte, sans code (`erreur`, `serveur/api.go`).
 - `fr-FR` en dur dans une dizaine d'endroits de `src/`, `lang="fr"` dans `src/layouts/Base.astro`.

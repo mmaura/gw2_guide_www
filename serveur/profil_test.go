@@ -836,19 +836,19 @@ func TestPannesDeMail(t *testing.T) {
 }
 
 func TestConfigSMTP(t *testing.T) {
-	bon := map[string]string{"SITE": "https://site.example/", "SMTP_HOTE": "smtp.example", "SMTP_EXPEDITEUR": "Portail <robot@site.example>"}
+	bon := map[string]string{"SITE_URL": "https://site.example/", "SMTP_HOST": "smtp.example", "SMTP_FROM": "Portail <robot@site.example>"}
 	for quoi, cas := range map[string]struct {
 		regler map[string]string
 		ok     bool
 	}{
-		"complète": {nil, true}, "fermée": {map[string]string{"SMTP_HOTE": "", "SITE": ""}, true},
-		"site absent": {map[string]string{"SITE": ""}, false}, "site en http": {map[string]string{"SITE": "http://site.example"}, false},
-		"site local": {map[string]string{"SITE": "http://localhost:4321"}, true}, "sans expéditeur": {map[string]string{"SMTP_EXPEDITEUR": ""}, false},
-		"expéditeur piégé":      {map[string]string{"SMTP_EXPEDITEUR": "a@b.example\r\nBcc: c@d.example"}, false},
-		"utilisateur seul":      {map[string]string{"SMTP_UTILISATEUR": "u"}, false},
-		"mot de passe sans TLS": {map[string]string{"SMTP_UTILISATEUR": "u", "SMTP_MDP": "m", "SMTP_SANS_TLS": "oui"}, false},
+		"complète": {nil, true}, "fermée": {map[string]string{"SMTP_HOST": "", "SITE_URL": ""}, true},
+		"site absent": {map[string]string{"SITE_URL": ""}, false}, "site en http": {map[string]string{"SITE_URL": "http://site.example"}, false},
+		"site local": {map[string]string{"SITE_URL": "http://localhost:4321"}, true}, "sans expéditeur": {map[string]string{"SMTP_FROM": ""}, false},
+		"expéditeur piégé":      {map[string]string{"SMTP_FROM": "a@b.example\r\nBcc: c@d.example"}, false},
+		"utilisateur seul":      {map[string]string{"SMTP_USER": "u"}, false},
+		"mot de passe sans TLS": {map[string]string{"SMTP_USER": "u", "SMTP_PASSWORD": "m", "SMTP_DISABLE_TLS": "true"}, false},
 	} {
-		for _, n := range []string{"SITE", "SMTP_HOTE", "SMTP_EXPEDITEUR", "SMTP_UTILISATEUR", "SMTP_MDP", "SMTP_MDP_FICHIER", "SMTP_SANS_TLS"} {
+		for _, n := range []string{"SITE_URL", "SMTP_HOST", "SMTP_FROM", "SMTP_USER", "SMTP_PASSWORD", "SMTP_PASSWORD_FILE", "SMTP_DISABLE_TLS"} {
 			v, regle := cas.regler[n]
 			if !regle {
 				v = bon[n]

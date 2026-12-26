@@ -27,7 +27,7 @@ import (
 // fauxEI imite la ligne de commande d'Elite Insights : un faux log contient,
 // après « EVTC », le JSON à rendre ou un mot qui choisit la panne.
 const fauxEI = `
-[ -z "$SMTP_MDP" ] || exit 1 # nos réglages ne doivent pas lui parvenir
+[ -z "$SMTP_PASSWORD" ] || exit 1 # nos réglages ne doivent pas lui parvenir
 sortie=$(sed -n 's/^OutLocation=//p' "$2")
 grep -q '^UploadToDPSReports=false' "$2" && grep -q '^UploadToWingman=false' "$2" || exit 1
 corps=$(tail -c +5 "$3")
@@ -43,9 +43,9 @@ esac
 // baseVide crée une base jetable sur le PostgreSQL de test (local.sh tester).
 func baseVide(t *testing.T) string {
 	t.Helper()
-	adresse := os.Getenv("TEST_BD")
+	adresse := os.Getenv("TEST_DATABASE_URL")
 	if adresse == "" {
-		t.Fatal("TEST_BD manque : lancer « sh serveur/local.sh tester »")
+		t.Fatal("TEST_DATABASE_URL manque : lancer « sh serveur/local.sh tester »")
 	}
 	ctx := context.Background()
 	c, err := pgx.Connect(ctx, adresse)
@@ -185,7 +185,7 @@ func combatEI(boss int, succes bool, debut string, duree int, comptes ...string)
 }
 
 func TestParcoursComplet(t *testing.T) {
-	t.Setenv("SMTP_MDP", "secret")
+	t.Setenv("SMTP_PASSWORD", "secret")
 	b := monter(t, nil)
 	contenu := combatEI(7, false, "2026-01-02 21:00:00 +01:00", 5000, "a.1", "b.2")
 	id := b.envoyer(contenu)

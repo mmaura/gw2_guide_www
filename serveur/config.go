@@ -68,40 +68,40 @@ func lireConfig() (Config, error) {
 		return n
 	}
 	c := Config{
-		Ecoute:        texte("ECOUTE", "127.0.0.1:8787"),
-		Donnees:       texte("DONNEES", "donnees"),
-		CommandeEI:    strings.Fields(texte("EI_COMMANDE", "dotnet /opt/ei/GuildWars2EliteInsights-CLI.dll")),
-		DelaiEI:       time.Duration(entier("EI_DELAI_S", 300)) * time.Second,
-		EssaisMax:     entier("EI_ESSAIS_MAX", 3),
-		Reessai:       time.Duration(entier("EI_REESSAI_S", 30)) * time.Second,
-		TailleMax:     int64(entier("LOG_TAILLE_MAX_MO", 64)) << 20,
-		TailleMaxBrut: int64(entier("LOG_TAILLE_BRUTE_MAX_MO", 512)) << 20,
-		EnvoisParMin:  entier("LOG_ENVOIS_PAR_MIN", 60),
-		Tolerance:     time.Duration(entier("COMBAT_TOLERANCE_S", 10)) * time.Second,
+		Ecoute:        texte("LISTEN_ADDR", "127.0.0.1:8787"),
+		Donnees:       texte("DATA_DIR", "donnees"),
+		CommandeEI:    strings.Fields(texte("EI_COMMAND", "dotnet /opt/ei/GuildWars2EliteInsights-CLI.dll")),
+		DelaiEI:       time.Duration(entier("EI_TIMEOUT_SECONDS", 300)) * time.Second,
+		EssaisMax:     entier("EI_MAX_ATTEMPTS", 3),
+		Reessai:       time.Duration(entier("EI_RETRY_SECONDS", 30)) * time.Second,
+		TailleMax:     int64(entier("LOG_MAX_SIZE_MB", 64)) << 20,
+		TailleMaxBrut: int64(entier("LOG_MAX_RAW_SIZE_MB", 512)) << 20,
+		EnvoisParMin:  entier("LOG_UPLOADS_PER_MINUTE", 60),
+		Tolerance:     time.Duration(entier("FIGHT_TOLERANCE_SECONDS", 10)) * time.Second,
 		Bail:          time.Minute,
-		BD:            os.Getenv("BD_ADRESSE"),
-		APIGW2:        strings.TrimSuffix(texte("API_GW2", "https://api.guildwars2.com"), "/"),
-		DureeSite:     time.Duration(entier("JETON_SITE_JOURS", 30)) * 24 * time.Hour,
-		DureeAppareil: time.Duration(entier("JETON_APPAREIL_JOURS", 30)) * 24 * time.Hour,
-		DemandesParIP: entier("DEMANDES_PAR_MIN", 20),
+		BD:            os.Getenv("DATABASE_URL"),
+		APIGW2:        strings.TrimSuffix(texte("GW2_API_URL", "https://api.guildwars2.com"), "/"),
+		DureeSite:     time.Duration(entier("SITE_TOKEN_DAYS", 30)) * 24 * time.Hour,
+		DureeAppareil: time.Duration(entier("DEVICE_TOKEN_DAYS", 30)) * 24 * time.Hour,
+		DemandesParIP: entier("REQUESTS_PER_MINUTE", 20),
 	}
-	for _, o := range liste("ORIGINES") {
+	for _, o := range liste("ALLOWED_ORIGINS") {
 		c.Origines = append(c.Origines, strings.TrimSuffix(o, "/"))
 	}
-	for _, g := range liste("GUILDES") {
+	for _, g := range liste("GUILDS") {
 		c.Guildes = append(c.Guildes, strings.ToUpper(g))
 	}
-	for _, p := range liste("PROXYS") {
+	for _, p := range liste("TRUSTED_PROXIES") {
 		reseau, err := netip.ParsePrefix(p)
 		if err != nil {
-			erreur = errors.New("PROXYS : réseaux attendus, comme 10.42.0.0/16")
+			erreur = errors.New("TRUSTED_PROXIES : réseaux attendus, comme 10.42.0.0/16")
 		}
 		c.Proxys = append(c.Proxys, reseau)
 	}
-	if f := os.Getenv("BD_FICHIER"); f != "" {
+	if f := os.Getenv("DATABASE_URL_FILE"); f != "" {
 		contenu, err := os.ReadFile(f)
 		if err != nil {
-			return c, fmt.Errorf("BD_FICHIER : %w", err)
+			return c, fmt.Errorf("DATABASE_URL_FILE : %w", err)
 		}
 		c.BD = strings.TrimSpace(string(contenu))
 	}
@@ -116,10 +116,10 @@ func lireConfig() (Config, error) {
 	c.SMTP, errSMTP = lireConfigSMTP(entier("SMTP_PORT", 587))
 	erreur = errors.Join(erreur, errSMTP)
 	if erreur == nil && c.BD == "" {
-		erreur = errors.New("BD_ADRESSE ou BD_FICHIER est nécessaire")
+		erreur = errors.New("DATABASE_URL ou DATABASE_URL_FILE est nécessaire")
 	}
 	if erreur == nil && len(c.CommandeEI) == 0 {
-		erreur = fmt.Errorf("EI_COMMANDE est vide")
+		erreur = fmt.Errorf("EI_COMMAND est vide")
 	}
 	if erreur != nil {
 		return c, erreur

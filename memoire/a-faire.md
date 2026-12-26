@@ -7,7 +7,7 @@ Ordre, un seul lot à la fois (validé par le responsable le 26 décembre 2026) 
 1. Lot 15, choix de la méthode de traduction : **terminé**, résultat dans [conventions.md](conventions.md).
 2. Lot 16 : passage à l'anglais (16a, table des noms, **terminé** : [correspondances.md](correspondances.md) ; 16b, essai du cloud, **terminé** : [Contrôles du lot 16](#contrôles-du-lot-16) ; 16c, codes d'erreur, 16d, comptes, sessions et appareils, 16e, logs et combats, et 16f, base de données, **terminés**).
 3. Lots 17a à 17k : traduction.
-4. Lots 2 (lecture publique, serveur) et 26 (retrait de la limitation de guilde) : **terminés**, faits avant le 16g à la demande du responsable ; reste du lot 26 : `serveur/bout-en-bout.sh`, adapté mais pas relancé avec de vrais logs. Lots 3, 4, 27, puis 7 à 11 (place du lot 27 proposée, à valider), écrits directement en anglais et traduisibles. Leurs noms français de fichiers, routes et champs se lisent alors dans la table du lot 16a. Tout texte va dans les deux catalogues ; une page citée vaut pour ses deux langues, captures comprises. Le lot 10 attend une réponse, sans retenir les autres.
+4. Lots 2 (lecture publique, serveur) et 26 (retrait de la limitation de guilde) : **terminés**, faits avant le 16g à la demande du responsable ; `serveur/bout-en-bout.sh` a réussi le 27 décembre 2026 sur `dev` avec 9 vrais logs (36 contrôles). Lots 3, 4, 27, puis 7 à 11 (place du lot 27 proposée, à valider), écrits directement en anglais et traduisibles. Leurs noms français de fichiers, routes et champs se lisent alors dans la table du lot 16a. Tout texte va dans les deux catalogues ; une page citée vaut pour ses deux langues, captures comprises. Le lot 10 attend une réponse, sans retenir les autres.
 
 Lots 18 à 25, rencontres PVE : après le lot 16 et les lots 3 et 4 (ordre laissé à notre choix par le responsable).
 
@@ -139,7 +139,9 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 ### Calendrier des tâches cloud
 
 - **Décidé** (26 décembre 2026) : lots 16 **et 17** faits par des tâches cloud pendant les vacances du responsable, du 30 décembre 2026 au 2 janvier 2027, à toute heure, en évitant de saturer ses sessions Claude. Pas avant. L'autorisation de commit et de push vaut aussi pour le lot 17, sur la seule branche `lot-17-traduction`.
-- **Avant le 30 décembre** : essai réel du programme du PC par le responsable, sur `dev` ; tâches planifiées avec son accord.
+- **Fait** (27 décembre 2026) : essai réel du programme du PC par le responsable, sur `dev` (« ça marche très bien ») ; tâches planifiées avec son accord.
+- **Planifié** : 21 tâches à exécution unique, une toutes les 4 heures, heure de Paris : 16g à 16q du 30 décembre 5 h 07 au 31 décembre 21 h 07, 17a à 17j du 1er janvier 1 h 07 au 2 janvier 13 h 07. Modèle Sonnet 5.6, environnement « Default », sans connecteur. Suivi : <https://claude.ai/code/routines>. Un lot en échec arrête les suivants : le relancer, puis replanifier la suite.
+- **Proposé**, à valider : améliorations possibles sur `dev` jusqu'au 29 décembre au soir. Avant le 30 à 5 h 07, avancer `lot-16-anglais` jusqu'à `dev` (avance rapide, sans push forcé, avec l'accord du responsable) et mettre à jour le dernier commit attendu, dans la tâche du 16g et dans l'exception de « Règles des lots de nuit ». Ensuite, plus de code sur `dev` avant la fusion des lots 16 et 17, sinon conflits avec le renommage.
 - **Confirmé par le responsable** (26 décembre 2026) : environnement cloud sans secret, `gw2_guides` en lecture seulement. « Sans connecteur » est vérifié pour la tâche d'essai.
 - **Validé** (26 décembre 2026) : le lot 17 commence dès la fin du 16q, avant la relecture du lot 16. Les lots 16r à 16t et 17k demandent le responsable ou son PC : les faire à son retour ; partir de `Lot 16q terminé` pour créer `lot-17-traduction` et commencer 17a, sans attendre la fusion. Les contrôles locaux des lots 17 (captures, Mailpit, fenêtre) se font alors aussi au retour. Un lot à la fois, à intervalle régulier. Les règles ci-dessous valent aussi pour le lot 17, avec sa branche et ses contrôles ; « Renommage seulement » et « Commandes » ne concernent que le lot 16.
 
@@ -515,7 +517,7 @@ Règles communes : fichiers désignés par leur nom actuel, le nouveau se lit da
 
 ## Autres tâches ouvertes
 
-- Lot 2 : lancer `serveur/bout-en-bout.sh` avec de vrais logs et une image reconstruite ; pas encore fait.
+- Relancer `serveur/bout-en-bout.sh` avec un log de raid et un log CM, dès qu'il y en aura (testés le 27 décembre 2026 : une fractale et des strikes, réussites et échecs). La preuve d'un compte GW2 par une vraie clé n'est pas couverte par le script.
 - Valider la page de rendu d'un combat et les points « à valider » de [historique.md](historique.md), [programme-pc.md](programme-pc.md) et [rendu-combats.md](rendu-combats.md).
 - Sessions et bilan par boss (tries avant le down, meilleur temps, meilleur try) : proposés, ni validés ni commencés. **Recommandé** : les fusionner avec les rencontres PVE.
 - Déploiement sur K3S, après les lots 26 et 27, et 10 et 11 (recommandé) : PostgreSQL, volume persistant, sauvegardes de la base et des fichiers (échéance à fixer), vrai serveur de mails (`SMTP_*`), `TRUSTED_PROXIES` réglé, sinon tous les visiteurs partagent la même limite de débit.

@@ -51,7 +51,7 @@ type aClasser struct {
 // classements liste les combats à classer du joueur, du plus récent au plus ancien.
 func (a *API) classements(w http.ResponseWriter, r *http.Request) {
 	ctx, j := r.Context(), jetonDe(r)
-	if _, err := a.guildesLisibles(ctx, j); err != nil {
+	if _, err := a.guildesLisibles(ctx, a.base, j); err != nil {
 		a.echec(w, r, err)
 		return
 	}
@@ -95,7 +95,7 @@ func (a *API) classer(w http.ResponseWriter, r *http.Request) {
 	// Le compte est verrouillé : ni un second choix, ni un départ de guilde ne
 	// passent entre le contrôle et l'écriture.
 	err := a.avecCompte(ctx, j, func(tx pgx.Tx, c compte) error {
-		if _, err := a.guildesLisibles(ctx, j); err != nil {
+		if _, err := a.guildesLisibles(ctx, tx, j); err != nil {
 			return err
 		}
 		res, err := tx.Exec(ctx, `UPDATE envois SET guilde_id = $4 FROM (SELECT e.log_id, possibles.ids `+candidates+`) s

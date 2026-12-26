@@ -321,7 +321,7 @@ func (a *API) log(w http.ResponseWriter, r *http.Request) {
 	// Un appareil ne suit que les logs qu'il a envoyés. Une session du site voit
 	// ceux de son compte et ceux des combats qu'elle peut lire.
 	j := jetonDe(r)
-	guildes, err := a.guildesLisibles(r.Context(), j)
+	guildes, err := a.guildesLisibles(r.Context(), a.base, j)
 	if err != nil && !errors.As(err, new(refus)) {
 		a.interne(w, r, err)
 		return
@@ -396,7 +396,7 @@ func (a *API) combats(w http.ResponseWriter, r *http.Request) {
 		erreur(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	guildes, err := a.guildesLisibles(r.Context(), jetonDe(r))
+	guildes, err := a.guildesLisibles(r.Context(), a.base, jetonDe(r))
 	if err != nil {
 		a.echec(w, r, err)
 		return

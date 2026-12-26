@@ -91,7 +91,7 @@ tester)
 	attendre_bd "$t"
 	podman run --rm --network "$t" -v "$ici:/src:ro,Z" -v gw2-historique-go:/go -v gw2-historique-cache:/root/.cache -w /src \
 		-e "TEST_DATABASE_URL=postgres://historique@$t:5432/historique" "$golang" \
-		sh -c 'test -z "$(gofmt -l . | tee /dev/stderr)" && go vet ./... && go test -race -count=1 ./...'
+		sh -c 'test -z "$(gofmt -l . | tee /dev/stderr)" && go vet ./... && go test -race -count=1 -timeout 3m ./...'
 	;;
 lancer)
 	# A typo must not send real mails instead of test ones.

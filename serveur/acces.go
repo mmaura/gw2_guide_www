@@ -113,16 +113,18 @@ func (a *API) noterEnvoi(ctx context.Context, tx pgx.Tx, log int64, j Jeton) err
 }
 
 // guildesDe rend les guildes encore admises d'un compte et la date de leur preuve.
-func (a *API) guildesDe(ctx context.Context, compte int64) (guildes []string, prouveesLe time.Time, err error) {
-	err = a.base.QueryRow(ctx, `SELECT verifie_le, ARRAY(SELECT guilde_id FROM compte_guildes
+// Inside a transaction, e must be that transaction: asking the pool for a second
+// connection while holding one blocks everybody once the pool is empty.
+func (a *API) guildesDe(ctx context.Context, e executeur, compte int64) (guildes []string, prouveesLe time.Time, err error) {
+	err = e.QueryRow(ctx, `SELECT verifie_le, ARRAY(SELECT guilde_id FROM compte_guildes
 		WHERE compte_id = comptes.id AND guilde_id = ANY($2::text[])) FROM comptes WHERE id = $1`,
 		compte, a.config.Guildes).Scan(&prouveesLe, &guildes)
 	return
 }
 
 // guildesLisibles rend les guildes dont ce jeton peut lire les combats.
-func (a *API) guildesLisibles(ctx context.Context, j Jeton) ([]string, error) {
-	guildes, prouveesLe, err := a.guildesDe(ctx, *j.Compte)
+func (a *API) guildesLisibles(ctx context.Context, e executeur, j Jeton) ([]string, error) {
+	guildes, prouveesLe, err := a.guildesDe(ctx, e, *j.Compte)
 	switch {
 	case err != nil:
 		return nil, err
@@ -140,7 +142,7 @@ func (a *API) peutEnvoyer(ctx context.Context, j Jeton) error {
 	if !j.Verifie {
 		return errNonVerifie
 	}
-	guildes, _, err := a.guildesDe(ctx, *j.Compte)
+	guildes, _, err := a.guildesDe(ctx, a.base, *j.Compte)
 	if err == nil && len(guildes) == 0 {
 		err = errGuilde
 	}

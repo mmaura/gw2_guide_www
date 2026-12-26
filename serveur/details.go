@@ -535,7 +535,7 @@ var (
 // combatLisible rend un combat si ce jeton peut le lire. Un combat interdit
 // répond comme un combat inconnu.
 func (a *API) combatLisible(ctx context.Context, j Jeton, id int64) (Combat, error) {
-	guildes, err := a.guildesLisibles(ctx, j)
+	guildes, err := a.guildesLisibles(ctx, a.base, j)
 	if err != nil {
 		return Combat{}, err
 	}

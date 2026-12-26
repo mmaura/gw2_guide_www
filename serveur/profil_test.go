@@ -580,7 +580,9 @@ func (b *bancComptes) aClasser(jeton string) string {
 
 func TestClassement(t *testing.T) {
 	const guildeD = "DDDDDDDD-0000-0000-0000-000000000004"
-	b := monterComptes(t, func(conf *Config) { conf.Guildes = []string{guilde, guildeC, guildeD} })
+	b := monterComptes(t, func(conf *Config) {
+		conf.Guildes, conf.BD = []string{guilde, guildeC, guildeD}, withPool(conf.BD, parallelPool)
+	})
 	un, pcUn := b.membre("id-1", "Un.1111", guilde, guildeC)
 	deux, pcDeux := b.membre("id-2", "Deux.2222", guilde, guildeC, guildeD)
 	trois, _ := b.membre("id-3", "Trois.3333", guilde)
@@ -660,7 +662,7 @@ func TestClassement(t *testing.T) {
 // Le même fichier, envoyé par des membres de deux guildes pendant qu'il est
 // converti, appartient aux deux quel que soit l'ordre.
 func TestDoublonsSimultanes(t *testing.T) {
-	b := monterComptes(t, func(c *Config) { c.Guildes = []string{guilde, guildeC} })
+	b := monterComptes(t, func(c *Config) { c.Guildes, c.BD = []string{guilde, guildeC}, withPool(c.BD, parallelPool) })
 	_, un := b.membre("id-1", "Un.1111", guilde, guildeC)
 	_, deux := b.membre("id-2", "Deux.2222", guilde, guildeC)
 	fini := make(chan struct{})
@@ -753,7 +755,7 @@ func TestEnvoiNonVerifie(t *testing.T) {
 }
 
 func TestConcurrence(t *testing.T) {
-	b := monterComptes(t, nil)
+	b := monterComptes(t, func(c *Config) { c.BD = withPool(c.BD, parallelPool) })
 	// Un même lien, confirmé dix fois à la fois.
 	b.request("id-1", "Un.1111", "un@exemple.test", guilde)
 	_, _, lien := b.dernier("un@exemple.test")

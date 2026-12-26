@@ -160,7 +160,7 @@ func (a *API) profil(w http.ResponseWriter, r *http.Request) {
 	}{CompteID: strconv.FormatInt(*j.Compte, 10), Connexion: j.Genre}
 	err := a.base.QueryRow(r.Context(), "SELECT nom, preuve IS NOT NULL, courriel, coffre IS NOT NULL FROM comptes WHERE id = $1", *j.Compte).
 		Scan(&p.Compte, &p.Verifie, &p.Courriel, &p.Coffre)
-	guildes, prouveesLe, errGuildes := a.guildesDe(r.Context(), *j.Compte)
+	guildes, prouveesLe, errGuildes := a.guildesDe(r.Context(), a.base, *j.Compte)
 	if err := errors.Join(err, errGuildes); err != nil {
 		a.interne(w, r, err)
 		return

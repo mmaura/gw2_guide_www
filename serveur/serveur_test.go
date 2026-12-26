@@ -40,6 +40,18 @@ LENT*) sleep 60 & wait ;;
 esac
 `
 
+// parallelPool is the pool of the tests that send simultaneous requests.
+const parallelPool = 4
+
+// withPool sets the size of the connection pool, whatever the machine.
+func withPool(address string, size int) string {
+	u, _ := url.Parse(address)
+	q := u.Query()
+	q.Set("pool_max_conns", fmt.Sprint(size))
+	u.RawQuery = q.Encode()
+	return u.String()
+}
+
 // baseVide crée une base jetable sur le PostgreSQL de test (local.sh tester).
 func baseVide(t *testing.T) string {
 	t.Helper()
@@ -78,6 +90,9 @@ type banc struct {
 // interne donne accès aux réglages de l'API sous test.
 func (b *banc) interne() *API { return b.api.(*API) }
 
+// monter prepares a server whose pool has a single connection: code that asks for
+// a second one while holding the first blocks at once, on any machine, instead of
+// only under load on a small one. Tests of simultaneous requests use parallelPool.
 func monter(t *testing.T, regler func(*Config)) *banc {
 	t.Helper()
 	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -88,7 +103,7 @@ func monter(t *testing.T, regler func(*Config)) *banc {
 		Donnees: filepath.Join(dossier, "donnees"), CommandeEI: []string{"sh", script},
 		Origines: []string{"https://permis.example"}, DelaiEI: 10 * time.Second, EssaisMax: 2,
 		TailleMax: 1 << 20, TailleMaxBrut: 1 << 20, EnvoisParMin: 100, Tolerance: 10 * time.Second,
-		Bail: time.Minute, BD: baseVide(t), DureeSite: time.Hour, DureeAppareil: 48 * time.Hour, DemandesParIP: 1000,
+		Bail: time.Minute, BD: withPool(baseVide(t), 1), DureeSite: time.Hour, DureeAppareil: 48 * time.Hour, DemandesParIP: 1000,
 		Guildes: []string{guilde},
 	}
 	if regler != nil {
@@ -116,12 +131,18 @@ func monter(t *testing.T, regler func(*Config)) *banc {
 
 func (b *banc) appel(methode, chemin, jeton string, corps []byte) (int, map[string]any) {
 	b.Helper()
-	r := httptest.NewRequest(methode, chemin, bytes.NewReader(corps))
+	// A request waiting for a connection that never comes must fail quickly.
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	r := httptest.NewRequest(methode, chemin, bytes.NewReader(corps)).WithContext(ctx)
 	if jeton != "" {
 		r.Header.Set("Authorization", "Bearer "+jeton)
 	}
 	w := httptest.NewRecorder()
 	b.api.ServeHTTP(w, r)
+	if ctx.Err() != nil {
+		b.Fatalf("%s %s: no answer in time, second connection requested inside a transaction?", methode, chemin)
+	}
 	var v map[string]any
 	if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil {
 		b.Fatalf("%s %s : réponse non JSON %q", methode, chemin, w.Body)
@@ -442,7 +463,7 @@ func TestBailRenouvele(t *testing.T) {
 
 // Deux exemplaires du serveur, même base et même dossier.
 func TestDeuxExemplaires(t *testing.T) {
-	b := monter(t, nil)
+	b := monter(t, func(c *Config) { c.BD = withPool(c.BD, parallelPool) })
 	autre, err := ouvrirBase(context.Background(), b.config.BD, b.config.Donnees)
 	if err != nil {
 		t.Fatal(err)

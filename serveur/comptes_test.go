@@ -352,7 +352,7 @@ func TestAssociation(t *testing.T) {
 }
 
 func TestUsagesSimultanes(t *testing.T) {
-	b := monterComptes(t, nil)
+	b := monterComptes(t, func(c *Config) { c.BD = withPool(c.BD, parallelPool) })
 	site := b.joueur("id-1", "Un.1111", "un@exemple.test")
 	_, v := b.poster("/api/associations", site, nil)
 	defi, fin := b.defi()

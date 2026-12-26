@@ -167,25 +167,31 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 
 ### Contrôles du lot 16
 
-Vérifié dans les scripts et la documentation de Claude Code le 26 décembre 2026 ; **aucun essai dans le cloud** (lot 16b). L'image cloud fournit Docker, Node 22, Go, Rust et Chrome, mais podman n'y est pas annoncé.
+**Vérifié dans le cloud le 26 décembre 2026** : W, P, N et le push sur `lot-16-anglais`. **S reste à y revérifier** (lot 16b). Machine : Ubuntu 24.04, `root`, 4 processeurs, 15 Gio de mémoire, 60 Go libres, Node 22.24.0, Go 1.27.5, Rust 1.100.1, Docker 29.10.2.
 
-**S, serveur.** En local : `sh serveur/local.sh tester` (podman, images `postgres:18` et `golang:1.27.5-trixie`, modules Go). Dans le cloud, même contenu avec Docker, depuis la racine :
+**S, serveur.** En local : `sh serveur/local.sh tester` (podman, images `postgres:18` et `golang:1.27.5-trixie`, modules Go). Dans le cloud, même contenu avec Docker, depuis la racine. Le démon est arrêté au départ. Sans le certificat du proxy (`ca-bundle.crt`), les modules Go échouent (`x509: certificate signed by unknown authority`) ; avec, ils passent. Images : 12 s.
 
 ```sh
+dockerd > /tmp/dockerd.log 2>&1 &
+until docker info >/dev/null 2>&1; do sleep 1; done
 docker run -d --name pg-tests --tmpfs /var/lib/postgresql -e POSTGRES_USER=historique \
   -e POSTGRES_HOST_AUTH_METHOD=trust docker.io/library/postgres:18 -c fsync=off -c max_connections=300
 until docker exec pg-tests pg_isready -q -h 127.0.0.1 -U historique; do sleep 1; done
 docker run --rm --network container:pg-tests -v "$PWD/serveur:/src:ro" -w /src \
+  -v /root/.ccr/ca-bundle.crt:/ca.crt:ro -e SSL_CERT_FILE=/ca.crt \
   -e TEST_DATABASE_URL=postgres://historique@127.0.0.1:5432/historique docker.io/library/golang:1.27.5-trixie \
-  sh -c 'test -z "$(gofmt -l . | tee /dev/stderr)" && go vet ./... && go test -race -count=1 ./...'
+  sh -c 'test -z "$(gofmt -l . | tee /dev/stderr)" && go vet ./... && go test -race -count=1 -timeout 3m ./...'
 docker rm -f pg-tests
 ```
 
-**W, site.** `npm ci`, `npm test`, puis `GUIDES_DIR=<clone de gw2_guides> PUBLIC_API=http://127.0.0.1:8787 npm run build`. Node 22.23.4 au moins. Pas besoin de l'API GW2.
+Au premier essai, `TestClassement` s'est bloqué : une transaction demandait une deuxième connexion à un pool de 4. Corrigé et vérifié en local. Les tests tournent maintenant avec un pool de 1 (4 pour les demandes simultanées), quelle que soit la machine : un tel blocage échoue en 20 s, et toute la suite s'arrête à 3 minutes.
 
-**P, programme du PC.** En local : `sh gw2_arcdps_loader/construire.sh tester` (podman ; construit une image Debian). Dans le cloud, sans conteneur, car les dépôts Debian ne sont pas dans la liste réseau par défaut :
+**W, site.** `npm ci`, `npm test`, puis `GUIDES_DIR=<clone de gw2_guides> PUBLIC_API=http://127.0.0.1:8787 npm run build`. Node 22.23.4 au moins. Pas besoin de l'API GW2. Vérifié dans le cloud : 60 tests et génération réussis, moins de 30 s en tout.
+
+**P, programme du PC.** En local : `sh gw2_arcdps_loader/construire.sh tester` (podman ; construit une image Debian). Dans le cloud, sans conteneur, car les dépôts Debian ne sont pas dans la liste réseau par défaut. Vérifié : tout passe, environ 4 minutes en tout ; `apt-get update` est indispensable.
 
 ```sh
+apt-get update
 apt-get install -y cmake gcc-mingw-w64-x86-64
 rustup toolchain install 1.100.1 --component clippy,rustfmt --target x86_64-pc-windows-gnu
 cd gw2_arcdps_loader && export RUSTUP_TOOLCHAIN=1.100.1 CARGO_TARGET_DIR=/tmp/cible
@@ -194,17 +200,19 @@ cargo clippy --locked --all-targets --target x86_64-pc-windows-gnu -- -D warning
 cargo test --locked
 ```
 
-**N, noms.** `node scripts/check-names.mjs <lot>`, écrit au lot 16a : aucun ancien nom de ce lot ne reste, hors exceptions de la table. À partir de 16g, il signale aussi, dans les fichiers du lot, les noms internes contenant un mot français de la table, et les commentaires et journaux qui semblent français (accents, mots courants). Un faux signalement : ajouter une exception à la table, avec sa raison, plutôt que renommer à tort. C'est un repérage, pas une preuve : l'agent relit le reste.
+**N, noms.** `node scripts/check-names.mjs <lot>`, écrit au lot 16a : aucun ancien nom de ce lot ne reste, hors exceptions de la table. À partir de 16g, il signale aussi, dans les fichiers du lot, les noms internes contenant un mot français de la table, et les commentaires et journaux qui semblent français (accents, mots courants). Un faux signalement : ajouter une exception à la table, avec sa raison, plutôt que renommer à tort. C'est un repérage, pas une preuve : l'agent relit le reste. Vérifié dans le cloud : le script marche.
 
 **Contrôlable en local seulement** (lot 16t) : vrais logs et Elite Insights (`serveur/bout-en-bout.sh`), migration d'une copie de la vraie base, captures d'écran (Chrome refuse en principe de démarrer en `root` sans option que `scripts/captures.mjs` ne passe pas), programme Windows sous Wine, association d'un vrai PC, vraie clé API, vrais mails.
 
 ### Lot 16b. Essai du cloud, avec le responsable
 
 - **But** : savoir quels contrôles marchent dans le cloud, avant la première nuit.
-- **À préparer par le responsable** : accès GitHub de Claude à ce dépôt et, en second dépôt, à `gw2_guides` (lecture seulement, aucun push) ; environnement au réseau « Limited » avec « Allow package managers » ; aucun secret ni connecteur ; protection de `main` et `historique` sur GitHub.
-- **À faire** : lancer à la main une tâche qui exécute S, W, P et N **sans rien modifier**. Points incertains : images Docker et modules Go à travers le proxy du cloud, version de Node, durée (10 minutes au plus par commande au premier plan, sinon en arrière-plan), place (30 Go), push vers une branche sans préfixe `claude/`.
-- **Si un contrôle ne marche pas** : corriger ici la commande, ou faire en local les lots qui en dépendent. Ne pas lancer de nuit sans contrôle.
-- **Fini quand** : commandes ci-dessus corrigées et marquées vérifiées ; dernier commit `Lot 16b terminé`.
+- **Fait** (26 décembre 2026) : premier essai. W, P, N et push acceptés, commandes corrigées ci-dessus. S bloqué par un interblocage du serveur, corrigé depuis.
+- **Protection faite** sur GitHub : suppression et push forcé interdits sur `main` et `historique`.
+- **À confirmer par le responsable** : environnement sans secret ni connecteur, `gw2_guides` en lecture seulement.
+- **À faire** : une fois la correction sur `lot-16-anglais`, relancer à la main une tâche qui exécute S seul, **sans rien modifier**.
+- **Si S échoue encore** : corriger ici la commande, ou faire en local les lots qui en dépendent. Ne pas lancer de nuit sans contrôle.
+- **Fini quand** : S marqué vérifié ci-dessus ; dernier commit `Lot 16b terminé`.
 
 ### Lot 16c. Contrat : erreurs
 

@@ -19,8 +19,8 @@ import (
 // Contrat : memoire/compte-utilisateur.md.
 
 const (
-	creation         = "creation"
-	reinitialisation = "reinitialisation"
+	creation         = "signup"
+	reinitialisation = "password_reset"
 	dureeCreation    = 24 * time.Hour
 	dureeReinit      = time.Hour
 )
@@ -98,23 +98,23 @@ func (a *API) avecCompte(ctx context.Context, j Jeton, faire func(pgx.Tx, compte
 }
 
 type sessionOuverte struct {
-	Jeton    string   `json:"jeton"`
+	Jeton    string   `json:"token"`
 	ID       int64    `json:"id"`
-	Compte   *string  `json:"compte"`
-	CompteID string   `json:"compte_id"`
-	Verifie  bool     `json:"verifie"`
-	Portees  []string `json:"portees"`
-	ExpireLe *string  `json:"expire_le"`
+	Compte   *string  `json:"account_name"`
+	CompteID string   `json:"account_id"`
+	Verifie  bool     `json:"verified"`
+	Portees  []string `json:"scopes"`
+	ExpireLe *string  `json:"expires_at"`
 }
 
 func (a *API) ouvrirSession(ctx context.Context, tx pgx.Tx, c compte) (sessionOuverte, error) {
-	j, clair, err := creerJeton(ctx, tx, "mot_de_passe", &c.ID, "Site, avec le mot de passe", a.config.DureeSite)
+	j, clair, err := creerJeton(ctx, tx, "password", &c.ID, "Site, avec le mot de passe", a.config.DureeSite)
 	return sessionOuverte{clair, j.ID, c.Nom, strconv.FormatInt(c.ID, 10), c.Preuve != nil, j.Portees, dateOuNul(j.ExpireLe)}, err
 }
 
 // fermerSessions ferme les sessions du site, sauf une. Les appareils restent.
 func fermerSessions(ctx context.Context, tx pgx.Tx, compte, sauf int64) error {
-	_, err := tx.Exec(ctx, "UPDATE jetons SET revoque_le = now() WHERE compte_id = $1 AND id <> $2 AND genre = 'mot_de_passe' AND revoque_le IS NULL", compte, sauf)
+	_, err := tx.Exec(ctx, "UPDATE jetons SET revoque_le = now() WHERE compte_id = $1 AND id <> $2 AND genre = 'password' AND revoque_le IS NULL", compte, sauf)
 	return err
 }
 
@@ -149,14 +149,14 @@ func (b *Base) detacherNom(ctx context.Context, nom string) error {
 func (a *API) profil(w http.ResponseWriter, r *http.Request) {
 	j := jetonDe(r)
 	p := struct {
-		CompteID  string  `json:"compte_id"`
-		Compte    *string `json:"compte"`
-		Verifie   bool    `json:"verifie"`
-		Courriel  *string `json:"courriel"`
-		Coffre    bool    `json:"coffre"`
-		Connexion string  `json:"connexion"`
-		Guildes   int     `json:"guildes"`
-		ExpireLe  string  `json:"appartenance_expire_le"`
+		CompteID  string  `json:"account_id"`
+		Compte    *string `json:"account_name"`
+		Verifie   bool    `json:"verified"`
+		Courriel  *string `json:"email"`
+		Coffre    bool    `json:"vault"`
+		Connexion string  `json:"login_method"`
+		Guildes   int     `json:"guild_count"`
+		ExpireLe  string  `json:"membership_expires_at"`
 	}{CompteID: strconv.FormatInt(*j.Compte, 10), Connexion: j.Genre}
 	err := a.base.QueryRow(r.Context(), "SELECT nom, preuve IS NOT NULL, courriel, coffre IS NOT NULL FROM comptes WHERE id = $1", *j.Compte).
 		Scan(&p.Compte, &p.Verifie, &p.Courriel, &p.Coffre)
@@ -203,7 +203,7 @@ func (a *API) appartenance(w http.ResponseWriter, r *http.Request) {
 func (a *API) demanderCompte(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		accountProof
-		Courriel string `json:"courriel"`
+		Courriel string `json:"email"`
 	}
 	if !a.ouverte(w) || !lireJSON(w, r, &q) {
 		return
@@ -291,7 +291,7 @@ func (a *API) registerUnverified(ctx context.Context, g compteGW2) (id int64, er
 // oublier envoie le lien de réinitialisation, avec les mêmes précautions.
 func (a *API) oublier(w http.ResponseWriter, r *http.Request) {
 	var q struct {
-		Courriel string `json:"courriel"`
+		Courriel string `json:"email"`
 	}
 	if !lireJSON(w, r, &q) {
 		return
@@ -352,13 +352,13 @@ func (a *API) expedier(w http.ResponseWriter, r *http.Request, compte, courriel 
 		erreurCode(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
 		return
 	}
-	repondre(w, http.StatusAccepted, map[string]bool{"demande": true})
+	repondre(w, http.StatusAccepted, map[string]bool{"requested": true})
 }
 
 // apercuLien dit ce que fera un lien, sans le consommer.
 func (a *API) apercuLien(w http.ResponseWriter, r *http.Request) {
 	var q struct {
-		Jeton string `json:"jeton"`
+		Jeton string `json:"token"`
 	}
 	if !lireJSON(w, r, &q) {
 		return
@@ -374,14 +374,14 @@ func (a *API) apercuLien(w http.ResponseWriter, r *http.Request) {
 		a.echec(w, r, err)
 		return
 	}
-	repondre(w, http.StatusOK, map[string]any{"courriel": courriel, "compte": nom, "but": but})
+	repondre(w, http.StatusOK, map[string]any{"email": courriel, "account_name": nom, "purpose": but})
 }
 
 // confirmer consomme un lien et enregistre le mot de passe.
 func (a *API) confirmer(w http.ResponseWriter, r *http.Request) {
 	var q struct {
-		Jeton  string `json:"jeton"`
-		Preuve string `json:"preuve"`
+		Jeton  string `json:"token"`
+		Preuve string `json:"password_proof"`
 	}
 	if !lireJSON(w, r, &q) {
 		return
@@ -459,8 +459,8 @@ func (a *API) confirmer(w http.ResponseWriter, r *http.Request) {
 // entrer ouvre une session avec l'adresse et la preuve du mot de passe.
 func (a *API) entrer(w http.ResponseWriter, r *http.Request) {
 	var q struct {
-		Courriel string `json:"courriel"`
-		Preuve   string `json:"preuve"`
+		Courriel string `json:"email"`
+		Preuve   string `json:"password_proof"`
 	}
 	if !lireJSON(w, r, &q) {
 		return
@@ -541,9 +541,9 @@ func (a *API) apresPreuve(w http.ResponseWriter, r *http.Request, texte string, 
 
 func (a *API) changerMotDePasse(w http.ResponseWriter, r *http.Request) {
 	var q struct {
-		Preuve   string          `json:"preuve"`
-		Nouvelle string          `json:"nouvelle_preuve"`
-		Coffre   json.RawMessage `json:"coffre"`
+		Preuve   string          `json:"password_proof"`
+		Nouvelle string          `json:"new_password_proof"`
+		Coffre   json.RawMessage `json:"vault"`
 	}
 	if !lireJSON(w, r, &q) {
 		return
@@ -574,19 +574,19 @@ func (a *API) changerMotDePasse(w http.ResponseWriter, r *http.Request) {
 		}
 		return fermerSessions(ctx, tx, c.ID, jetonDe(r).ID)
 	}) {
-		repondre(w, http.StatusOK, map[string]bool{"change": true})
+		repondre(w, http.StatusOK, map[string]bool{"changed": true})
 	}
 }
 
 func (a *API) supprimer(w http.ResponseWriter, r *http.Request) {
 	var q struct {
-		Preuve string `json:"preuve"`
+		Preuve string `json:"password_proof"`
 	}
 	if !lireJSON(w, r, &q) {
 		return
 	}
 	if a.apresPreuve(w, r, q.Preuve, func(tx pgx.Tx, c compte) error { return detacher(r.Context(), tx, c.ID) }) {
-		repondre(w, http.StatusOK, map[string]bool{"supprime": true})
+		repondre(w, http.StatusOK, map[string]bool{"deleted": true})
 	}
 }
 
@@ -600,12 +600,12 @@ func (a *API) lireCoffre(w http.ResponseWriter, r *http.Request) {
 		a.echec(w, r, err)
 		return
 	}
-	repondre(w, http.StatusOK, map[string]string{"coffre": *coffre})
+	repondre(w, http.StatusOK, map[string]string{"vault": *coffre})
 }
 
 func (a *API) ecrireCoffre(w http.ResponseWriter, r *http.Request) {
 	var q struct {
-		Coffre string `json:"coffre"`
+		Coffre string `json:"vault"`
 	}
 	if !lireJSON(w, r, &q) {
 		return
@@ -628,5 +628,5 @@ func (a *API) changerCoffre(w http.ResponseWriter, r *http.Request, coffre *stri
 		a.echec(w, r, err)
 		return
 	}
-	repondre(w, http.StatusOK, map[string]bool{"garde": coffre != nil})
+	repondre(w, http.StatusOK, map[string]bool{"stored": coffre != nil})
 }

@@ -32,7 +32,7 @@ demarrer() {
 	export HOST_DATA_DIR="$tmp/$1"
 	local_ lancer >/dev/null
 	i=0
-	until curl -fsS "$api/sante" >/dev/null 2>&1; do
+	until curl -fsS "$api/health" >/dev/null 2>&1; do
 		i=$((i + 1)); [ $i -lt 50 ] || { podman logs "$CONTAINER_NAME"; exit 1; }; sleep 0.2
 	done
 }
@@ -45,7 +45,7 @@ nouveau_jeton() {
 	sql "INSERT INTO comptes (gw2_id, nom, verifie_le, courriel, preuve) VALUES ('SENDER', 'Sender.5678', now(), 'sender@exemple.test', 'x');
 		INSERT INTO compte_guildes (compte_id, guilde_id) SELECT id, '$guild' FROM comptes WHERE gw2_id = 'SENDER';
 		INSERT INTO jetons (genre, compte_id, nom, portees, empreinte, expire_le)
-			SELECT 'mot_de_passe', id, 'Sender', '{envoi,gestion}', '$(printf %s "$token" | sha256sum | cut -d ' ' -f 1)', now() + interval '1 day'
+			SELECT 'password', id, 'Sender', '{upload,manage}', '$(printf %s "$token" | sha256sum | cut -d ' ' -f 1)', now() + interval '1 day'
 			FROM comptes WHERE gw2_id = 'SENDER'"
 }
 envoyer() { api --data-binary "@$1" -H 'Content-Type: application/octet-stream' "$api/logs"; }
@@ -101,7 +101,7 @@ mdp=essai-$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')
 		SMTP_FROM='Portail <robot@exemple.test>' SMTP_USER=robot SMTP_PASSWORD="$mdp"
 	demarrer smtp
 )
-controle "preuve du compte GW2 fermée sans guilde" "$(code -X POST "$api/defis")" 403
+controle "preuve du compte GW2 fermée sans guilde" "$(code -X POST "$api/challenges")" 403
 controle "réglages SMTP transmis" "$(podman exec "$CONTAINER_NAME" printenv SITE_URL SMTP_HOST SMTP_PORT SMTP_USER | tr '\n' ' ')" "https://exemple.test smtp.exemple.test 465 robot "
 controle "mot de passe SMTP lisible par le serveur seul" "$(podman exec "$CONTAINER_NAME" cat "/run/secrets/$CONTAINER_NAME-mails-mdp")" "$mdp"
 controle "mot de passe SMTP absent du conteneur et du journal" "$( (podman inspect "$CONTAINER_NAME"; podman logs "$CONTAINER_NAME") 2>&1 | grep -cF "$mdp" || true)" 0
@@ -112,17 +112,17 @@ nouveau_jeton
 # Mot de passe oublié, par un vrai serveur de mails.
 sql "INSERT INTO comptes (gw2_id, nom, verifie_le, courriel, preuve) VALUES ('ESSAI', 'Essai.1234', now(), 'essai@exemple.test', 'x')"
 poster() { curl -sS -H 'Content-Type: application/json' -d "$2" "$api/$1"; }
-controle "oubli demandé" "$(poster oublis '{"courriel":"essai@exemple.test"}' | jq -r .demande)" true
+controle "oubli demandé" "$(poster password-resets '{"email":"essai@exemple.test"}' | jq -r .requested)" true
 i=0
 until lien=$(curl -fsS "http://127.0.0.1:$MAIL_PORT/api/v1/message/latest" 2>/dev/null | jq -r .Text | sed -n 's/^.*#lien=\([A-Za-z0-9_-]*\).*$/\1/p') && [ -n "$lien" ]; do
 	i=$((i + 1)); [ $i -lt 50 ] || { echo "ECHEC aucun mail reçu"; podman logs "$CONTAINER_NAME"; exit 1; }; sleep 0.2
 done
-controle "lien du mail" "$(poster courriels/apercu "{\"jeton\":\"$lien\"}" | jq -r .but)" reinitialisation
+controle "lien du mail" "$(poster email-links/preview "{\"token\":\"$lien\"}" | jq -r .purpose)" password_reset
 preuve=$(head -c 32 /dev/zero | base64 | tr '+/' '-_' | tr -d '=')
-controle "nouveau mot de passe" "$(poster courriels/confirmer "{\"jeton\":\"$lien\",\"preuve\":\"$preuve\"}" | jq -r .verifie)" true
-controle "connexion" "$(poster sessions "{\"courriel\":\"essai@exemple.test\",\"preuve\":\"$preuve\"}" | jq -r .verifie)" true
+controle "nouveau mot de passe" "$(poster email-links/confirm "{\"token\":\"$lien\",\"password_proof\":\"$preuve\"}" | jq -r .verified)" true
+controle "connexion" "$(poster sessions "{\"email\":\"essai@exemple.test\",\"password_proof\":\"$preuve\"}" | jq -r .verified)" true
 local_ compte detacher Essai.1234 >/dev/null
-controle "compte détaché" "$(poster sessions "{\"courriel\":\"essai@exemple.test\",\"preuve\":\"$preuve\"}" | jq -r .code)" invalid_credentials
+controle "compte détaché" "$(poster sessions "{\"email\":\"essai@exemple.test\",\"password_proof\":\"$preuve\"}" | jq -r .code)" invalid_credentials
 controle "adresse, preuve et lien absents des journaux" "$( (podman logs "$CONTAINER_NAME"; podman logs "$CONTAINER_NAME-bd") 2>&1 | grep -cF -e exemple.test -e "$preuve" -e "$lien" || true)" 0
 for f in "$@"; do envoyer "$f" >/dev/null; done
 i=0

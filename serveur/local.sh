@@ -140,7 +140,7 @@ lancer)
 	[ -z "$initial" ] || podman secret rm "$initial_secret" >/dev/null
 	[ "$code" = 0 ] || exit "$code"
 	[ -z "$initial" ] || echo "Compte initial : résultat, et mot de passe tant qu'il n'est pas changé, avec « sh serveur/local.sh journal »."
-	echo "http://127.0.0.1:${SERVER_PORT:-8787}/api/sante"
+	echo "http://127.0.0.1:${SERVER_PORT:-8787}/api/health"
 	[ -n "${GUILDS:-}" ] || echo "Création de compte et preuve du compte GW2 fermées : la variable GUILDS n'est pas réglée."
 	[ -n "${SMTP_HOST:-}" ] || echo "Mails fermés, donc création de compte et mot de passe oublié aussi : ni SMTP_HOST ni MAIL_MODE=test."
 	;;

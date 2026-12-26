@@ -107,10 +107,10 @@ impl App {
         let Some((serveur, code)) = self.verrou().demande.as_ref().filter(|d| d.id == id).map(|d| (d.serveur.clone(), d.code.clone())) else { return };
         #[derive(Deserialize)]
         struct Apercu {
-            compte: String,
+            account_name: String,
         }
-        let resultat = client::poster_json::<Apercu>(&serveur, "/api/associations/apercu", &json!({ "code": code }));
-        let avancement = match resultat.map(|v| propre(&v.compte, 80)) {
+        let resultat = client::poster_json::<Apercu>(&serveur, "/api/pairings/preview", &json!({ "code": code }));
+        let avancement = match resultat.map(|v| propre(&v.account_name, 80)) {
             Ok(compte) if !compte.is_empty() => Avancement::Prete { compte },
             Ok(_) => Avancement::Erreur("Association impossible : réponse inattendue du serveur.".into()),
             Err(e) => Avancement::Erreur(format!("Association impossible : {e}.")),
@@ -160,25 +160,25 @@ impl App {
     fn echanger(&self, serveur: &str, code: &str, compte: &str, appareil: &str) -> Result<(), String> {
         #[derive(Deserialize)]
         struct Echange {
-            jeton: String,
-            compte: String,
+            token: String,
+            account_name: String,
             #[serde(default)]
-            expire_le: String,
+            expires_at: String,
         }
-        let v: Echange = client::poster_json(serveur, "/api/associations/echange", &json!({ "code": code, "appareil": nom_appareil(appareil) })).map_err(|e| e.to_string())?;
-        if v.jeton.is_empty() || !v.jeton.bytes().all(|c| c.is_ascii_graphic()) || propre(&v.compte, 80) != compte {
+        let v: Echange = client::poster_json(serveur, "/api/pairings/exchange", &json!({ "code": code, "device_name": nom_appareil(appareil) })).map_err(|e| e.to_string())?;
+        if v.token.is_empty() || !v.token.bytes().all(|c| c.is_ascii_graphic()) || propre(&v.account_name, 80) != compte {
             return Err("réponse inattendue du serveur".into());
         }
         let mut g = self.verrou();
         let i = &mut *g;
-        self.garder_jeton(&v.jeton).map_err(|e| format!("le jeton n'a pas pu être enregistré ({})", dire_erreur(&e)))?;
+        self.garder_jeton(&v.token).map_err(|e| format!("le jeton n'a pas pu être enregistré ({})", dire_erreur(&e)))?;
         if i.change_association(serveur, compte) {
             i.oublier_suivis();
         }
-        i.jeton = v.jeton;
+        i.jeton = v.token;
         i.etat.serveur = serveur.into();
         i.etat.compte = compte.into();
-        i.etat.expire = v.expire_le;
+        i.etat.expire = v.expires_at;
         i.liaison.clear();
         i.echecs = 0;
         i.reprise = None;

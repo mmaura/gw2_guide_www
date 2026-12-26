@@ -41,19 +41,19 @@ Jeton dans `Authorization: Bearer <jeton>`, avec la portée indiquée. Erreur : 
 
 | Route | Portée | Effet |
 |---|---|---|
-| `POST /api/logs` | envoi | le log (`.zevtc` ou `.evtc`) tel quel dans le corps ; 202 `{id, etat, doublon}`, ou 200 si ce fichier est déjà connu |
-| `GET /api/logs/{id}` | envoi | `etat` : `en_attente`, `en_cours`, `termine` ou `echec` ; `combat_id` une fois terminé ; un appareil ne voit que ses logs, une session du site ceux de son compte et des combats qu'elle peut lire |
-| `GET /api/combats` | gestion | combats des guildes du joueur, du plus récent au plus ancien ; `boss` (répétable), `resultat` (`down` ou `try`), `du` (inclus), `au` (exclu), `page`, `par_page` (25, 100 au plus) |
-| `GET /api/combats/{id}` | gestion | avec les joueurs et les logs rattachés |
-| `GET /api/combats/{id}/details` | gestion | dégâts et défiance par cible, boons, positions et mécaniques, tirés du JSON d'Elite Insights (format : `Details` dans `details.go`) ; mêmes droits que la route précédente ; 404 `details_unavailable` si le JSON manque |
-| `GET /api/sante` | aucune | état du serveur et de la base |
-| `POST /api/defis` | aucune | défi pour fabriquer une sous-clé |
-| `POST /api/courriels` | aucune | `{courriel, defi, sous_cle}` ; prouve le compte GW2 et envoie le mail de création ; 202 |
-| `GET /api/jetons` | gestion | accès en cours du compte |
-| `DELETE /api/jetons/{id}` | gestion | révoque un de ses accès |
-| `POST /api/associations` | gestion | code à usage unique pour un appareil |
-| `POST /api/associations/apercu` | aucune | `{code}` ; compte lié, sans consommer le code |
-| `POST /api/associations/echange` | aucune | `{code, appareil}` ; 201 avec le jeton de l'appareil |
+| `POST /api/logs` | `upload` | le log (`.zevtc` ou `.evtc`) tel quel dans le corps ; 202 `{id, etat, doublon}`, ou 200 si ce fichier est déjà connu |
+| `GET /api/logs/{id}` | `upload` | `etat` : `en_attente`, `en_cours`, `termine` ou `echec` ; `combat_id` une fois terminé ; un appareil ne voit que ses logs, une session du site ceux de son compte et des combats qu'elle peut lire |
+| `GET /api/combats` | `manage` | combats des guildes du joueur, du plus récent au plus ancien ; `boss` (répétable), `resultat` (`down` ou `try`), `du` (inclus), `au` (exclu), `page`, `par_page` (25, 100 au plus) |
+| `GET /api/combats/{id}` | `manage` | avec les joueurs et les logs rattachés |
+| `GET /api/combats/{id}/details` | `manage` | dégâts et défiance par cible, boons, positions et mécaniques, tirés du JSON d'Elite Insights (format : `Details` dans `details.go`) ; mêmes droits que la route précédente ; 404 `details_unavailable` si le JSON manque |
+| `GET /api/health` | aucune | état du serveur et de la base |
+| `POST /api/challenges` | aucune | défi pour fabriquer une sous-clé |
+| `POST /api/email-links` | aucune | `{email, challenge, subtoken}` ; prouve le compte GW2 et envoie le mail de création ; 202 |
+| `GET /api/tokens` | `manage` | accès en cours du compte |
+| `DELETE /api/tokens/{id}` | `manage` | révoque un de ses accès |
+| `POST /api/pairings` | `manage` | code à usage unique pour un appareil |
+| `POST /api/pairings/preview` | aucune | `{code}` ; compte lié, sans consommer le code |
+| `POST /api/pairings/exchange` | aucune | `{code, device_name}` ; 201 avec le jeton de l'appareil |
 
 Preuve du compte GW2 : [memoire/historique.md](../memoire/historique.md). Association : [memoire/programme-pc.md](../memoire/programme-pc.md). Comptes vérifiés, sessions, coffre, combats à classer, droits de lecture et d'envoi, avec leurs routes : [memoire/compte-utilisateur.md](../memoire/compte-utilisateur.md). Tout jeton est lié à un compte et vient du site : la ligne de commande sait seulement les lister et les révoquer.
 

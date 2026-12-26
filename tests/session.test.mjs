@@ -41,21 +41,21 @@ function navigateur(serveur, { clair = new Map(), deSession = new Map() } = {}) 
   n.compte = creerCompte({ fetch, magasin, maintenant });
   n.h = creerHistorique({ api: API, fetch, magasin, compte: n.compte, portProgramme: 28787, maintenant });
   // Rien d'écrit ne permet de retrouver le mot de passe ou d'ouvrir le coffre.
-  n.controler = () => { for (const v of [...clair.values(), ...deSession.values()]) for (const x of [MOT, MOT2, ...serveur.recus.map((r) => r.corps?.preuve).filter(Boolean)]) assert.ok(!v.includes(x)); };
+  n.controler = () => { for (const v of [...clair.values(), ...deSession.values()]) for (const x of [MOT, MOT2, ...serveur.recus.map((r) => r.corps?.password_proof).filter(Boolean)]) assert.ok(!v.includes(x)); };
   return n;
 }
 async function verifie(serveur, { coffre = false } = {}) {
   const n = navigateur(serveur);
   await n.compte.enregistrer(A);
   await n.h.associerCourriel(` ${COURRIEL.toUpperCase()} `);
-  const { jeton } = serveur.mails.at(-1);
+  const { token: jeton } = serveur.mails.at(-1);
   await n.h.confirmerLien(jeton, await n.h.apercuLien(jeton), MOT);
   if (coffre) await n.h.enregistrerCoffre(MOT);
   return n;
 }
 const echoue = (p, code) => assert.rejects(p, { code });
 const enregistree = (n) => JSON.parse(n.clair.get("gw2-compte") ?? "null")?.cle;
-const sessions = (s) => [...s.jetons.values()].filter((j) => j.genre !== "appareil").length;
+const sessions = (s) => [...s.tokens.values()].filter((j) => j.kind !== "device").length;
 
 test("création du compte vérifié", async () => {
   const s = nouveauServeur();
@@ -64,29 +64,29 @@ test("création du compte vérifié", async () => {
   await n.h.associerCourriel(COURRIEL);
   assert.equal(n.h.session(), null, "la preuve n'ouvre pas de session");
   assert.equal(sessions(s), 0);
-  const demande = s.recus.find((r) => r.appel === "POST courriels");
-  assert.deepEqual(Object.keys(demande.corps).sort(), ["courriel", "defi", "sous_cle"]);
-  assert.equal(demande.corps.sous_cle, "sous-A");
-  assert.equal(demande.jeton, undefined);
+  const demande = s.recus.find((r) => r.appel === "POST email-links");
+  assert.deepEqual(Object.keys(demande.corps).sort(), ["challenge", "email", "subtoken"]);
+  assert.equal(demande.corps.subtoken, "sous-A");
+  assert.equal(demande.token, undefined);
   await echoue(n.h.associer(), "invalid_token");
-  const { jeton } = s.mails[0];
+  const { token: jeton } = s.mails[0];
   const apercu = await n.h.apercuLien(jeton);
-  assert.deepEqual(apercu, { courriel: COURRIEL, compte: "Un.1111", but: "creation" });
+  assert.deepEqual(apercu, { email: COURRIEL, account_name: "Un.1111", purpose: "signup" });
   await echoue(n.h.confirmerLien(jeton, apercu, "trop court"), "password_too_short");
   await n.h.confirmerLien(jeton, apercu, MOT);
   assert.equal(n.h.session().compte, "Un.1111");
   assert.equal(sessions(s), 1);
   await echoue(n.h.confirmerLien(jeton, apercu, MOT), "invalid_link");
   const u = new URL((await n.h.associer()).adresse);
-  assert.equal(u.origin + u.pathname, "http://127.0.0.1:28787/associer");
-  assert.deepEqual(Object.fromEntries(u.searchParams), { serveur: API, code: "c&=1" });
+  assert.equal(u.origin + u.pathname, "http://127.0.0.1:28787/pair");
+  assert.deepEqual(Object.fromEntries(u.searchParams), { server: API, code: "c&=1" });
   n.controler();
 });
 
 test("création refusée : chaque essai refait sa preuve", async () => {
   const s = nouveauServeur();
   const n = navigateur(s);
-  const demandes = () => s.recus.filter((r) => r.appel === "POST courriels").map((r) => r.corps.defi);
+  const demandes = () => s.recus.filter((r) => r.appel === "POST email-links").map((r) => r.corps.challenge);
   await echoue(n.h.associerCourriel(COURRIEL), "key_rejected"); // aucune clé
   await n.compte.enregistrer(A);
   await echoue(n.h.associerCourriel("pas une adresse"), "invalid_email");
@@ -95,7 +95,7 @@ test("création refusée : chaque essai refait sa preuve", async () => {
   s.mailClosed = true;
   await echoue(n.h.associerCourriel(COURRIEL), "email_disabled");
   s.mailClosed = false;
-  n.avant = (a) => { if (a === "POST courriels") s.defis.clear(); };
+  n.avant = (a) => { if (a === "POST email-links") s.defis.clear(); };
   await echoue(n.h.associerCourriel(COURRIEL), "invalid_challenge");
   n.avant = null;
   s.guildless.add("Un.1111");
@@ -121,7 +121,7 @@ test("création : compte déjà vérifié, adresse déjà prise", async () => {
   assert.equal(n.h.session(), null);
   await n.compte.enregistrer(B);
   assert.equal(await n.h.associerCourriel(COURRIEL), COURRIEL, "rien ne dit que l'adresse est prise");
-  assert.equal(s.mails.at(-1).but, "pris");
+  assert.equal(s.mails.at(-1).purpose, "pris");
 });
 
 test("clé changée ou effacée pendant la preuve : rien n'est demandé", async () => {
@@ -129,10 +129,10 @@ test("clé changée ou effacée pendant la preuve : rien n'est demandé", async 
   for (const agir of [(n) => n.compte.enregistrer(B), (n) => n.compte.effacer()]) {
     const n = navigateur(s);
     await n.compte.enregistrer(A);
-    n.avant = async (a) => { if (a === "POST defis") await agir(n); };
+    n.avant = async (a) => { if (a === "POST challenges") await agir(n); };
     await assert.rejects(n.h.associerCourriel(COURRIEL));
   }
-  assert.equal(s.recus.some((r) => r.appel === "POST courriels"), false);
+  assert.equal(s.recus.some((r) => r.appel === "POST email-links"), false);
 });
 
 test("attente annoncée par le serveur", () => {
@@ -157,14 +157,53 @@ test("ancienne session par clé : effacée, la clé reste ; une session par mot 
   const s = nouveauServeur();
   const n = await verifie(s);
   const gardee = JSON.parse(n.clair.get(HISTORIQUE));
-  n.clair.set(HISTORIQUE, JSON.stringify({ ...gardee, portees: ["lecture", "envoi", "gestion"] }));
+  n.clair.set(HISTORIQUE, JSON.stringify({ ...gardee, scopes: ["upload", "manage"] }));
   assert.equal(navigateur(s, { clair: n.clair }).h.session().id, gardee.id);
-  n.clair.set(HISTORIQUE, JSON.stringify({ ...gardee, connexion: "cle" }));
+  n.clair.set(HISTORIQUE, JSON.stringify({ ...gardee, login_method: "cle" }));
   const m = navigateur(s, { clair: n.clair });
   assert.equal(m.h.session(), null);
   assert.equal(n.clair.has(HISTORIQUE), false);
   assert.equal(enregistree(m), A);
   assert.ok(m.compte.etat().succes, "les succès restent affichés");
+});
+
+// The session as the site wrote it before its fields became English.
+const oldSession = (n, changes) => {
+  const { api, token, id, account_name, account_id, expires_at } = JSON.parse(n.clair.get(HISTORIQUE));
+  n.clair.set(HISTORIQUE, JSON.stringify({ api, connexion: "mot_de_passe", jeton: token, id, compte: account_name, compte_id: account_id, expire_le: expires_at, ...changes }));
+};
+
+test("session with the old French fields: read, written again, still signed in", async () => {
+  const s = nouveauServeur();
+  const n = await verifie(s, { coffre: true });
+  const before = n.clair.get(HISTORIQUE);
+  // The API key is checked against the session first, or the session is read first.
+  for (const start of [(m) => m.h.profil(), (m) => m.compte.enregistrer(A2), (m) => m.h.appareils()]) {
+    oldSession(n);
+    const m = navigateur(s, { clair: n.clair });
+    await start(m);
+    assert.deepEqual(JSON.parse(n.clair.get(HISTORIQUE)), JSON.parse(before));
+    assert.equal(m.h.session().compte, "Un.1111");
+    assert.equal((await m.h.profil()).email, COURRIEL);
+  }
+  oldSession(n);
+  const other = navigateur(s, { clair: n.clair });
+  await other.compte.enregistrer(B);
+  assert.equal(other.compte.etat().erreur, "different_account", "still tied to its account");
+  assert.equal(sessions(s), 1);
+  oldSession(n);
+  assert.equal(await navigateur(s, { clair: n.clair }).h.deconnecter(), true);
+  assert.equal(sessions(s), 0, "closed on the server");
+});
+
+test("old session opened with the API key, or expired: not taken back", async () => {
+  const s = nouveauServeur();
+  const n = await verifie(s);
+  oldSession(n, { expire_le: "2020-01-01T00:00:00Z" });
+  assert.equal(navigateur(s, { clair: n.clair }).h.session(), null);
+  oldSession(n, { connexion: "cle" });
+  assert.equal(navigateur(s, { clair: n.clair }).h.session(), null);
+  assert.equal(n.clair.has(HISTORIQUE), false);
 });
 
 test("connexion par mot de passe : la clé du coffre revient, même API du jeu en panne", async () => {
@@ -187,11 +226,11 @@ test("connexion par mot de passe sans clé, puis coffre illisible ou absent", as
   const n = navigateur(s);
   assert.equal(await n.h.connecterMotDePasse(COURRIEL, MOT), "vide");
   assert.equal(n.h.session().compte, "Un.1111", "la session vaut sans clé");
-  assert.equal((await n.h.profil()).courriel, COURRIEL);
-  s.comptes.get("Un.1111").coffre = "v1.AAAAAAAAAAAAAAAA.AAAA";
+  assert.equal((await n.h.profil()).email, COURRIEL);
+  s.comptes.get("Un.1111").vault = "v1.AAAAAAAAAAAAAAAA.AAAA";
   assert.equal(await navigateur(s).h.connecterMotDePasse(COURRIEL, MOT), "illisible");
   const p = navigateur(s);
-  p.avant = (a) => { if (a === "GET coffre") throw new TypeError("Failed to fetch"); };
+  p.avant = (a) => { if (a === "GET vault") throw new TypeError("Failed to fetch"); };
   assert.equal(await p.h.connecterMotDePasse(COURRIEL, MOT), "absente");
   assert.ok(p.h.session());
 });
@@ -230,7 +269,7 @@ test("deux comptes GW2 ne se mélangent jamais", async () => {
 
   // Lien du mail ouvert dans le navigateur d'un autre compte : refusé sans user le lien.
   await n.h.oublier(COURRIEL);
-  const { jeton } = s.mails.at(-1);
+  const { token: jeton } = s.mails.at(-1);
   await echoue(n.h.confirmerLien(jeton, await n.h.apercuLien(jeton), MOT2), "different_account");
   assert.ok(s.liens.has(jeton));
 });
@@ -239,7 +278,7 @@ test("coffre : mot de passe vérifié avant usage, sans session en trop", async 
   const s = nouveauServeur();
   const n = await verifie(s);
   await echoue(n.h.enregistrerCoffre(MOT2), "invalid_credentials");
-  assert.equal(s.comptes.get("Un.1111").coffre, null);
+  assert.equal(s.comptes.get("Un.1111").vault, null);
   assert.equal(await n.h.cleGardee(), false);
   await n.h.enregistrerCoffre(MOT);
   assert.equal(sessions(s), 1);
@@ -267,9 +306,9 @@ test("changement de mot de passe : le coffre suit", async () => {
   const m = navigateur(s);
   assert.equal(await m.h.connecterMotDePasse(COURRIEL, MOT2), "reprise");
   assert.equal(enregistree(m), A);
-  s.comptes.get("Un.1111").coffre = "v1.AAAAAAAAAAAAAAAA.AAAA";
+  s.comptes.get("Un.1111").vault = "v1.AAAAAAAAAAAAAAAA.AAAA";
   assert.equal(await n.h.changerMotDePasse(MOT2, MOT), false, "coffre illisible : vidé, et signalé");
-  assert.equal(s.comptes.get("Un.1111").coffre, null);
+  assert.equal(s.comptes.get("Un.1111").vault, null);
 });
 
 test("oubli : le coffre est perdu, la clé du navigateur reste", async () => {
@@ -278,7 +317,7 @@ test("oubli : le coffre est perdu, la clé du navigateur reste", async () => {
   await n.h.oublier("inconnu@exemple.fr");
   assert.equal(s.mails.length, 1);
   await n.h.oublier(COURRIEL);
-  const { jeton } = s.mails.at(-1);
+  const { token: jeton } = s.mails.at(-1);
   await n.h.confirmerLien(jeton, await n.h.apercuLien(jeton), MOT2);
   assert.equal(enregistree(n), A);
   assert.equal(n.compte.etat().coffre, false);
@@ -301,7 +340,7 @@ test("appartenance renouvelée seule, une fois par jour, si la clé est là", as
   const n = await verifie(s);
   const sans = navigateur(s);
   await sans.h.connecterMotDePasse(COURRIEL, MOT);
-  const preuves = () => s.recus.filter((r) => r.appel === "POST appartenance").length;
+  const preuves = () => s.recus.filter((r) => r.appel === "POST membership").length;
   await n.h.profil();
   assert.equal(preuves(), 0);
   horloge.t += 2 * 864e5;
@@ -309,7 +348,7 @@ test("appartenance renouvelée seule, une fois par jour, si la clé est là", as
   assert.equal(preuves(), 0);
   const p = await n.h.profil();
   assert.equal(preuves(), 1);
-  assert.equal(Date.parse(p.appartenance_expire_le), horloge.t + 30 * 864e5);
+  assert.equal(Date.parse(p.membership_expires_at), horloge.t + 30 * 864e5);
   horloge.t += 2 * 864e5;
   n.gw2 = false;
   assert.equal((await n.h.profil()).echec, "gw2_api_unreachable", "une panne n'empêche pas de voir son profil");

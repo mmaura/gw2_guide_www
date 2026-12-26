@@ -50,30 +50,30 @@ func nouvelleAPI(b *Base, c Config, f *Convertisseur) *API {
 	// Un compte ne sert pas à écrire à beaucoup d'adresses.
 	a.limiteCourrielsCompte.nombre, a.limiteCourrielsCompte.periode = 5, time.Hour
 	m := http.NewServeMux()
-	m.HandleFunc("GET /api/sante", a.sante)
+	m.HandleFunc("GET /api/health", a.sante)
 	m.HandleFunc("POST /api/logs", a.protege(envoi, a.envoyer))
 	m.HandleFunc("GET /api/logs/{id}", a.protege(envoi, a.log))
 	m.HandleFunc("GET /api/combats", a.protege(gestion, a.combats))
 	m.HandleFunc("GET /api/combats/{id}", a.protege(gestion, a.combat))
 	m.HandleFunc("GET /api/combats/{id}/details", a.protege(gestion, a.details))
-	m.HandleFunc("POST /api/defis", a.limite(a.defi))
-	m.HandleFunc("GET /api/jetons", a.protege(gestion, a.jetons))
-	m.HandleFunc("DELETE /api/jetons/{id}", a.protege(gestion, a.revoquer))
-	m.HandleFunc("POST /api/associations", a.protege(gestion, a.limite(a.associer)))
-	m.HandleFunc("POST /api/associations/apercu", a.limite(a.apercu))
-	m.HandleFunc("POST /api/associations/echange", a.limite(a.echanger))
-	m.HandleFunc("POST /api/appartenance", a.protege(gestion, a.limite(a.appartenance)))
-	m.HandleFunc("GET /api/compte", a.protege(gestion, a.profil))
-	m.HandleFunc("POST /api/courriels", a.limite(a.demanderCompte))
-	m.HandleFunc("POST /api/courriels/apercu", a.limite(a.apercuLien))
-	m.HandleFunc("POST /api/courriels/confirmer", a.limite(a.confirmer))
+	m.HandleFunc("POST /api/challenges", a.limite(a.defi))
+	m.HandleFunc("GET /api/tokens", a.protege(gestion, a.jetons))
+	m.HandleFunc("DELETE /api/tokens/{id}", a.protege(gestion, a.revoquer))
+	m.HandleFunc("POST /api/pairings", a.protege(gestion, a.limite(a.associer)))
+	m.HandleFunc("POST /api/pairings/preview", a.limite(a.apercu))
+	m.HandleFunc("POST /api/pairings/exchange", a.limite(a.echanger))
+	m.HandleFunc("POST /api/membership", a.protege(gestion, a.limite(a.appartenance)))
+	m.HandleFunc("GET /api/account", a.protege(gestion, a.profil))
+	m.HandleFunc("POST /api/email-links", a.limite(a.demanderCompte))
+	m.HandleFunc("POST /api/email-links/preview", a.limite(a.apercuLien))
+	m.HandleFunc("POST /api/email-links/confirm", a.limite(a.confirmer))
 	m.HandleFunc("POST /api/sessions", a.limite(a.entrer))
-	m.HandleFunc("POST /api/oublis", a.limite(a.oublier))
-	m.HandleFunc("PUT /api/mot-de-passe", a.protege(gestion, a.limite(a.changerMotDePasse)))
-	m.HandleFunc("GET /api/coffre", a.protege(gestion, a.lireCoffre))
-	m.HandleFunc("PUT /api/coffre", a.protege(gestion, a.ecrireCoffre))
-	m.HandleFunc("DELETE /api/coffre", a.protege(gestion, a.effacerCoffre))
-	m.HandleFunc("POST /api/compte/suppression", a.protege(gestion, a.limite(a.supprimer)))
+	m.HandleFunc("POST /api/password-resets", a.limite(a.oublier))
+	m.HandleFunc("PUT /api/password", a.protege(gestion, a.limite(a.changerMotDePasse)))
+	m.HandleFunc("GET /api/vault", a.protege(gestion, a.lireCoffre))
+	m.HandleFunc("PUT /api/vault", a.protege(gestion, a.ecrireCoffre))
+	m.HandleFunc("DELETE /api/vault", a.protege(gestion, a.effacerCoffre))
+	m.HandleFunc("POST /api/account/deletion", a.protege(gestion, a.limite(a.supprimer)))
 	m.HandleFunc("GET /api/classements", a.protege(gestion, a.classements))
 	m.HandleFunc("POST /api/classements", a.protege(gestion, a.classer))
 	a.Handler = a.commun(m)
@@ -158,7 +158,7 @@ func (a *API) commun(suite http.Handler) http.Handler {
 		}
 		rep := &reponse{w, http.StatusOK}
 		suite.ServeHTTP(rep, r)
-		if r.URL.Path != "/api/sante" {
+		if r.URL.Path != "/api/health" {
 			slog.Info("requête", "methode", r.Method, "chemin", r.URL.Path, "code", rep.code,
 				"duree_ms", time.Since(debut).Milliseconds())
 		}
@@ -200,7 +200,7 @@ func (a *API) sante(w http.ResponseWriter, r *http.Request) {
 		erreurCode(w, http.StatusServiceUnavailable, "database_unavailable", "database unavailable")
 		return
 	}
-	repondre(w, http.StatusOK, map[string]string{"etat": "ok"})
+	repondre(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 // envoyer reçoit le log tel quel dans le corps de la requête. Aucun nom de

@@ -76,7 +76,7 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
       try {
         const p = await historique!.profil();
         if (perimee()) return;
-        if (!(Date.parse(p.appartenance_expire_le) > Date.now())) return dire(expliquer({ code: p.echec ?? "membership_expired" }), true);
+        if (!(Date.parse(p.membership_expires_at) > Date.now())) return dire(expliquer({ code: p.echec ?? "membership_expired" }), true);
         await (adresse.combat ? montrerCombat(adresse.combat, perimee) : Promise.all([montrerListe(perimee), rappeler()]));
       } catch (e) {
         if (!perimee() || !historique!.session()) dire(expliquer(e), true);

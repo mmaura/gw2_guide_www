@@ -159,7 +159,7 @@ func (a *API) enregistrerGuildes(ctx context.Context, tx pgx.Tx, compte int64, g
 		return err
 	}
 	if len(guildes) == 0 {
-		_, err := tx.Exec(ctx, "UPDATE jetons SET revoque_le = now() WHERE compte_id = $1 AND genre = 'appareil' AND revoque_le IS NULL", compte)
+		_, err := tx.Exec(ctx, "UPDATE jetons SET revoque_le = now() WHERE compte_id = $1 AND genre = 'device' AND revoque_le IS NULL", compte)
 		return err
 	}
 	if _, err := tx.Exec(ctx, "INSERT INTO compte_guildes (compte_id, guilde_id) SELECT $1, unnest($2::text[])", compte, guildes); err != nil {
@@ -169,7 +169,7 @@ func (a *API) enregistrerGuildes(ctx context.Context, tx pgx.Tx, compte int64, g
 		return err
 	}
 	// Appartenance prouvée : les appareils encore actifs sont prolongés.
-	_, err := tx.Exec(ctx, "UPDATE jetons SET expire_le = $2 WHERE compte_id = $1 AND genre = 'appareil' AND "+jetonActif,
+	_, err := tx.Exec(ctx, "UPDATE jetons SET expire_le = $2 WHERE compte_id = $1 AND genre = 'device' AND "+jetonActif,
 		compte, time.Now().Add(a.config.DureeAppareil))
 	return err
 }

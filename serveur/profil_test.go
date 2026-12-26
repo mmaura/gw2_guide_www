@@ -172,15 +172,15 @@ func (b *bancComptes) joueur(id, nom, courriel string) string {
 	code, _ := b.request(id, nom, courriel, "autre", strings.ToLower(guilde))
 	b.attendu("demande de compte", code, 202)
 	_, _, lien := b.dernier(courriel)
-	code, v := b.poster("/api/courriels/confirmer", "", map[string]string{"jeton": lien, "preuve": preuveDe("mdp")})
+	code, v := b.poster("/api/email-links/confirm", "", map[string]string{"token": lien, "password_proof": preuveDe("mdp")})
 	b.attendu("confirmation", code, 201)
-	b.sites[id] = fmt.Sprint(v["jeton"])
+	b.sites[id] = fmt.Sprint(v["token"])
 	return b.sites[id]
 }
 
 func (b *bancComptes) entrer(courriel, mdp string) (int, map[string]any) {
 	b.Helper()
-	return b.poster("/api/sessions", "", map[string]string{"courriel": courriel, "preuve": preuveDe(mdp)})
+	return b.poster("/api/sessions", "", map[string]string{"email": courriel, "password_proof": preuveDe(mdp)})
 }
 
 const coffreA = "v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
@@ -193,25 +193,25 @@ func TestCompteVerifie(t *testing.T) {
 	}
 	b.attendu("adresse refusée : rien d'enregistré", b.scan("SELECT count(*)::text FROM comptes WHERE id <> $1", b.account), "0")
 	code, v := b.request("id-1", "Un.1111", "  Un@Exemple.TEST ", guilde)
-	b.attendu("demande", fmt.Sprint(code, v), "202 map[demande:true]")
+	b.attendu("demande", fmt.Sprint(code, v), "202 map[requested:true]")
 	account := b.scan("SELECT id::text FROM comptes WHERE nom = 'Un.1111'")
 	sujet, texte, lien := b.dernier("un@exemple.test")
 	b.attendu("sujet", sujet, "Confirmez votre adresse mail")
 	b.attendu("mail", strings.Contains(texte, "Un.1111") && strings.Contains(texte, "24 heures"), true)
 
 	for range 2 {
-		code, v := b.poster("/api/courriels/apercu", "", map[string]string{"jeton": lien})
-		b.attendu("aperçu", fmt.Sprint(code, v["courriel"], v["compte"], v["but"]), "200un@exemple.testUn.1111creation")
+		code, v := b.poster("/api/email-links/preview", "", map[string]string{"token": lien})
+		b.attendu("aperçu", fmt.Sprint(code, v["email"], v["account_name"], v["purpose"]), "200un@exemple.testUn.1111signup")
 	}
-	b.attendu("preuve illisible", b.demander("POST", "/api/courriels/confirmer", "", map[string]string{"jeton": lien, "preuve": "court"}), "400 bad_request")
-	code, v = b.poster("/api/courriels/confirmer", "", map[string]string{"jeton": lien, "preuve": preuveDe("mdp")})
-	b.attendu("confirmation", fmt.Sprint(code, v["compte"], v["compte_id"], v["verifie"], v["portees"]), "201Un.1111"+account+"true [envoi gestion]")
-	if _, texte := v["compte_id"].(string); !texte {
-		t.Error("compte_id doit être une chaîne")
+	b.attendu("preuve illisible", b.demander("POST", "/api/email-links/confirm", "", map[string]string{"token": lien, "password_proof": "court"}), "400 bad_request")
+	code, v = b.poster("/api/email-links/confirm", "", map[string]string{"token": lien, "password_proof": preuveDe("mdp")})
+	b.attendu("confirmation", fmt.Sprint(code, v["account_name"], v["account_id"], v["verified"], v["scopes"]), "201Un.1111"+account+"true [upload manage]")
+	if _, texte := v["account_id"].(string); !texte {
+		t.Error("account_id must be a string")
 	}
-	site := fmt.Sprint(v["jeton"])
-	b.attendu("lien réutilisé", b.demander("POST", "/api/courriels/confirmer", "", map[string]string{"jeton": lien, "preuve": preuveDe("mdp")}), "403 invalid_link")
-	b.attendu("aperçu après usage", b.demander("POST", "/api/courriels/apercu", "", map[string]string{"jeton": lien}), "403 invalid_link")
+	site := fmt.Sprint(v["token"])
+	b.attendu("lien réutilisé", b.demander("POST", "/api/email-links/confirm", "", map[string]string{"token": lien, "password_proof": preuveDe("mdp")}), "403 invalid_link")
+	b.attendu("aperçu après usage", b.demander("POST", "/api/email-links/preview", "", map[string]string{"token": lien}), "403 invalid_link")
 
 	// Verified account: refused whatever its guilds, and nothing changes.
 	pc := b.associer(site, "PC")
@@ -225,29 +225,29 @@ func TestCompteVerifie(t *testing.T) {
 	b.api.ServeHTTP(w, httptest.NewRequest("POST", "/api/connexions", strings.NewReader("{}")))
 	b.attendu("connexion par clé retirée", w.Code, 404)
 
-	_, v = b.appel("GET", "/api/compte", site, nil)
-	b.attendu("profil", fmt.Sprint(v["compte_id"], v["compte"], v["verifie"], v["courriel"], v["coffre"], v["connexion"], v["guildes"]), account+"Un.1111trueun@exemple.testfalsemot_de_passe1")
-	fin, _ := time.Parse(time.RFC3339, fmt.Sprint(v["appartenance_expire_le"]))
+	_, v = b.appel("GET", "/api/account", site, nil)
+	b.attendu("profil", fmt.Sprint(v["account_id"], v["account_name"], v["verified"], v["email"], v["vault"], v["login_method"], v["guild_count"]), account+"Un.1111trueun@exemple.testfalsepassword1")
+	fin, _ := time.Parse(time.RFC3339, fmt.Sprint(v["membership_expires_at"]))
 	b.attendu("fin de la preuve", time.Until(fin).Round(time.Hour), dureeAppartenance)
 
 	// Connexion par mot de passe.
 	code, v = b.entrer(" UN@exemple.test", "mdp")
-	b.attendu("connexion", fmt.Sprint(code, v["verifie"], v["compte_id"], v["portees"]), "201 true"+account+"[envoi gestion]")
+	b.attendu("connexion", fmt.Sprint(code, v["verified"], v["account_id"], v["scopes"]), "201 true"+account+"[upload manage]")
 	code, connu := b.entrer("un@exemple.test", "faux")
 	code2, inconnu := b.entrer("personne@exemple.test", "faux")
 	b.attendu("réponse, adresse connue ou non", fmt.Sprint(code, connu), fmt.Sprint(code2, inconnu))
 	b.attendu("refus", fmt.Sprint(code, connu["code"]), "403invalid_credentials")
 
 	// Coffre.
-	b.attendu("coffre vide", b.demander("GET", "/api/coffre", site, nil), "404 vault_empty")
-	b.attendu("coffre en clair", b.demander("PUT", "/api/coffre", site, map[string]string{"coffre": "AAAAAAAA-AAAA"}), "400 bad_request")
-	b.attendu("coffre rangé", b.demander("PUT", "/api/coffre", site, map[string]string{"coffre": coffreA}), 200)
-	_, v = b.appel("GET", "/api/coffre", site, nil)
-	b.attendu("coffre relu", v["coffre"], coffreA)
-	_, v = b.appel("GET", "/api/compte", site, nil)
-	b.attendu("coffre au profil", v["coffre"], true)
-	b.attendu("coffre effacé", b.demander("DELETE", "/api/coffre", site, nil), 200)
-	b.attendu("coffre parti", b.demander("GET", "/api/coffre", site, nil), "404 vault_empty")
+	b.attendu("coffre vide", b.demander("GET", "/api/vault", site, nil), "404 vault_empty")
+	b.attendu("coffre en clair", b.demander("PUT", "/api/vault", site, map[string]string{"vault": "AAAAAAAA-AAAA"}), "400 bad_request")
+	b.attendu("coffre rangé", b.demander("PUT", "/api/vault", site, map[string]string{"vault": coffreA}), 200)
+	_, v = b.appel("GET", "/api/vault", site, nil)
+	b.attendu("coffre relu", v["vault"], coffreA)
+	_, v = b.appel("GET", "/api/account", site, nil)
+	b.attendu("coffre au profil", v["vault"], true)
+	b.attendu("coffre effacé", b.demander("DELETE", "/api/vault", site, nil), 200)
+	b.attendu("coffre parti", b.demander("GET", "/api/vault", site, nil), "404 vault_empty")
 
 	// Rien de secret, ni dans le journal, ni en clair dans la base.
 	s := b.journal.String()
@@ -292,10 +292,10 @@ func TestLiens(t *testing.T) {
 		return lien
 	}
 	apercu := func(lien string) string {
-		return b.demander("POST", "/api/courriels/apercu", "", map[string]string{"jeton": lien})
+		return b.demander("POST", "/api/email-links/preview", "", map[string]string{"token": lien})
 	}
 	confirmer := func(lien string) string {
-		return b.demander("POST", "/api/courriels/confirmer", "", map[string]string{"jeton": lien, "preuve": preuveDe("mdp")})
+		return b.demander("POST", "/api/email-links/confirm", "", map[string]string{"token": lien, "password_proof": preuveDe("mdp")})
 	}
 
 	ancien := demander(deux, "deux@exemple.test")
@@ -313,8 +313,8 @@ func TestLiens(t *testing.T) {
 	demander(trois, "un@exemple.test")
 	b.attendu("ancien lien annulé", apercu(attente), "403 invalid_link")
 
-	_, connu := b.poster("/api/oublis", "", map[string]string{"courriel": "un@exemple.test"})
-	_, inconnu := b.poster("/api/oublis", "", map[string]string{"courriel": "personne@exemple.test"})
+	_, connu := b.poster("/api/password-resets", "", map[string]string{"email": "un@exemple.test"})
+	_, inconnu := b.poster("/api/password-resets", "", map[string]string{"email": "personne@exemple.test"})
 	b.attendu("oubli, réponses identiques", connu, inconnu)
 	_, _, oubli := b.dernier("un@exemple.test")
 	b.attendu("adresse inconnue : aucun mail", b.smtp.nombre("personne@exemple.test"), 0)
@@ -337,25 +337,25 @@ func TestMotDePasse(t *testing.T) {
 	b := monterComptes(t, nil)
 	site := b.joueur("id-1", "Un.1111", "un@exemple.test")
 	_, v := b.entrer("un@exemple.test", "mdp")
-	autre := fmt.Sprint(v["jeton"])
+	autre := fmt.Sprint(v["token"])
 	pc := b.associer(site, "PC")
-	b.demander("PUT", "/api/coffre", site, map[string]string{"coffre": coffreA})
+	b.demander("PUT", "/api/vault", site, map[string]string{"vault": coffreA})
 	changer := func(preuve string, coffre any) string {
-		return b.demander("PUT", "/api/mot-de-passe", site, map[string]any{"preuve": preuveDe(preuve), "nouvelle_preuve": preuveDe("neuf"), "coffre": coffre})
+		return b.demander("PUT", "/api/password", site, map[string]any{"password_proof": preuveDe(preuve), "new_password_proof": preuveDe("neuf"), "vault": coffre})
 	}
 	b.attendu("mauvais mot de passe", changer("faux", nil), "403 invalid_credentials")
-	b.attendu("coffre oublié", b.demander("PUT", "/api/mot-de-passe", site, map[string]any{"preuve": preuveDe("mdp"), "nouvelle_preuve": preuveDe("neuf")}), "400 bad_request")
+	b.attendu("coffre oublié", b.demander("PUT", "/api/password", site, map[string]any{"password_proof": preuveDe("mdp"), "new_password_proof": preuveDe("neuf")}), "400 bad_request")
 	b.attendu("coffre illisible", changer("mdp", "x"), "400 bad_request")
-	b.attendu("autre session intacte", b.demander("GET", "/api/compte", autre, nil), 200)
+	b.attendu("autre session intacte", b.demander("GET", "/api/account", autre, nil), 200)
 
 	nouveau := strings.Replace(coffreA, "v1.A", "v1.B", 1)
-	b.demander("POST", "/api/oublis", "", map[string]string{"courriel": "un@exemple.test"})
+	b.demander("POST", "/api/password-resets", "", map[string]string{"email": "un@exemple.test"})
 	_, _, lien := b.dernier("un@exemple.test")
 	b.attendu("changement", changer("mdp", nouveau), 200)
-	b.attendu("lien d'oubli annulé", b.demander("POST", "/api/courriels/apercu", "", map[string]string{"jeton": lien}), "403 invalid_link")
-	_, v = b.appel("GET", "/api/coffre", site, nil)
-	b.attendu("coffre remplacé", v["coffre"], nouveau)
-	b.attendu("autre session fermée", b.demander("GET", "/api/compte", autre, nil), "401 invalid_token")
+	b.attendu("lien d'oubli annulé", b.demander("POST", "/api/email-links/preview", "", map[string]string{"token": lien}), "403 invalid_link")
+	_, v = b.appel("GET", "/api/vault", site, nil)
+	b.attendu("coffre remplacé", v["vault"], nouveau)
+	b.attendu("autre session fermée", b.demander("GET", "/api/account", autre, nil), "401 invalid_token")
 	b.attendu("appareil gardé", b.demander("POST", "/api/logs", pc, nil), "422 invalid_log")
 	code, _ := b.entrer("un@exemple.test", "mdp")
 	b.attendu("ancien mot de passe", code, 403)
@@ -363,16 +363,16 @@ func TestMotDePasse(t *testing.T) {
 	b.attendu("nouveau mot de passe", code, 201)
 
 	// Oubli : le coffre et toutes les sessions du site tombent.
-	b.demander("POST", "/api/oublis", "", map[string]string{"courriel": "un@exemple.test"})
+	b.demander("POST", "/api/password-resets", "", map[string]string{"email": "un@exemple.test"})
 	_, texte, lien := b.dernier("un@exemple.test")
 	b.attendu("mail d'oubli", strings.Contains(texte, "1 heure"), true)
-	_, v = b.poster("/api/courriels/apercu", "", map[string]string{"jeton": lien})
-	b.attendu("but", v["but"], reinitialisation)
-	code, v = b.poster("/api/courriels/confirmer", "", map[string]string{"jeton": lien, "preuve": preuveDe("encore")})
+	_, v = b.poster("/api/email-links/preview", "", map[string]string{"token": lien})
+	b.attendu("but", v["purpose"], reinitialisation)
+	code, v = b.poster("/api/email-links/confirm", "", map[string]string{"token": lien, "password_proof": preuveDe("encore")})
 	b.attendu("réinitialisation", code, 201)
-	b.attendu("ancienne session", b.demander("GET", "/api/compte", site, nil), "401 invalid_token")
-	site = fmt.Sprint(v["jeton"])
-	b.attendu("coffre perdu", b.demander("GET", "/api/coffre", site, nil), "404 vault_empty")
+	b.attendu("ancienne session", b.demander("GET", "/api/account", site, nil), "401 invalid_token")
+	site = fmt.Sprint(v["token"])
+	b.attendu("coffre perdu", b.demander("GET", "/api/vault", site, nil), "404 vault_empty")
 	b.attendu("appareil gardé après l'oubli", b.demander("POST", "/api/logs", pc, nil), "422 invalid_log")
 	code, _ = b.entrer("un@exemple.test", "encore")
 	b.attendu("mot de passe réinitialisé", code, 201)
@@ -394,11 +394,11 @@ func TestSuppression(t *testing.T) {
 	var account string
 	b.base.QueryRow(context.Background(), "SELECT id::text FROM comptes WHERE nom = 'Un.1111'").Scan(&account)
 	pc := b.associer(site, "PC")
-	b.demander("PUT", "/api/coffre", site, map[string]string{"coffre": coffreA})
-	b.demander("POST", "/api/oublis", "", map[string]string{"courriel": "un@exemple.test"})
+	b.demander("PUT", "/api/vault", site, map[string]string{"vault": coffreA})
+	b.demander("POST", "/api/password-resets", "", map[string]string{"email": "un@exemple.test"})
 	b.dernier("un@exemple.test")
-	b.attendu("mauvais mot de passe", b.demander("POST", "/api/compte/suppression", site, map[string]string{"preuve": preuveDe("faux")}), "403 invalid_credentials")
-	b.attendu("suppression", b.demander("POST", "/api/compte/suppression", site, map[string]string{"preuve": preuveDe("mdp")}), 200)
+	b.attendu("mauvais mot de passe", b.demander("POST", "/api/account/deletion", site, map[string]string{"password_proof": preuveDe("faux")}), "403 invalid_credentials")
+	b.attendu("suppression", b.demander("POST", "/api/account/deletion", site, map[string]string{"password_proof": preuveDe("mdp")}), 200)
 	verifierVide("suppression", site, pc)
 
 	// Même ligne, de nouveau non vérifiée ; l'adresse est libre.
@@ -551,7 +551,7 @@ func TestDoublonsEtDeparts(t *testing.T) {
 	b.attendu("lu par celui qui part : sa nouvelle guilde", b.visibles(un, 4), "3 2 1")
 
 	// Suppression du compte : ses combats restent à sa guilde.
-	b.attendu("suppression", b.demander("POST", "/api/compte/suppression", un, map[string]string{"preuve": preuveDe("mdp")}), 200)
+	b.attendu("suppression", b.demander("POST", "/api/account/deletion", un, map[string]string{"password_proof": preuveDe("mdp")}), 200)
 	b.attendu("combats gardés", b.visibles(quatre, 4), "4 3 2 1")
 
 	// Une guilde retirée des réglages n'est plus lue par personne.
@@ -713,13 +713,13 @@ func TestAppartenance(t *testing.T) {
 
 	prouver := func(id string, guildes ...string) (int, map[string]any) {
 		defi, fin := b.defi()
-		return b.poster("/api/appartenance", site, map[string]string{"defi": defi, "sous_cle": b.sousCle(defi, fin, id, "Un.2222", guildes, nil)})
+		return b.poster("/api/membership", site, map[string]string{"challenge": defi, "subtoken": b.sousCle(defi, fin, id, "Un.2222", guildes, nil)})
 	}
 	code, v = prouver("id-9", guilde)
 	b.attendu("clé d'un autre", fmt.Sprint(code, v["code"]), "409different_account")
 	b.attendu("toujours périmée", b.demander("GET", "/api/combats", site, nil), "403 membership_expired")
 	code, v = prouver("id-1", guilde)
-	b.attendu("preuve", fmt.Sprint(code, v["compte"], v["guildes"], v["connexion"]), "200Un.22221mot_de_passe")
+	b.attendu("preuve", fmt.Sprint(code, v["account_name"], v["guild_count"], v["login_method"]), "200Un.22221password")
 	b.attendu("lecture rendue", b.demander("GET", "/api/combats", site, nil), 200)
 
 	// La preuve prolonge un appareil actif, pas un appareil expiré.
@@ -733,7 +733,7 @@ func TestAppartenance(t *testing.T) {
 	b.attendu("appareil expiré", b.demander("POST", "/api/logs", expire, nil), "401 invalid_token")
 
 	code, v = prouver("id-1", "autre")
-	b.attendu("départ", fmt.Sprint(code, v["guildes"]), "200 0")
+	b.attendu("départ", fmt.Sprint(code, v["guild_count"]), "200 0")
 	b.attendu("lecture perdue", b.demander("GET", "/api/combats", site, nil), "403 not_in_guild")
 	b.attendu("appareil perdu", b.demander("GET", "/api/logs/1", pc, nil), "401 invalid_token")
 }
@@ -745,7 +745,7 @@ func TestEnvoiNonVerifie(t *testing.T) {
 	b.interne().facteur.Attendre()
 	var compte int64
 	b.base.QueryRow(context.Background(), "SELECT id FROM comptes WHERE nom = 'Un.1111'").Scan(&compte)
-	_, pc, err := creerJeton(context.Background(), b.base, "appareil", &compte, "PC", time.Hour)
+	_, pc, err := creerJeton(context.Background(), b.base, "device", &compte, "PC", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -769,7 +769,7 @@ func TestConcurrence(t *testing.T) {
 		codes := map[string]int{}
 		for _, lien := range liens {
 			g.Go(func() {
-				c := b.demander("POST", "/api/courriels/confirmer", "", map[string]string{"jeton": lien, "preuve": preuveDe("mdp")})
+				c := b.demander("POST", "/api/email-links/confirm", "", map[string]string{"token": lien, "password_proof": preuveDe("mdp")})
 				m.Lock()
 				codes[c]++
 				m.Unlock()
@@ -796,7 +796,7 @@ func TestDebitDesMails(t *testing.T) {
 	b.interne().limiteConnexions.nombre = 2
 	for _, courriel := range []string{"personne@exemple.test", "autre@exemple.test"} {
 		for i, voulu := range []string{"202", "202", "202", "429 rate_limited"} {
-			b.attendu(fmt.Sprint("oubli ", i), b.demander("POST", "/api/oublis", "", map[string]string{"courriel": courriel}), voulu)
+			b.attendu(fmt.Sprint("oubli ", i), b.demander("POST", "/api/password-resets", "", map[string]string{"email": courriel}), voulu)
 		}
 		for i, voulu := range []int{403, 403, 429} {
 			code, _ := b.entrer(courriel, "x")
@@ -833,7 +833,7 @@ func TestPannesDeMail(t *testing.T) {
 	code, v := ferme.request("id-1", "Un.1111", "un@exemple.test", guilde)
 	ferme.attendu("création fermée", fmt.Sprint(code, v["code"]), "503email_disabled")
 	ferme.attendu("défi non consommé", ferme.scan("SELECT count(*)::text FROM defis"), "1")
-	ferme.attendu("oubli fermé", ferme.demander("POST", "/api/oublis", "", map[string]string{"courriel": "un@exemple.test"}), "503 email_disabled")
+	ferme.attendu("oubli fermé", ferme.demander("POST", "/api/password-resets", "", map[string]string{"email": "un@exemple.test"}), "503 email_disabled")
 	ferme.attendu("le reste marche", ferme.demander("GET", "/api/combats", ferme.jeton, nil), 200)
 }
 
@@ -905,8 +905,8 @@ func TestMigrationDepuisV1(t *testing.T) {
 		b.attendu("jeton révoqué "+j, b.demander("GET", "/api/logs/1", j, nil), "401 invalid_token")
 	}
 	site := b.joueur("id-1", "Un.1111", "un@exemple.test")
-	_, v := b.appel("GET", "/api/compte", site, nil)
-	b.attendu("même compte", v["compte_id"], 1)
+	_, v := b.appel("GET", "/api/account", site, nil)
+	b.attendu("même compte", v["account_id"], 1)
 
 	b.vider()
 	// Le compte n'avait pas de guilde connue à l'envoi : renvoyer le log suffit.
@@ -952,8 +952,8 @@ func TestMigrationDepuisV2(t *testing.T) {
 		}
 	}
 	b := monterComptes(t, func(conf *Config) { conf.BD, conf.Donnees = adresse, dossier })
-	_, v := b.appel("GET", "/api/compte", "site", nil)
-	b.attendu("compte vérifié gardé", fmt.Sprint(v["verifie"], v["courriel"], v["coffre"]), "trueun@exemple.testtrue")
+	_, v := b.appel("GET", "/api/account", "site", nil)
+	b.attendu("compte vérifié gardé", fmt.Sprint(v["verified"], v["email"], v["vault"]), "trueun@exemple.testtrue")
 	jours := func(nom string) (n float64) {
 		b.base.QueryRow(ctx, "SELECT round(extract(epoch FROM expire_le - now()) / 86400)::float8 FROM jetons WHERE nom = $1", nom).Scan(&n)
 		return
@@ -1028,15 +1028,15 @@ func TestMigrationFromV4(t *testing.T) {
 	}
 	b := monterComptes(t, func(conf *Config) { conf.BD = adresse })
 	b.attendu("scopes", b.scan("SELECT string_agg(genre || array_to_string(portees, ',', '') || (revoque_le IS NOT NULL), ' ' ORDER BY id) FROM jetons WHERE compte_id = 1"),
-		"cletrue mot_de_passeenvoi,gestionfalse appareilenvoifalse")
+		"api_keytrue passwordupload,managefalse deviceuploadfalse")
 	b.attendu("log kept", b.scan("SELECT jeton_id::text FROM logs"), "1")
 	for route, wanted := range map[string][3]string{ // key, password, device
-		"GET /api/combats":       {"401 invalid_token", "200", "403 insufficient_scope"},
-		"GET /api/compte":        {"401 invalid_token", "200", "403 insufficient_scope"},
-		"GET /api/jetons":        {"401 invalid_token", "200", "403 insufficient_scope"},
-		"GET /api/coffre":        {"401 invalid_token", "404 vault_empty", "403 insufficient_scope"},
-		"POST /api/associations": {"401 invalid_token", "201", "403 insufficient_scope"},
-		"POST /api/logs":         {"401 invalid_token", "422 invalid_log", "422 invalid_log"},
+		"GET /api/combats":   {"401 invalid_token", "200", "403 insufficient_scope"},
+		"GET /api/account":   {"401 invalid_token", "200", "403 insufficient_scope"},
+		"GET /api/tokens":    {"401 invalid_token", "200", "403 insufficient_scope"},
+		"GET /api/vault":     {"401 invalid_token", "404 vault_empty", "403 insufficient_scope"},
+		"POST /api/pairings": {"401 invalid_token", "201", "403 insufficient_scope"},
+		"POST /api/logs":     {"401 invalid_token", "422 invalid_log", "422 invalid_log"},
 	} {
 		m, chemin, _ := strings.Cut(route, " ")
 		for i, jeton := range []string{"cle", "mot_de_passe", "appareil"} {
@@ -1046,6 +1046,59 @@ func TestMigrationFromV4(t *testing.T) {
 				got += fmt.Sprint(" ", v["code"])
 			}
 			b.attendu(route+" "+jeton, got, wanted[i])
+		}
+	}
+}
+
+// TestMigrationFromV6: the values exposed by the API become English, and nobody
+// loses an access nor a pending link. The old rows are written with the old names.
+func TestMigrationFromV6(t *testing.T) {
+	ctx, adresse := context.Background(), baseVide(t)
+	c, err := pgx.Connect(ctx, adresse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close(ctx)
+	requetes := append([]string{"CREATE TABLE migrations (version integer PRIMARY KEY, faite_le timestamptz NOT NULL DEFAULT now())"}, migrations[:6]...)
+	requetes = append(requetes, "INSERT INTO migrations (version) SELECT generate_series(1, 6)",
+		"INSERT INTO comptes (gw2_id, nom, verifie_le, courriel, preuve) VALUES ('ID-1', 'Un.1111', now(), 'un@exemple.test', 'x')",
+		"INSERT INTO comptes (gw2_id, nom, verifie_le) VALUES ('ID-2', 'Deux.2222', now())",
+		"INSERT INTO compte_guildes VALUES (1, '"+guilde+"')",
+		"INSERT INTO liens VALUES (1, '"+empreinte("reset")+"', 'reinitialisation', 'un@exemple.test', now() + interval '1 hour')",
+		"INSERT INTO liens VALUES (2, '"+empreinte("signup")+"', 'creation', 'deux@exemple.test', now() + interval '1 hour')",
+		"INSERT INTO jetons (genre, nom, portees, empreinte, revoque_le) VALUES ('admin', 'A', '{envoi}', 'a', now())")
+	for _, j := range []struct{ genre, portees, revoque string }{{"cle", "", "now()"}, {"mot_de_passe", "envoi,gestion", "NULL"}, {"appareil", "envoi", "NULL"}, {"appareil", "envoi", "now()"}} {
+		requetes = append(requetes, "INSERT INTO jetons (genre, compte_id, nom, portees, empreinte, expire_le, revoque_le) VALUES ('"+j.genre+"', 1, 'J', '{"+j.portees+"}', '"+
+			empreinte(j.genre+j.revoque)+"', now() + interval '1 day', "+j.revoque+")")
+	}
+	for _, requete := range requetes {
+		if _, err := c.Exec(ctx, requete); err != nil {
+			t.Fatalf("%v : %.60s", err, requete)
+		}
+	}
+	b := monterComptes(t, func(conf *Config) { conf.BD = adresse })
+	b.attendu("tokens", b.scan("SELECT string_agg(concat_ws(' ', genre, portees::text, revoque_le IS NOT NULL), ', ' ORDER BY id) FROM jetons WHERE nom IN ('A', 'J')"),
+		"admin {upload} t, api_key {} t, password {upload,manage} f, device {upload} f, device {upload} t")
+	b.attendu("links", b.scan("SELECT string_agg(but, ' ' ORDER BY compte_id) FROM liens"), "password_reset signup")
+	b.attendu("migrated once", b.scan("SELECT max(version)::text FROM migrations"), fmt.Sprint(len(migrations)))
+
+	const site, pc = "mot_de_passeNULL", "appareilNULL"
+	_, v := b.appel("GET", "/api/account", site, nil)
+	b.attendu("session kept", fmt.Sprint(v["account_name"], v["login_method"]), "Un.1111password")
+	b.attendu("device kept", b.demander("POST", "/api/logs", pc, nil), "422 invalid_log")
+	b.attendu("device still limited", b.demander("GET", "/api/account", pc, nil), "403 insufficient_scope")
+	b.attendu("revoked device", b.demander("POST", "/api/logs", "appareilnow()", nil), "401 invalid_token")
+	_, v = b.poster("/api/email-links/preview", "", map[string]string{"token": "reset"})
+	b.attendu("preview", v["purpose"], "password_reset")
+	for link, name := range map[string]string{"signup": "Deux.2222", "reset": "Un.1111"} {
+		code, v := b.poster("/api/email-links/confirm", "", map[string]string{"token": link, "password_proof": preuveDe("mdp")})
+		b.attendu("link "+link, fmt.Sprint(code, v["account_name"]), "201"+name)
+	}
+
+	// The constraints are back, with the new values only.
+	for _, requete := range []string{"UPDATE jetons SET genre = 'appareil' WHERE genre = 'device'", "INSERT INTO liens VALUES (1, 'z', 'creation', 'x', now())"} {
+		if _, err := c.Exec(ctx, requete); err == nil || !strings.Contains(err.Error(), "_check") {
+			t.Errorf("old value accepted: %v, %s", err, requete)
 		}
 	}
 }

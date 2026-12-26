@@ -173,6 +173,6 @@ func TestTechnicalErrorCodes(t *testing.T) {
 	b.attendu("interrupted upload", w.Code, http.StatusBadRequest)
 	b.attendu("its code", strings.Contains(w.Body.String(), `"code":"upload_interrupted"`), true)
 	b.base.Close()
-	b.attendu("health without database", get("/api/sante"), "503 database_unavailable")
+	b.attendu("health without database", get("/api/health"), "503 database_unavailable")
 	b.attendu("request without database", get("/api/combats"), "500 internal_error")
 }

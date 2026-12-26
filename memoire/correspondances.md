@@ -1960,7 +1960,9 @@ Lots séparés par des espaces.
 | `debit` | `tests/compte.test.mjs` | 16c | ancien code gardé par le navigateur, relu par ce test |
 | `--discret` | `gw2_arcdps_loader/src/main.rs` `gw2_arcdps_loader/src/tests.rs` | 16p | ancien démarrage automatique encore accepté |
 | `*` | `tests/chiffrement.test.mjs` | 16c 16d | vecteurs fixes de chiffrement |
-| `*` | `serveur/profil_test.go#TestMigrationDepuisV1` `serveur/profil_test.go#TestMigrationDepuisV2` `serveur/profil_test.go#TestMigrationFromV4` | 16c 16d 16e 16f | bases anciennes écrites avec les anciens noms ; ce que ces tests lisent **après** migration change, et seul le contrôle S le voit |
+| `mot_de_passe` | `src/lib/compte.js` `tests/session.test.mjs` | 16d | ancienne session du navigateur, relue puis réécrite ; test de cette reprise |
+| `guildes` | `tests/serveur-simule.mjs` | 16d | liste des guildes d'un combat à classer, renommée au lot 16e |
+| `*` | `serveur/profil_test.go#TestMigrationDepuisV1` `serveur/profil_test.go#TestMigrationDepuisV2` `serveur/profil_test.go#TestMigrationFromV4` `serveur/profil_test.go#TestMigrationFromV6` | 16c 16d 16e 16f | bases anciennes écrites avec les anciens noms ; ce que ces tests lisent **après** migration change, et seul le contrôle S le voit |
 | `*` | `gw2_arcdps_loader/src/tests.rs#reprise_de_gw2_surveillance` | 16o 16p 16q | ancien programme, jusqu'au retrait de sa reprise |
 
 `fichier#fonction`, avec le nom `*`, cache au contrôle une fonction de test entière, pour tous les lots.

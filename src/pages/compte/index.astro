@@ -355,25 +355,25 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
     if (!occupe && charge !== cleProfil()) agir($("connexion"), charger, null);
     const lieu = choixLieu();
     const etats: Record<string, boolean> = {
-      mdp, profil: !!profil, coffre: !!profil?.coffre,
+      mdp, profil: !!profil, coffre: !!profil?.vault,
       "a-classer": !!classement?.combats.length,
       cle: !!c.nom, changer, saisie: !c.nom || changer,
       "already-verified": !mdp && !!c.nom && c.nom === verifiedName,
       "lien-autre": !!lien && historique!.autreCompte(lien.compte),
-      ranger: mdp && lieu === "serveur", retirer: mdp && !!profil?.coffre && lieu === "navigateur",
+      ranger: mdp && lieu === "serveur", retirer: mdp && !!profil?.vault && lieu === "navigateur",
     };
     for (const e of page.querySelectorAll<HTMLElement>("[data-si]"))
       e.hidden = !e.dataset.si!.split(" ").every((n) => (n[0] === "!" ? !etats[n.slice(1)] : etats[n]));
 
     const textes: Record<string, string> = {
-      nom: c.nom ?? "", compte: s?.compte ?? "", fin: s ? jour(s.expire) : "", courriel: profil?.courriel ?? "",
-      lieu: c.coffre && profil?.coffre ? "Elle est aussi gardée sur le serveur, chiffrée."
-        : profil?.coffre ? "Elle est dans ce navigateur. Celle gardée sur le serveur peut être une autre."
+      nom: c.nom ?? "", compte: s?.compte ?? "", fin: s ? jour(s.expire) : "", courriel: profil?.email ?? "",
+      lieu: c.coffre && profil?.vault ? "Elle est aussi gardée sur le serveur, chiffrée."
+        : profil?.vault ? "Elle est dans ce navigateur. Celle gardée sur le serveur peut être une autre."
         : "Elle est seulement dans ce navigateur.",
       guildes: !profil ? ""
-        : !(Date.parse(profil.appartenance_expire_le) > Date.now()) ? expliquer({ code: profil.echec ?? "membership_expired" })
-        : !profil.guildes ? "Aucune guilde admise sur ce site n'est connue pour ce compte."
-        : `${profil.guildes === 1 ? "Une de vos guildes est admise" : `${profil.guildes} de vos guildes sont admises`} sur ce site.`,
+        : !(Date.parse(profil.membership_expires_at) > Date.now()) ? expliquer({ code: profil.echec ?? "membership_expired" })
+        : !profil.guild_count ? "Aucune guilde admise sur ce site n'est connue pour ce compte."
+        : `${profil.guild_count === 1 ? "Une de vos guildes est admise" : `${profil.guild_count} de vos guildes sont admises`} sur ce site.`,
     };
     for (const e of page.querySelectorAll<HTMLElement>("[data-texte]")) {
       const t = textes[e.dataset.texte!];
@@ -387,7 +387,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
 
   // Le choix affiché part de ce qui est vrai sur le serveur ; ensuite, le joueur le change.
   function cocherLieu() {
-    const b = page.querySelector<HTMLInputElement>(`[name="lieu"][value="${profil?.coffre ? "serveur" : "navigateur"}"]`);
+    const b = page.querySelector<HTMLInputElement>(`[name="lieu"][value="${profil?.vault ? "serveur" : "navigateur"}"]`);
     if (b) b.checked = true;
   }
   const cleProfil = () => {
@@ -457,17 +457,17 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
   async function lister() {
     const liste = await historique!.appareils();
     $("liste-appareils").replaceChildren(...liste.map((a: any) => {
-      const pc = a.genre === "appareil";
+      const pc = a.kind === "device";
       const li = document.createElement("li");
       const texte = document.createElement("span");
       const nom = document.createElement("strong");
-      nom.textContent = pc ? a.nom : a.actuel ? "Ce navigateur" : "Autre navigateur";
+      nom.textContent = pc ? a.name : a.current ? "Ce navigateur" : "Autre navigateur";
       const detail = document.createElement("span");
       detail.className = "discret";
-      detail.textContent = `${pc ? "Envoi des combats" : "Site web"}, ajouté le ${jour(a.cree_le)}, ${a.vu_le ? `utilisé le ${jour(a.vu_le)}` : "jamais utilisé"}, valable jusqu'au ${jour(a.expire_le)}`;
+      detail.textContent = `${pc ? "Envoi des combats" : "Site web"}, ajouté le ${jour(a.created_at)}, ${a.last_seen_at ? `utilisé le ${jour(a.last_seen_at)}` : "jamais utilisé"}, valable jusqu'au ${jour(a.expires_at)}`;
       texte.append(nom, detail);
       li.append(texte);
-      if (!a.actuel) {
+      if (!a.current) {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "danger";
@@ -537,7 +537,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
         await historique!.enregistrerCoffre(v("coffre-mdp"));
           return "Clé gardée sur le serveur, chiffrée.";
       }
-      if (!profil?.coffre) return;
+      if (!profil?.vault) return;
       await historique!.effacerCoffre();
       return "Clé effacée du serveur. Elle reste dans ce navigateur.";
     },
@@ -552,7 +552,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
       return `Un mail est parti à ${courriel}. Ouvrez son lien dans les 24 heures pour choisir un mot de passe. Pensez à regarder dans les courriers indésirables.${iframe}`;
     },
     async lien(f) {
-      await historique!.confirmerLien(lien.jeton, lien, nouveau(f, "lien-mdp"));
+      await historique!.confirmerLien(lien.jeton, { email: lien.courriel, account_name: lien.compte }, nouveau(f, "lien-mdp"));
       lien = null;
       $("carte-lien").hidden = true;
       return "Mot de passe enregistré, vous êtes connecté.";
@@ -646,7 +646,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
     dire(carte, "Lecture du lien…");
     try {
       const v = await historique.apercuLien(jeton);
-      lien = { jeton, courriel: String(v.courriel), compte: String(v.compte), but: v.but };
+      lien = { jeton, courriel: String(v.email), compte: String(v.account_name), but: v.purpose };
     } catch (e) {
       return dire(carte, expliquer(e), true);
     }
@@ -654,8 +654,8 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
       if (e instanceof HTMLInputElement) e.value = e.defaultValue = lien[e.dataset.lien!];
       else e.textContent = lien[e.dataset.lien!];
     }
-    $("lien-titre").textContent = lien.but === "reinitialisation" ? "Choisir un nouveau mot de passe" : "Confirmer votre adresse et choisir un mot de passe";
-    $("lien-perte").hidden = lien.but !== "reinitialisation";
+    $("lien-titre").textContent = lien.but === "password_reset" ? "Choisir un nouveau mot de passe" : "Confirmer votre adresse et choisir un mot de passe";
+    $("lien-perte").hidden = lien.but !== "password_reset";
     $("lien-detail").hidden = false;
     dire(carte);
     afficher();

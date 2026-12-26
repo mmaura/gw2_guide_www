@@ -12,14 +12,14 @@ import (
 
 // Portées d'un jeton : ce qu'il permet de faire.
 const (
-	envoi   = "envoi"   // envoyer des logs et suivre les siens
-	gestion = "gestion" // session du site : lire l'historique, gérer son compte, associer un appareil
+	envoi   = "upload" // envoyer des logs et suivre les siens
+	gestion = "manage" // session du site : lire l'historique, gérer son compte, associer un appareil
 )
 
-// Genres de jeton et leurs portées. Old "cle" rows remain, all revoked.
+// Genres de jeton et leurs portées. Old "api_key" rows remain, all revoked.
 var portees = map[string][]string{
-	"mot_de_passe": {envoi, gestion},
-	"appareil":     {envoi},
+	"password": {envoi, gestion},
+	"device":   {envoi},
 }
 
 type Jeton struct {
@@ -31,7 +31,7 @@ type Jeton struct {
 	ExpireLe *time.Time
 }
 
-func (j Jeton) duSite() bool { return j.Genre == "mot_de_passe" }
+func (j Jeton) duSite() bool { return j.Genre == "password" }
 
 func (j Jeton) permet(portee string) bool { return slices.Contains(j.Portees, portee) }
 

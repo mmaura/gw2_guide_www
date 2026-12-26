@@ -257,8 +257,8 @@ fn faux_serveur() -> (String, Arc<Mutex<Faux>>) {
                 "POST /api/logs" if !f.error.is_empty() => (f.code, json!({ "code": f.error, "message": "in English" })),
                 "POST /api/logs" => (f.code, json!({ "id": 7, "etat": "en_attente", "doublon": f.code == 200 })),
                 "GET /api/logs/7" => (200, json!({ "etat": "termine" })),
-                "POST /api/associations/apercu" => (200, json!({ "compte": f.compte })),
-                "POST /api/associations/echange" => (201, json!({ "jeton": "secret-jeton", "compte": f.compte, "expire_le": "2027-01-01T00:00:00Z" })),
+                "POST /api/pairings/preview" => (200, json!({ "account_name": f.compte })),
+                "POST /api/pairings/exchange" => (201, json!({ "token": "secret-jeton", "account_name": f.compte, "expires_at": "2027-01-01T00:00:00Z" })),
                 _ => (404, json!({})),
             };
             let rep = rep.to_string();
@@ -421,7 +421,7 @@ fn demander(app: &Arc<App>, ligne: &str, entetes: &str) -> (u16, String) {
 const HOTE: &str = "Host: 127.0.0.1:28787\r\n";
 
 fn lien(serveur: &str, code: &str) -> String {
-    format!("GET /associer?{}", url::form_urlencoded::Serializer::new(String::new()).append_pair("serveur", serveur).append_pair("code", code).finish())
+    format!("GET /pair?{}", url::form_urlencoded::Serializer::new(String::new()).append_pair("server", serveur).append_pair("code", code).finish())
 }
 
 fn avancement(e: &Essai) -> Option<Avancement> {
@@ -448,7 +448,7 @@ fn association() {
     let e = essai();
     let (code, rep) = demander(&e.app, &lien(&serveur, "code-secret"), HOTE);
     assert_eq!(code, 303);
-    assert!(rep.contains("Location: /suite\r\n") && !rep.contains("code-secret"));
+    assert!(rep.contains("Location: /next\r\n") && !rep.contains("code-secret"));
     assert!(matches!(e.ordres.try_recv(), Ok(Ordre::Ouvrir)));
     let id = attendre_apercu(&e);
     assert_eq!(avancement(&e), Some(Avancement::Prete { compte: "Essai.1234".into() }));
@@ -506,16 +506,16 @@ fn port_local() {
         ("localhost", "GET /", "Host: localhost:28787\r\n", 421),
         ("sans hôte", "GET /", "", 421),
         ("deux hôtes", "GET /", "Host: 127.0.0.1:28787\r\nHost: pirate.exemple\r\n", 421),
-        ("envoi", "POST /associer", HOTE, 405),
-        ("contrôle préalable", "OPTIONS /associer", HOTE, 405),
+        ("envoi", "POST /pair", HOTE, 405),
+        ("contrôle préalable", "OPTIONS /pair", HOTE, 405),
         ("iframe", bon.as_str(), "Host: 127.0.0.1:28787\r\nSec-Fetch-Dest: iframe\r\n", 403),
         ("image", bon.as_str(), "Host: 127.0.0.1:28787\r\nSec-Fetch-Dest: image\r\n", 403),
         ("serveur en http", &lien("http://b.exemple", "x"), HOTE, 400),
         ("sans code", &lien("https://b.exemple", ""), HOTE, 400),
         ("code avec saut de ligne", &lien("https://b.exemple", "a\r\nb"), HOTE, 400),
         ("ancienne action", "GET /action?faire=pause", HOTE, 404),
-        ("ancienne confirmation", "GET /associer/confirmer", HOTE, 404),
-        ("suite", "GET /suite", HOTE, 200),
+        ("ancienne confirmation", "GET /pair/confirm", HOTE, 404),
+        ("suite", "GET /next", HOTE, 200),
         ("illisible", "", HOTE, 405),
     ] {
         let (code, rep) = demander(&e.app, ligne, entetes);

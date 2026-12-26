@@ -77,8 +77,8 @@ func (b *bancComptes) proof(email, password string) string {
 
 func (b *bancComptes) login(email, password string) (int, string) {
 	b.Helper()
-	code, v := b.poster("/api/sessions", "", map[string]string{"courriel": email, "preuve": b.proof(email, password)})
-	token, _ := v["jeton"].(string)
+	code, v := b.poster("/api/sessions", "", map[string]string{"email": email, "password_proof": b.proof(email, password)})
+	token, _ := v["token"].(string)
 	return code, token
 }
 
@@ -95,7 +95,7 @@ func TestInitialAccount(t *testing.T) {
 	code, site := b.login(firstMail, first)
 	b.attendu("login", code, 201)
 	b.attendu("upload allowed", b.demander("POST", "/api/logs", site, nil), "422 invalid_log")
-	b.attendu("vault", b.demander("PUT", "/api/coffre", site, map[string]string{"coffre": coffreA}), 200)
+	b.attendu("vault", b.demander("PUT", "/api/vault", site, map[string]string{"vault": coffreA}), 200)
 	device := b.associer(site, "PC")
 
 	// Restart: the sub-key has expired and the API is not even needed.
@@ -104,19 +104,19 @@ func TestInitialAccount(t *testing.T) {
 	if second == "" || second == first {
 		t.Fatal("no new password after a restart")
 	}
-	b.attendu("old session", b.demander("GET", "/api/compte", site, nil), "401 invalid_token")
+	b.attendu("old session", b.demander("GET", "/api/account", site, nil), "401 invalid_token")
 	b.attendu("device kept", b.demander("POST", "/api/logs", device, nil), "422 invalid_log")
 	code, _ = b.login(firstMail, first)
 	b.attendu("old password", code, 403)
 	code, site = b.login(firstMail, second)
 	b.attendu("new password", code, 201)
-	b.attendu("vault erased", b.demander("GET", "/api/coffre", site, nil), "404 vault_empty")
+	b.attendu("vault erased", b.demander("GET", "/api/vault", site, nil), "404 vault_empty")
 
 	// The same password sent again is not a chosen one.
 	change := func(site, old, chosen string) {
 		t.Helper()
-		b.attendu("change", b.demander("PUT", "/api/mot-de-passe", site,
-			map[string]any{"preuve": b.proof(firstMail, old), "nouvelle_preuve": b.proof(firstMail, chosen), "coffre": nil}), 200)
+		b.attendu("change", b.demander("PUT", "/api/password", site,
+			map[string]any{"password_proof": b.proof(firstMail, old), "new_password_proof": b.proof(firstMail, chosen), "vault": nil}), 200)
 	}
 	change(site, second, second)
 	third, _ := b.start(firstMail, "")
@@ -126,7 +126,7 @@ func TestInitialAccount(t *testing.T) {
 
 	_, site = b.login(firstMail, third)
 	change(site, third, "chosen password")
-	b.attendu("vault", b.demander("PUT", "/api/coffre", site, map[string]string{"coffre": coffreA}), 200)
+	b.attendu("vault", b.demander("PUT", "/api/vault", site, map[string]string{"vault": coffreA}), 200)
 	before := b.scan(accountRow, "ID-1")
 	b.gw2.panne = 0
 	for _, email := range []string{firstMail, "another@exemple.test"} { // found by address, then by GW2 account
@@ -135,14 +135,14 @@ func TestInitialAccount(t *testing.T) {
 		b.attendu("log : "+email, strings.Contains(log, "left unchanged"), true)
 	}
 	b.attendu("account unchanged", b.scan(accountRow, "ID-1"), before)
-	b.attendu("session kept", b.demander("GET", "/api/compte", site, nil), 200)
+	b.attendu("session kept", b.demander("GET", "/api/account", site, nil), 200)
 	for _, old := range []string{first, second, third} {
 		code, _ = b.login(firstMail, old)
 		b.attendu("logged password", code, 403)
 	}
 
 	// Deleted by its owner: created again only with a fresh proof.
-	b.attendu("deletion", b.demander("POST", "/api/compte/suppression", site, map[string]string{"preuve": b.proof(firstMail, "chosen password")}), 200)
+	b.attendu("deletion", b.demander("POST", "/api/account/deletion", site, map[string]string{"password_proof": b.proof(firstMail, "chosen password")}), 200)
 	password, _ := b.start(firstMail, "")
 	b.attendu("restart after deletion", password, "")
 	if password, _ = b.start(firstMail, b.initialSubtoken("ID-1", "First.1234", nil, guilde)); password == "" {
@@ -158,9 +158,9 @@ func TestInitialPasswordCleared(t *testing.T) {
 
 	b.start(firstMail, key())
 	b.attendu("initial", flag(), "true")
-	b.attendu("reset", b.demander("POST", "/api/oublis", "", map[string]string{"courriel": firstMail}), 202)
+	b.attendu("reset", b.demander("POST", "/api/password-resets", "", map[string]string{"email": firstMail}), 202)
 	_, _, link := b.dernier(firstMail)
-	b.attendu("reset confirmed", b.demander("POST", "/api/courriels/confirmer", "", map[string]string{"jeton": link, "preuve": preuveDe("chosen")}), 201)
+	b.attendu("reset confirmed", b.demander("POST", "/api/email-links/confirm", "", map[string]string{"token": link, "password_proof": preuveDe("chosen")}), 201)
 	b.attendu("after a reset", flag(), "false")
 	password, _ := b.start(firstMail, key())
 	b.attendu("start after a reset", password, "")
@@ -174,7 +174,7 @@ func TestInitialPasswordCleared(t *testing.T) {
 		func() {
 			password, _ := b.start(firstMail, key())
 			_, site := b.login(firstMail, password)
-			b.attendu("deletion", b.demander("POST", "/api/compte/suppression", site, map[string]string{"preuve": b.proof(firstMail, password)}), 200)
+			b.attendu("deletion", b.demander("POST", "/api/account/deletion", site, map[string]string{"password_proof": b.proof(firstMail, password)}), 200)
 		},
 	} {
 		leave()

@@ -121,7 +121,7 @@ func monter(t *testing.T, regler func(*Config)) *banc {
 		INSERT INTO compte_guildes (compte_id, guilde_id) SELECT id, $1 FROM c RETURNING compte_id`, guilde).Scan(&account); err != nil {
 		t.Fatal(err)
 	}
-	_, jeton, err := creerJeton(context.Background(), b, "mot_de_passe", &account, "Bench", time.Hour)
+	_, jeton, err := creerJeton(context.Background(), b, "password", &account, "Bench", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,7 +309,7 @@ func TestJetons(t *testing.T) {
 	}
 	code, _ := b.appel("GET", "/api/combats?jeton="+b.jeton, "", nil)
 	b.attendu("jeton dans l'adresse", code, 401)
-	code, _ = b.appel("GET", "/api/sante", "", nil)
+	code, _ = b.appel("GET", "/api/health", "", nil)
 	b.attendu("santé", code, 200)
 	code, _ = b.appel("GET", "/api/combats", b.jeton, nil)
 	b.attendu("jeton valide", code, 200)
@@ -369,7 +369,7 @@ func TestLimiteDeDebit(t *testing.T) {
 	b.envoyer("2")
 	code, _ := b.appel("POST", "/api/logs", b.jeton, []byte("EVTC3"))
 	b.attendu("3e envoi", code, 429)
-	_, autre, _ := creerJeton(context.Background(), b.base, "appareil", &b.account, "Autre", time.Hour)
+	_, autre, _ := creerJeton(context.Background(), b.base, "device", &b.account, "Autre", time.Hour)
 	code, _ = b.appel("POST", "/api/logs", autre, []byte("EVTC3"))
 	b.attendu("autre jeton", code, 202)
 	l := limites{nombre: 60}

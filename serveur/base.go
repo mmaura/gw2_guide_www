@@ -177,6 +177,16 @@ UPDATE jetons SET portees = array_remove(portees, 'lecture') WHERE 'lecture' = A
 ALTER TABLE comptes
 	ADD initial_password boolean NOT NULL DEFAULT false,
 	ADD CHECK (NOT initial_password OR preuve IS NOT NULL);
+`, `
+-- Values exposed by the API are now in English. Every token stays valid.
+ALTER TABLE jetons DROP CONSTRAINT jetons_genre_check;
+UPDATE jetons SET
+	genre = CASE genre WHEN 'cle' THEN 'api_key' WHEN 'mot_de_passe' THEN 'password' WHEN 'appareil' THEN 'device' ELSE genre END,
+	portees = array_replace(array_replace(portees, 'envoi', 'upload'), 'gestion', 'manage');
+ALTER TABLE jetons ADD CONSTRAINT jetons_genre_check CHECK (genre IN ('admin', 'api_key', 'password', 'device'));
+ALTER TABLE liens DROP CONSTRAINT liens_but_check;
+UPDATE liens SET but = CASE but WHEN 'creation' THEN 'signup' WHEN 'reinitialisation' THEN 'password_reset' ELSE but END;
+ALTER TABLE liens ADD CONSTRAINT liens_but_check CHECK (but IN ('signup', 'password_reset'));
 `}
 
 type Base struct {

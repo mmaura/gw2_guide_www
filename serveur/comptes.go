@@ -61,13 +61,13 @@ func (a *API) defi(w http.ResponseWriter, r *http.Request) {
 		a.interne(w, r, err)
 		return
 	}
-	repondre(w, http.StatusOK, map[string]any{"defi": defi, "permissions": []string{"account"}, "urls": urlsDefi(defi), "expire_le": date(expire)})
+	repondre(w, http.StatusOK, map[string]any{"challenge": defi, "permissions": []string{"account"}, "urls": urlsDefi(defi), "expires_at": date(expire)})
 }
 
 // accountProof is the part of a request that proves a GW2 account.
 type accountProof struct {
-	Defi    string `json:"defi"`
-	SousCle string `json:"sous_cle"`
+	Defi    string `json:"challenge"`
+	SousCle string `json:"subtoken"`
 }
 
 // prouver contrôle la sous-clé reçue et rend le compte GW2 du joueur. En cas de
@@ -121,12 +121,12 @@ func enregistrerCompte(ctx context.Context, tx pgx.Tx, c compteGW2) (id int64, e
 
 type jetonAffiche struct {
 	ID       int64   `json:"id"`
-	Genre    string  `json:"genre"`
-	Nom      string  `json:"nom"`
-	CreeLe   string  `json:"cree_le"`
-	ExpireLe *string `json:"expire_le"`
-	VuLe     *string `json:"vu_le"`
-	Actuel   bool    `json:"actuel"`
+	Genre    string  `json:"kind"`
+	Nom      string  `json:"name"`
+	CreeLe   string  `json:"created_at"`
+	ExpireLe *string `json:"expires_at"`
+	VuLe     *string `json:"last_seen_at"`
+	Actuel   bool    `json:"current"`
 }
 
 func (a *API) jetons(w http.ResponseWriter, r *http.Request) {
@@ -137,13 +137,13 @@ func (a *API) jetons(w http.ResponseWriter, r *http.Request) {
 		err = l.Scan(&v.ID, &v.Genre, &v.Nom, &cree, &expire, &vu)
 		v.CreeLe, v.ExpireLe, v.VuLe, v.Actuel = date(cree), dateOuNul(expire), dateOuNul(vu), v.ID == j.ID
 		return
-	}, `SELECT id, CASE WHEN genre = 'appareil' THEN genre ELSE 'site' END, nom, cree_le, expire_le, vu_le
+	}, `SELECT id, CASE WHEN genre = 'device' THEN genre ELSE 'site' END, nom, cree_le, expire_le, vu_le
 		FROM jetons WHERE compte_id = $1 AND `+jetonActif+" ORDER BY id", j.Compte)
 	if err != nil {
 		a.interne(w, r, err)
 		return
 	}
-	repondre(w, http.StatusOK, map[string]any{"jetons": liste})
+	repondre(w, http.StatusOK, map[string]any{"tokens": liste})
 }
 
 func (a *API) revoquer(w http.ResponseWriter, r *http.Request) {
@@ -154,7 +154,7 @@ func (a *API) revoquer(w http.ResponseWriter, r *http.Request) {
 	} else if res.RowsAffected() == 0 {
 		erreurCode(w, http.StatusNotFound, "device_not_found", "unknown or already revoked device")
 	} else {
-		repondre(w, http.StatusOK, map[string]bool{"revoque": true})
+		repondre(w, http.StatusOK, map[string]bool{"revoked": true})
 	}
 }
 
@@ -174,7 +174,7 @@ func (a *API) associer(w http.ResponseWriter, r *http.Request) {
 		a.interne(w, r, err)
 		return
 	}
-	repondre(w, http.StatusCreated, map[string]string{"code": code, "expire_le": date(expire)})
+	repondre(w, http.StatusCreated, map[string]string{"code": code, "expires_at": date(expire)})
 }
 
 func codeRefuse(w http.ResponseWriter) {
@@ -200,14 +200,14 @@ func (a *API) apercu(w http.ResponseWriter, r *http.Request) {
 	} else if err != nil {
 		a.interne(w, r, err)
 	} else {
-		repondre(w, http.StatusOK, map[string]any{"compte": nom, "expire_le": date(expire)})
+		repondre(w, http.StatusOK, map[string]any{"account_name": nom, "expires_at": date(expire)})
 	}
 }
 
 func (a *API) echanger(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Code     string `json:"code"`
-		Appareil string `json:"appareil"`
+		Appareil string `json:"device_name"`
 	}
 	if !lireJSON(w, r, &q) {
 		return
@@ -231,7 +231,7 @@ func (a *API) echanger(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		var err error
-		j, clair, err = creerJeton(ctx, tx, "appareil", &compte, q.Appareil, a.config.DureeAppareil)
+		j, clair, err = creerJeton(ctx, tx, "device", &compte, q.Appareil, a.config.DureeAppareil)
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -241,5 +241,5 @@ func (a *API) echanger(w http.ResponseWriter, r *http.Request) {
 		a.interne(w, r, err)
 		return
 	}
-	repondre(w, http.StatusCreated, map[string]any{"jeton": clair, "id": j.ID, "compte": nom, "portees": j.Portees, "expire_le": dateOuNul(j.ExpireLe)})
+	repondre(w, http.StatusCreated, map[string]any{"token": clair, "id": j.ID, "account_name": nom, "scopes": j.Portees, "expires_at": dateOuNul(j.ExpireLe)})
 }

@@ -1,7 +1,7 @@
 // Sessions et compte sur notre serveur : connexion par mot de passe, profil, coffre, appareils.
 // Contrats : memoire/historique.md et memoire/compte-utilisateur.md. Le jeton ne va qu'à notre serveur.
 import { deriver, fermerCoffre, normaliserCourriel, ouvrirCoffre } from "./chiffrement.js";
-import { Echec, HISTORIQUE, MESSAGES } from "./compte.js";
+import { Echec, HISTORIQUE, MESSAGES, readSession } from "./compte.js";
 
 const NOT_UNDERSTOOD = "Le serveur n'a pas compris la demande. Recharger la page, puis réessayer.";
 const SERVER_DOWN = "Le serveur d'historique ne répond pas. Le reste du site fonctionne ; réessayer plus tard.";
@@ -76,15 +76,15 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
 
   // Une session ne vaut que si la clé enregistrée, s'il y en a une, est celle du même compte.
   function session() {
-    const s = magasin.lire(HISTORIQUE);
+    const s = readSession(magasin);
     // Left by an older version of the site, which could sign in with the API key: the server no longer knows it.
-    if (s && s.connexion !== "mot_de_passe") {
+    if (s && s.login_method !== "password") {
       magasin.effacer(HISTORIQUE);
       return null;
     }
-    if (!s || s.api !== api || !(Date.parse(s.expire_le) > maintenant())) return null;
+    if (!s || s.api !== api || !(Date.parse(s.expires_at) > maintenant())) return null;
     const { nom } = compte.etat();
-    return !nom || s.compte === nom ? s : null;
+    return !nom || s.account_name === nom ? s : null;
   }
   function oublier() {
     magasin.effacer(HISTORIQUE);
@@ -93,9 +93,9 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
   async function avecSession(methode, chemin, corps, s = session()) {
     if (!s) throw new Echec("invalid_token");
     try {
-      return await appeler(methode, chemin, { corps, jeton: s.jeton });
+      return await appeler(methode, chemin, { corps, jeton: s.token });
     } catch (e) {
-      if (e.code === "invalid_token" && magasin.lire(HISTORIQUE)?.jeton === s.jeton) oublier();
+      if (e.code === "invalid_token" && readSession(magasin)?.token === s.token) oublier();
       throw e;
     }
   }
@@ -103,7 +103,7 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
   // Faux si le serveur n'a pas répondu ; un jeton refusé est déjà fermé.
   async function fermer(s) {
     try {
-      await appeler("DELETE", `jetons/${Number(s.id)}`, { jeton: s.jeton });
+      await appeler("DELETE", `tokens/${Number(s.id)}`, { jeton: s.token });
     } catch (e) {
       return e.code === "invalid_token" || e.code === "device_not_found";
     }
@@ -114,14 +114,14 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
   // clé enregistrée est celle d'un autre compte.
   async function installer(v, epoque) {
     const { nom } = compte.etat();
-    const refus = epoque !== magasin.epoque ? "invalid_token" : (nom ?? v.compte) !== v.compte ? "different_account" : null;
+    const refus = epoque !== magasin.epoque ? "invalid_token" : (nom ?? v.account_name) !== v.account_name ? "different_account" : null;
     if (refus) {
       await fermer(v);
       throw new Echec(refus);
     }
-    const ancienne = magasin.lire(HISTORIQUE);
-    const { jeton, id, compte: titulaire, compte_id, expire_le } = v;
-    magasin.ecrire(HISTORIQUE, { api, connexion: "mot_de_passe", jeton, id, compte: titulaire, compte_id: String(compte_id), expire_le });
+    const ancienne = readSession(magasin);
+    const { token, id, account_name, account_id, expires_at } = v;
+    magasin.ecrire(HISTORIQUE, { api, login_method: "password", token, id, account_name, account_id: String(account_id), expires_at });
     compte.signaler();
     if (ancienne?.api === api) await fermer(ancienne);
   }
@@ -129,8 +129,8 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
   // Preuve du compte GW2, par une sous-clé que ce seul défi rend utilisable. Un défi ne sert qu'une fois :
   // chaque essai en demande un nouveau.
   async function prouver() {
-    const { defi, permissions, urls, expire_le } = await appeler("POST", "defis");
-    return { defi, sous_cle: await compte.sousCle({ permissions, urls, expire: expire_le }) };
+    const { challenge, permissions, urls, expires_at } = await appeler("POST", "challenges");
+    return { challenge, subtoken: await compte.sousCle({ permissions, urls, expire: expires_at }) };
   }
 
   const gestion = () => {
@@ -138,10 +138,10 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
     if (!s) throw new Echec("invalid_token");
     return s;
   };
-  const lireProfil = () => avecSession("GET", "compte");
+  const lireProfil = () => avecSession("GET", "account");
   const lireCoffre = async (s) => {
     try {
-      return (await avecSession("GET", "coffre", undefined, s)).coffre;
+      return (await avecSession("GET", "vault", undefined, s)).vault;
     } catch (e) {
       if (e.code === "vault_empty") return null;
       throw e;
@@ -152,7 +152,7 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
     // Le jeton n'en sort pas.
     session() {
       const s = session();
-      return s && { id: s.id, compte: s.compte, expire: new Date(s.expire_le) };
+      return s && { id: s.id, compte: s.account_name, expire: new Date(s.expires_at) };
     },
     // Vrai si ce navigateur contient déjà un autre compte GW2 que celui-ci.
     autreCompte(nom) {
@@ -165,19 +165,19 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
       const { epoque } = magasin;
       const courriel = normaliserCourriel(saisie);
       const { preuve, cleCoffre } = await deriver(courriel, motDePasse);
-      const v = await appeler("POST", "sessions", { corps: { courriel, preuve } });
+      const v = await appeler("POST", "sessions", { corps: { email: courriel, password_proof: preuve } });
       await installer(v, epoque);
       const presente = !!compte.etat().nom;
       try {
         const coffre = await lireCoffre(v);
         if (!coffre) return presente ? "gardee" : "vide";
-        const cle = await ouvrirCoffre(cleCoffre, String(v.compte_id), coffre);
-        if (session()?.jeton !== v.jeton) return "gardee";
+        const cle = await ouvrirCoffre(cleCoffre, String(v.account_id), coffre);
+        if (session()?.token !== v.token) return "gardee";
         if (compte.etat().nom) {
           compte.marquerCoffre(true, cle); // seulement si c'est la même clé
           return "gardee";
         }
-        compte.reprendre(cle, v.compte); // la lecture des succès continue sans nous
+        compte.reprendre(cle, v.account_name); // la lecture des succès continue sans nous
         return "reprise";
       } catch (e) {
         if (presente) return "gardee";
@@ -186,14 +186,14 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
     },
     // Ferme la session et vide le navigateur, même si le serveur ne répond pas (rend alors faux).
     async deconnecter() {
-      const s = magasin.lire(HISTORIQUE);
+      const s = readSession(magasin);
       compte.effacer();
       return s?.api === api ? fermer(s) : true;
     },
     // Vrai seulement si le serveur confirme garder la clé de ce navigateur : elle peut alors être effacée.
     async cleGardee() {
       if (!compte.etat().coffre || !session()) return false;
-      return lireProfil().then((p) => p.coffre === true, () => false);
+      return lireProfil().then((p) => p.vault === true, () => false);
     },
 
     // Profil, après avoir prouvé de nouveau l'appartenance aux guildes si la clé est là. Le serveur la
@@ -201,9 +201,9 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
     async profil() {
       const p = await lireProfil();
       if (!session() || !compte.etat().nom) return p;
-      if (Date.parse(p.appartenance_expire_le) - maintenant() > 29 * 864e5) return p;
+      if (Date.parse(p.membership_expires_at) - maintenant() > 29 * 864e5) return p;
       try {
-        return await avecSession("POST", "appartenance", await prouver());
+        return await avecSession("POST", "membership", await prouver());
       } catch (e) {
         return { ...p, echec: e.code };
       }
@@ -215,18 +215,18 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
       const proof = await prouver();
       // The key was removed or replaced meanwhile: the player did not ask this for another account.
       if (compte.etat().nom !== nom) throw new Echec("invalid_subtoken");
-      await appeler("POST", "courriels", { corps: { courriel, ...proof } });
+      await appeler("POST", "email-links", { corps: { email: courriel, ...proof } });
       return courriel;
     },
-    oublier: (saisie) => appeler("POST", "oublis", { corps: { courriel: normaliserCourriel(saisie) } }),
-    apercuLien: (jeton) => appeler("POST", "courriels/apercu", { corps: { jeton } }),
-    async confirmerLien(jeton, { courriel, compte: nom }, motDePasse) {
+    oublier: (saisie) => appeler("POST", "password-resets", { corps: { email: normaliserCourriel(saisie) } }),
+    apercuLien: (jeton) => appeler("POST", "email-links/preview", { corps: { token: jeton } }),
+    async confirmerLien(jeton, { email: courriel, account_name: nom }, motDePasse) {
       // Avant d'user le lien, qui ne sert qu'une fois.
       if (historique.autreCompte(nom)) throw new Echec("different_account");
       const { epoque } = magasin;
       const { preuve } = await deriver(courriel, motDePasse);
       if (epoque !== magasin.epoque) throw new Echec("invalid_token");
-      const v = await appeler("POST", "courriels/confirmer", { corps: { jeton, preuve } });
+      const v = await appeler("POST", "email-links/confirm", { corps: { token: jeton, password_proof: preuve } });
       // Le coffre est vide après une création comme après un oubli.
       compte.marquerCoffre(false);
       await installer(v, epoque);
@@ -234,20 +234,20 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
     // Rend faux si la clé du coffre n'a pas pu suivre : le coffre est alors vidé.
     async changerMotDePasse(ancien, nouveau) {
       const s = gestion();
-      const { courriel, coffre: rempli } = await lireProfil();
+      const { email: courriel, vault: rempli } = await lireProfil();
       const avant = await deriver(courriel, ancien);
       const apres = await deriver(courriel, nouveau);
       const actuel = rempli ? await lireCoffre(s) : null;
       let coffre = null;
       if (actuel) {
         try {
-          coffre = await fermerCoffre(apres.cleCoffre, s.compte_id, await ouvrirCoffre(avant.cleCoffre, s.compte_id, actuel));
+          coffre = await fermerCoffre(apres.cleCoffre, s.account_id, await ouvrirCoffre(avant.cleCoffre, s.account_id, actuel));
         } catch (e) {
           // Ancien mot de passe faux, le plus souvent : le serveur refuse alors la demande sans rien changer.
           if (e.code !== "vault_unreadable") throw e;
         }
       }
-      await avecSession("PUT", "mot-de-passe", { preuve: avant.preuve, nouvelle_preuve: apres.preuve, coffre }, s);
+      await avecSession("PUT", "password", { password_proof: avant.preuve, new_password_proof: apres.preuve, vault: coffre }, s);
       if (!coffre) compte.marquerCoffre(false);
       return !actuel || !!coffre;
     },
@@ -256,29 +256,29 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
     // clé, puis elle est fermée.
     async enregistrerCoffre(motDePasse) {
       const s = gestion();
-      const { courriel } = await lireProfil();
+      const { email: courriel } = await lireProfil();
       const { preuve, cleCoffre } = await deriver(courriel, motDePasse);
-      const v = await appeler("POST", "sessions", { corps: { courriel, preuve } });
+      const v = await appeler("POST", "sessions", { corps: { email: courriel, password_proof: preuve } });
       try {
-        if (String(v.compte_id) !== s.compte_id || session()?.jeton !== s.jeton) throw new Echec("invalid_token");
+        if (String(v.account_id) !== s.account_id || session()?.token !== s.token) throw new Echec("invalid_token");
         await compte.confier(async (cle) => {
-          const coffre = await fermerCoffre(cleCoffre, s.compte_id, cle);
-          await appeler("PUT", "coffre", { corps: { coffre }, jeton: v.jeton });
+          const coffre = await fermerCoffre(cleCoffre, s.account_id, cle);
+          await appeler("PUT", "vault", { corps: { vault: coffre }, jeton: v.token });
         });
       } finally {
         await fermer(v);
       }
     },
     async effacerCoffre() {
-      await avecSession("DELETE", "coffre", undefined, gestion());
+      await avecSession("DELETE", "vault", undefined, gestion());
       compte.marquerCoffre(false);
     },
     // La clé du navigateur reste : le site s'utilise sans compte.
     async supprimer(motDePasse) {
       const s = gestion();
-      const { courriel } = await lireProfil();
+      const { email: courriel } = await lireProfil();
       const { preuve } = await deriver(courriel, motDePasse);
-      await avecSession("POST", "compte/suppression", { preuve }, s);
+      await avecSession("POST", "account/deletion", { password_proof: preuve }, s);
       compte.marquerCoffre(false);
       oublier();
     },
@@ -288,12 +288,12 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
     combats: ({ page = 1, resultat = "" } = {}) => avecSession("GET", `combats?${new URLSearchParams({ page, ...(resultat && { resultat }) })}`),
     combat: (id) => avecSession("GET", `combats/${Number(id)}`),
     detailsCombat: (id) => avecSession("GET", `combats/${Number(id)}/details`),
-    appareils: async () => (await avecSession("GET", "jetons")).jetons,
-    revoquer: (id) => avecSession("DELETE", `jetons/${Number(id)}`),
+    appareils: async () => (await avecSession("GET", "tokens")).tokens,
+    revoquer: (id) => avecSession("DELETE", `tokens/${Number(id)}`),
     // Adresse à ouvrir dans un onglet : le programme du PC y attend le code.
     async associer() {
-      const { code, expire_le } = await avecSession("POST", "associations", undefined, gestion());
-      return { adresse: `http://127.0.0.1:${portProgramme}/associer?${new URLSearchParams({ serveur: api, code })}`, expire: Date.parse(expire_le) };
+      const { code, expires_at } = await avecSession("POST", "pairings", undefined, gestion());
+      return { adresse: `http://127.0.0.1:${portProgramme}/pair?${new URLSearchParams({ server: api, code })}`, expire: Date.parse(expires_at) };
     },
   };
   return historique;

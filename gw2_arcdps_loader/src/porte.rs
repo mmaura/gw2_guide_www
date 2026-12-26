@@ -104,23 +104,23 @@ pub fn repondre(app: &Arc<App>, tete: &str) -> Vec<u8> {
     }
     let (chemin, parametres) = cible.split_once('?').unwrap_or((cible, ""));
     match chemin {
-        "/associer" if usage != "document" => page(403, "Demande refusée", "L'association s'ouvre seulement dans un onglet."),
-        "/associer" => {
+        "/pair" if usage != "document" => page(403, "Demande refusée", "L'association s'ouvre seulement dans un onglet."),
+        "/pair" => {
             let (mut serveur, mut code) = (String::new(), String::new());
             for (nom, valeur) in url::form_urlencoded::parse(parametres.as_bytes()) {
                 match nom.as_ref() {
-                    "serveur" => serveur = valeur.into_owned(),
+                    "server" => serveur = valeur.into_owned(),
                     "code" => code = valeur.into_owned(),
                     _ => {}
                 }
             }
             match app.demander_association(&serveur, &code) {
                 // Redirection : le code quitte la barre d'adresse et l'historique.
-                Ok(()) => reponse(303, "Location: /suite\r\n", ""),
+                Ok(()) => reponse(303, "Location: /next\r\n", ""),
                 Err((statut, message)) => page(statut, "Association non commencée", &message),
             }
         }
-        "/suite" => page(
+        "/next" => page(
             200,
             "Continuez dans la fenêtre de gw2_arcdps_loader",
             "Elle vient de s'ouvrir et demande une confirmation. Si elle n'est pas visible, l'ouvrir depuis son icône, dans la zone de notification. Cet onglet peut être fermé.",

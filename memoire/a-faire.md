@@ -5,7 +5,7 @@ Un lot = un agent neuf, environ 25 appels d'outils. Ne lire que la mémoire cit�
 Ordre, un seul lot à la fois (validé par le responsable le 26 décembre 2026) :
 
 1. Lot 15, choix de la méthode de traduction : **terminé**, résultat dans [conventions.md](conventions.md).
-2. Lot 16 : passage à l'anglais (16a, table des noms, **terminé** : [correspondances.md](correspondances.md) ; 16b, essai du cloud, **terminé** : [Contrôles du lot 16](#contrôles-du-lot-16) ; 16c, codes d'erreur, **terminé**).
+2. Lot 16 : passage à l'anglais (16a, table des noms, **terminé** : [correspondances.md](correspondances.md) ; 16b, essai du cloud, **terminé** : [Contrôles du lot 16](#contrôles-du-lot-16) ; 16c, codes d'erreur, et 16d, comptes, sessions et appareils, **terminés**).
 3. Lots 17a à 17k : traduction.
 4. Lots 2, 3, 4, puis 7 à 11, écrits directement en anglais et traduisibles. Leurs noms français de fichiers, routes et champs se lisent alors dans la table du lot 16a. Tout texte va dans les deux catalogues ; une page citée vaut pour ses deux langues, captures comprises. Le lot 10 attend une réponse, sans retenir les autres.
 
@@ -32,7 +32,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 - **But** : lire les combats sans jeton, noms de compte masqués par le serveur ; envoi et gestion inchangés.
 - **Lire** : [compte-utilisateur.md](compte-utilisateur.md), « Lecture publique » et « Identité et sessions ».
 - **Fichiers** : `serveur/api.go:56-58` (routes), `:178` (`protege`), `:313` (`log`), `:354` (`combat`), `:394` (`combats`) ; `serveur/details.go:48` et `:380` (joueurs du détail), `:535` (`combatLisible`) ; `serveur/acces.go:38` (`combatVisible`), `:130` (`guildesLisibles`, encore utilisée par `classement.go:54` et `:98`).
-- **Jeton facultatif** : absent, périmé ou révoqué, il vaut « visiteur » et ne donne jamais 401 sur ces trois routes. Seule une session `mot_de_passe` voit les noms de compte.
+- **Jeton facultatif** : absent, périmé ou révoqué, il vaut « visiteur » et ne donne jamais 401 sur ces trois routes. Seule une session `password` voit les noms de compte.
 - **Combats publics** : garder `combatVisible`, avec les guildes admises (`a.config.Guildes`) au lieu de celles du joueur. Les combats « à classer » restent ainsi cachés : 404 `fight_not_found`.
 - **Masquage** : une seule fonction pour `/api/combats/{id}` et `/details`. Champ `compte` absent, pas vide ni remplacé.
 - **Ne devient pas public** : `GET /api/logs/{id}`. Aucune route ne donne le log d'origine : ne pas en ajouter.
@@ -109,7 +109,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 - **Dépend de** : lots 3 et 5. À faire avant la mise en ligne.
 - **Lire** : [compte-utilisateur.md](compte-utilisateur.md), « Masquage d'un joueur ».
 - **Fichiers** : `serveur/base.go:36` (migration : demandes de masquage), `serveur/comptes.go:69` (`prouver`), `serveur/debit.go:74` et `:84` (débit, `adresseClient` : l'IP du demandeur, pas celle du proxy, jamais enregistrée avec la demande), la fonction de masquage du lot 2, `serveur/details.go:104` (nom des acteurs de la carte).
-- **Route proposée** : `POST /api/masquages`, sans session, avec `{defi, sous_cle}`. Ne pas exiger de guilde admise : un joueur de passage doit pouvoir le demander. Ne pas créer de compte. Compte vérifié existant : refus avec un code d'erreur propre, sans rien modifier ; contrôle dans la même transaction que la demande.
+- **Route proposée** : `POST /api/masquages`, sans session, avec `{challenge, subtoken}`. Ne pas exiger de guilde admise : un joueur de passage doit pouvoir le demander. Ne pas créer de compte. Compte vérifié existant : refus avec un code d'erreur propre, sans rien modifier ; contrôle dans la même transaction que la demande.
 - **Noms à effacer, en base** (`serveur/base.go`) : `joueurs.compte` et `joueurs.personnage` (`:88-89`), clés de `logs.portees` (`:150`), `envois.nom` (`:154`), `comptes.nom` et `comptes.gw2_id` (`:40-41`), gardés par la ligne non vérifiée d'un compte supprimé.
 - **Noms à effacer, en fichiers** : log d'origine (`logs/`, `serveur/base.go:262`, écrit par `serveur/api.go:266`) et JSON d'Elite Insights (`json/`, `serveur/base.go:264`, écrit par `serveur/file.go:188`). Copies de travail dans `tmp/` : `serveur/api.go:225`, `serveur/file.go:221`, nettoyées par `serveur/file.go:60`.
 - **Logs d'origine** : supprimer ceux où il apparaît, quel que soit l'expéditeur, et anonymiser le JSON (choisi par nous, annoncé au responsable). La ligne de `logs` reste ; un combat sans log d'origine ne se recalcule plus.
@@ -147,7 +147,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 
 ## Lot 16. Code existant en anglais
 
-**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). Les lots 16d à 16q sont faits la nuit, par des tâches cloud planifiées. 16a, 16b et 16c sont terminés ; 16r à 16t se font en local, avec le responsable.
+**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). 16a à 16d sont terminés. 16e et 16f sont faits en local, à la demande du responsable ; 16g à 16q la nuit, par des tâches cloud planifiées ; 16r à 16t se font en local, avec le responsable.
 
 **Autorisation du responsable** (26 décembre 2026, inscrite dans `AGENTS.md`) : ces tâches cloud, et elles seules, peuvent faire des commits et les pousser sur la seule branche `lot-16-anglais`. Jamais sur `main` ni `dev`, sans fusion ni push forcé. Il relit avant toute fusion. Protection faite sur GitHub : suppression et push forcé interdits sur `main` et `dev`.
 
@@ -208,19 +208,10 @@ cargo test --locked
 
 **Contrôlable en local seulement** (lot 16t) : vrais logs et Elite Insights (`serveur/bout-en-bout.sh`), migration d'une copie de la vraie base, captures d'écran (Chrome refuse en principe de démarrer en `root` sans option que `scripts/captures.mjs` ne passe pas), programme Windows sous Wine, association d'un vrai PC, vraie clé API, vrais mails.
 
-### Lot 16d. Contrat : comptes, sessions et appareils
-
-- **But** : routes, champs et valeurs de ces fonctions en anglais, dans les trois parties à la fois.
-- **Dépend de** : lot 16c, terminé.
-- **Lire** : `memoire/correspondances.md`, routes et valeurs ; [compte-utilisateur.md](compte-utilisateur.md), « API ».
-- **Fichiers** : `serveur/api.go` (routes), `comptes.go`, `profil.go`, `jetons.go`, `acces.go`, `initial_account.go`, leurs tests ; `src/lib/historique.js`, `src/components/`, `src/pages/compte/index.astro`, `src/lib/compte.js`, `tests/` ; `gw2_arcdps_loader/src/association.rs`, `porte.rs` (adresse locale), `tests.rs` ; `serveur/bout-en-bout.sh`.
-- **Attention** : une migration change les valeurs exposées (`genre`, `portees`, `but`) et leurs contraintes, sans toucher aux noms de colonnes. Le site garde la réponse de connexion telle quelle dans `gw2-historique` : relire une session aux anciens champs et la réécrire, avec un test, sinon le joueur est déconnecté. L'adresse locale change à la fois dans le site et le programme. Le lien des mails, `/compte/#lien=`, ne change pas.
-- **Fini quand** : test de cette migration avec des lignes existantes ; S, W, P et `N 16d` passent.
-
 ### Lot 16e. Contrat : logs et combats
 
 - **But** : routes, champs, paramètres et valeurs des logs, combats, détails et classements en anglais.
-- **Dépend de** : lot 16d.
+- **Dépend de** : lot 16d, terminé.
 - **Lire** : `memoire/correspondances.md`, routes et valeurs.
 - **Fichiers** : `serveur/api.go`, `combats.go`, `details.go`, `resume.go`, `classement.go`, `file.go`, leurs tests ; `src/lib/historique.js`, `combats.js`, `rendu-combat.js`, `src/pages/historique/index.astro`, partie « à classer » de `src/pages/compte/index.astro`, `tests/` ; `gw2_arcdps_loader/src/envoi.rs`, `etat.rs` (`suivi`), `tube.rs`, `tests.rs` ; `serveur/bout-en-bout.sh`.
 - **Attention** : la migration change `logs.etat`, sa valeur par défaut, sa contrainte et l'index `logs_file`, et réécrit les champs de `combats.cibles`. Le programme du PC doit relire un ancien `suivi`. Les paramètres de `/historique/` restent français. Ne pas confondre nos champs avec ceux d'Elite Insights, dans les mêmes fichiers.
@@ -471,7 +462,7 @@ Règles communes : fichiers désignés par leur nom actuel, le nouveau se lit da
 - **Fichiers** : `serveur/api.go` (routes), `serveur/encounters.go`, `serveur/acces.go` (`combatVisible`), la fonction de masquage du lot 2, `serveur/LISEZMOI.md`, `serveur/bout-en-bout.sh`, [compte-utilisateur.md](compte-utilisateur.md) (« API »).
 - **Routes** : `GET /api/encounters` et `/{id}`, jeton facultatif, avec la limite de débit du lot 3 ; `POST`, `PATCH` et `DELETE`, session obligatoire. Modification et suppression : propriétaire seulement. Revendication : `POST /api/encounters/{id}/claim`, session obligatoire.
 - **Guilde à la création** : d'office si le propriétaire n'a qu'une guilde admise ; sinon champ `guild` obligatoire, parmi les siennes. Aucune guilde admise : « À trancher » de [rencontres.md](rencontres.md).
-- **Lecture** : seulement les combats visibles ; un combat « à classer » ou archivé n'est ni montré ni compté. Sans session `mot_de_passe` : ni nom de compte, ni regroupement par compte, et aucun identifiant ni ordre qui le révèle. Joueurs anon jamais regroupés. Rencontre sans combat visible : rendue à son seul propriétaire ou, sans propriétaire, aux membres connectés de sa guilde ; 404 pour les autres.
+- **Lecture** : seulement les combats visibles ; un combat « à classer » ou archivé n'est ni montré ni compté. Sans session `password` : ni nom de compte, ni regroupement par compte, et aucun identifiant ni ordre qui le révèle. Joueurs anon jamais regroupés. Rencontre sans combat visible : rendue à son seul propriétaire ou, sans propriétaire, aux membres connectés de sa guilde ; 404 pour les autres.
 - **Compte du propriétaire supprimé** : la rencontre, même vide, est gardée sans propriétaire et devient revendicable. Retirer le propriétaire dans la transaction de suppression : la ligne `comptes` reste et peut resservir.
 - **Revendication** ([rencontres.md](rencontres.md), « Rencontre sans propriétaire ») : compte vérifié, appartenance prouvée à la guilde de la rencontre ou à l'une de celles de ses combats. Premier arrivé, premier servi : mise à jour seulement si le propriétaire est encore vide, sinon 409. Le nouveau propriétaire ne supprime que ses propres envois. Indiquer dans la réponse si le visiteur peut revendiquer.
 - **Création à la main** : prend les combats qui commencent dans ses horaires et où joue le propriétaire, déjà en base comme à venir. Décider et noter dans [rencontres.md](rencontres.md) le cas d'un combat déjà dans une autre rencontre ; recommandé : ne le prendre qu'à une rencontre automatique jamais modifiée.

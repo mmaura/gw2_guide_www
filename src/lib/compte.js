@@ -55,6 +55,18 @@ export function ouvrir(stockage, deSession = () => null) {
   };
 }
 
+// Session left by an earlier version of the site, under its French names: read once, then written again
+// under the new ones, so that nobody is signed out.
+const OLD_SESSION_FIELDS = { connexion: "login_method", jeton: "token", compte: "account_name", compte_id: "account_id", expire_le: "expires_at" };
+export function readSession(store) {
+  const s = store.lire(HISTORIQUE);
+  if (!s || typeof s !== "object" || !("jeton" in s)) return s;
+  const session = Object.fromEntries(Object.entries(s).map(([name, value]) => [OLD_SESSION_FIELDS[name] ?? name, value]));
+  if (session.login_method === "mot_de_passe") session.login_method = "password";
+  store.ecrire(HISTORIQUE, session);
+  return session;
+}
+
 export function creerCompte({ fetch, stockage, magasin = ouvrir(stockage), maintenant = Date.now, enLigne = () => true, delai = 15e3 }) {
   const s = magasin;
   const abonnes = new Set();
@@ -66,8 +78,8 @@ export function creerCompte({ fetch, stockage, magasin = ouvrir(stockage), maint
   const prevenir = () => abonnes.forEach((f) => f());
   // Une session par mot de passe désigne un compte à elle seule : aucune clé d'un autre compte à côté.
   const etranger = (nom) => {
-    const h = s.lire(HISTORIQUE);
-    return h?.connexion === "mot_de_passe" && Date.parse(h.expire_le) > maintenant() && h.compte !== nom;
+    const h = readSession(s);
+    return h?.login_method === "password" && Date.parse(h.expires_at) > maintenant() && h.account_name !== nom;
   };
 
   async function appeler(chemin, cle, parametres = {}) {
@@ -133,7 +145,7 @@ export function creerCompte({ fetch, stockage, magasin = ouvrir(stockage), maint
     if (etranger(nom)) throw new Echec("different_account");
     s.effacer(SUCCES);
     // Sans clé enregistrée, la session par mot de passe du même compte reste.
-    if (s.lire(HISTORIQUE)?.compte !== nom) s.effacer(HISTORIQUE);
+    if (readSession(s)?.account_name !== nom) s.effacer(HISTORIQUE);
     s.ecrire(CLE, { cle, nom, ...(coffre && { coffre }) });
     prevenir();
     await lireSucces(cle, nom, monTour);

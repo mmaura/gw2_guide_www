@@ -20,20 +20,20 @@ Utilisation, construction et fichiers : [gw2_arcdps_loader/LISEZMOI.md](../gw2_a
 
 Depuis « Mes appareils », dans `/compte/`, avec une session par mot de passe (compte vérifié), le site ouvre dans un nouvel onglet :
 
-`http://127.0.0.1:28787/associer?serveur=<adresse de l'API, sans /api>&code=<code>`
+`http://127.0.0.1:28787/pair?server=<adresse de l'API, sans /api>&code=<code>`
 
 Le code vaut 2 minutes et une seule fois ; il ne vaut plus rien si la session du site est fermée. Le jeton lui-même ne passe jamais par le navigateur.
 
-1. Le programme lit `serveur` et `code`, les garde en mémoire et redirige (303) vers une page sans paramètre, qui dit de continuer dans sa fenêtre.
-2. Il appelle `POST {serveur}/api/associations/apercu` avec `{"code": "…"}` : réponse `{compte, expire_le}`, sans consommer le code.
+1. Le programme lit `server` et `code`, les garde en mémoire et redirige (303) vers une page sans paramètre, qui dit de continuer dans sa fenêtre.
+2. Il appelle `POST {serveur}/api/pairings/preview` avec `{"code": "…"}` : réponse `{account_name, expires_at}`, sans consommer le code.
 3. Il ouvre **sa fenêtre** au premier plan, avec le **serveur**, le **compte** et un bouton de confirmation. Rien n'est changé avant.
-4. Après confirmation, `POST {serveur}/api/associations/echange` avec `{"code": "…", "appareil": "<nom du PC>"}` (1 à 60 caractères) : réponse 201 `{jeton, id, compte, portees: ["envoi"], expire_le}`.
+4. Après confirmation, `POST {serveur}/api/pairings/exchange` avec `{"code": "…", "device_name": "<nom du PC>"}` (1 à 60 caractères) : réponse 201 `{token, id, account_name, scopes: ["upload"], expires_at}`.
 5. Il range le jeton dans un fichier lisible par le seul utilisateur, puis envoie les logs avec `POST /api/logs`. Sur 401, il arrête ses envois et demande une nouvelle association. Un log en doublon n'est pas à suivre.
 
 Protections du programme, en place et testées :
 
 - Écouter sur `127.0.0.1` seulement ; refuser tout `Host` autre que `127.0.0.1:28787`, contre le détournement DNS.
-- N'accepter `/associer` qu'en navigation (`Sec-Fetch-Dest: document`, si présent) et par `GET`. Aucun en-tête CORS.
+- N'accepter `/pair` qu'en navigation (`Sec-Fetch-Dest: document`, si présent) et par `GET`. Aucun en-tête CORS.
 - Le port local ne confirme ni ne change rien : tout passe par la fenêtre.
 - Une demande à la fois : tant qu'elle attend, les autres sont refusées sans ouvrir de fenêtre. 5 secondes au moins entre deux demandes.
 - Pages avec `Content-Security-Policy` fermée et `Cache-Control: no-store`, sans rien reprendre de l'adresse reçue.

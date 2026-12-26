@@ -102,8 +102,8 @@ Le mot de passe ne quitte jamais le navigateur. Le serveur ne garde de la preuve
 
 | Jeton | Portées |
 |---|---|
-| `mot_de_passe` (session du site) | `envoi`, `gestion` ; voit aussi les noms de compte |
-| `appareil` | `envoi` |
+| `password` (session du site) | `upload` (envoyer des logs), `manage` (lire, gérer le compte, associer un PC) ; voit aussi les noms de compte |
+| `device` | `upload` |
 
 Prouver un compte GW2 par la clé n'ouvre pas de session et ne donne aucun jeton : [historique.md](historique.md), « Preuve du compte GW2 ».
 
@@ -111,37 +111,37 @@ Quand il ne reste au joueur **aucune** guilde admise, ses appareils sont révoqu
 
 ## API
 
-Erreurs : `{"code", "message"}`, message en anglais pour le diagnostic ([correspondances.md](correspondances.md)). Une session est rendue ainsi : `{jeton, id, compte, compte_id, verifie, portees, expire_le}`. `compte_id` est une chaîne.
+Erreurs : `{"code", "message"}`, message en anglais pour le diagnostic ([correspondances.md](correspondances.md)). Une session est rendue ainsi : `{token, id, account_name, account_id, verified, scopes, expires_at}`. `account_id` est une chaîne.
 
 | Appel | Session | Corps → réponse |
 |---|---|---|
-| `POST /api/defis` | aucune | inchangé |
-| `POST /api/appartenance` | gestion | `{defi, sous_cle}` → 200 profil ; 409 `different_account` si la clé est celle d'un autre compte GW2 |
-| `GET /api/compte` | gestion | → profil : `{compte_id, compte, verifie, courriel, coffre, connexion, guildes, appartenance_expire_le}` |
-| `POST /api/courriels` | aucune | `{courriel, defi, sous_cle}` → 202 `{demande: true}` ; refus : « Créer un compte » |
-| `POST /api/courriels/apercu` | aucune | `{jeton}` → 200 `{courriel, compte, but}`, `but` : `creation` ou `reinitialisation`, sans consommer |
-| `POST /api/courriels/confirmer` | aucune | `{jeton, preuve}` → 201 session par mot de passe |
-| `POST /api/sessions` | aucune | `{courriel, preuve}` → 201 session ; 403 `invalid_credentials` |
-| `POST /api/oublis` | aucune | `{courriel}` → 202 |
-| `PUT /api/mot-de-passe` | gestion | `{preuve, nouvelle_preuve, coffre}` → 200 ; 403 `invalid_credentials` |
-| `GET`, `PUT`, `DELETE /api/coffre` | gestion | `{coffre}` ; 404 `vault_empty` |
-| `POST /api/compte/suppression` | gestion | `{preuve}` → 200 |
-| `GET /api/jetons`, `DELETE /api/jetons/{id}` | gestion | accès en cours du compte ; en fermer un |
-| `POST /api/associations` | gestion | inchangé |
-| `GET /api/combats`, `/api/combats/{id}`, `/api/combats/{id}/details` | facultative | combats publics ; `compte` des joueurs seulement avec une session `mot_de_passe` ; 410 `archive` |
-| `GET /api/classements` | gestion | → `{total, combats: [{log_id, boss_id, boss_nom, resultat, debut, duree_ms, guildes}]}`, les 100 plus récents ; `guildes` : identifiants possibles, au moins deux ; 403 `membership_expired` ou `not_in_guild` |
-| `POST /api/classements` | gestion | `{logs: [log_id…], guilde}`, 100 au plus → 200 `{classes}` ; 409 `not_assignable` si un seul ne peut pas l'être, et rien n'est alors classé ; 403 `membership_expired` ou `not_in_guild` |
-| `GET /api/logs/{id}` | envoi | état d'un log ; un appareil : ses logs ; le site : ceux de son compte |
+| `POST /api/challenges` | aucune | → 200 `{challenge, permissions, urls, expires_at}` |
+| `POST /api/membership` | `manage` | `{challenge, subtoken}` → 200 profil ; 409 `different_account` si la clé est celle d'un autre compte GW2 |
+| `GET /api/account` | `manage` | → profil : `{account_id, account_name, verified, email, vault, login_method, guild_count, membership_expires_at}` |
+| `POST /api/email-links` | aucune | `{email, challenge, subtoken}` → 202 `{requested: true}` ; refus : « Créer un compte » |
+| `POST /api/email-links/preview` | aucune | `{token}` → 200 `{email, account_name, purpose}`, `purpose` : `signup` ou `password_reset`, sans consommer |
+| `POST /api/email-links/confirm` | aucune | `{token, password_proof}` → 201 session par mot de passe |
+| `POST /api/sessions` | aucune | `{email, password_proof}` → 201 session ; 403 `invalid_credentials` |
+| `POST /api/password-resets` | aucune | `{email}` → 202 |
+| `PUT /api/password` | `manage` | `{password_proof, new_password_proof, vault}` → 200 `{changed: true}` ; 403 `invalid_credentials` |
+| `GET`, `PUT`, `DELETE /api/vault` | `manage` | `{vault}`, ou `{stored}` en écriture ; 404 `vault_empty` |
+| `POST /api/account/deletion` | `manage` | `{password_proof}` → 200 `{deleted: true}` |
+| `GET /api/tokens`, `DELETE /api/tokens/{id}` | `manage` | → `{tokens: [{id, kind, name, created_at, expires_at, last_seen_at, current}]}`, accès en cours du compte, `kind` : `device` ou `site` ; en fermer un : `{revoked: true}` |
+| `POST /api/pairings` | `manage` | → 201 `{code, expires_at}` |
+| `GET /api/combats`, `/api/combats/{id}`, `/api/combats/{id}/details` | facultative | combats publics ; `compte` des joueurs seulement avec une session `password` ; 410 `archive` |
+| `GET /api/classements` | `manage` | → `{total, combats: [{log_id, boss_id, boss_nom, resultat, debut, duree_ms, guildes}]}`, les 100 plus récents ; `guildes` : identifiants possibles, au moins deux ; 403 `membership_expired` ou `not_in_guild` |
+| `POST /api/classements` | `manage` | `{logs: [log_id…], guilde}`, 100 au plus → 200 `{classes}` ; 409 `not_assignable` si un seul ne peut pas l'être, et rien n'est alors classé ; 403 `membership_expired` ou `not_in_guild` |
+| `GET /api/logs/{id}` | `upload` | état d'un log ; un appareil : ses logs ; le site : ceux de son compte |
 
-Dans le profil : `coffre` est un booléen, `connexion` vaut `mot_de_passe`, `guildes` est le nombre de guildes admises du joueur.
+Dans le profil : `vault` est un booléen, `login_method` vaut `password`, `guild_count` est le nombre de guildes admises du joueur.
 
 Autres codes : `invalid_email` (400, adresse invalide), `invalid_link` (403, lien inconnu, expiré ou déjà utilisé), `email_disabled` (503, envoi de mails non réglé), `account_not_verified` (403), `email_taken` (409, à la confirmation), et ceux déjà en place.
 
 ### Créer un compte
 
-`POST /api/courriels` et `POST /api/appartenance` prennent la même preuve : `defi` rendu par `POST /api/defis`, `sous_cle` fabriquée avec. Refus communs : 400 `bad_request`, 403 `no_guild_allowed` (aucune guilde réglée), 403 `invalid_challenge` (inconnu, expiré ou déjà utilisé), 403 `invalid_subtoken`, 502 `gw2_unavailable` (API officielle en panne), 429 `rate_limited` avec `Retry-After`.
+`POST /api/email-links` et `POST /api/membership` prennent la même preuve : `challenge` rendu par `POST /api/challenges`, `subtoken` fabriquée avec. Refus communs : 400 `bad_request`, 403 `no_guild_allowed` (aucune guilde réglée), 403 `invalid_challenge` (inconnu, expiré ou déjà utilisé), 403 `invalid_subtoken`, 502 `gw2_unavailable` (API officielle en panne), 429 `rate_limited` avec `Retry-After`.
 
-`POST /api/courriels` contrôle dans cet ordre :
+`POST /api/email-links` contrôle dans cet ordre :
 
 1. 400 `invalid_email`, puis 503 `email_disabled` : le défi n'est pas consommé, il peut resservir.
 2. La preuve. Ensuite, tout nouvel essai demande un nouveau défi et une nouvelle sous-clé.
@@ -151,11 +151,11 @@ Autres codes : `invalid_email` (400, adresse invalide), `invalid_link` (403, lie
 
 Règles :
 
-- `/api/courriels` et `/api/oublis` répondent pareil, et aussi vite, que l'adresse soit connue ou non. Une adresse déjà prise reçoit un mail qui le dit. Une connexion avec une adresse inconnue coûte le même calcul.
+- `/api/email-links` et `/api/password-resets` répondent pareil, et aussi vite, que l'adresse soit connue ou non. Une adresse déjà prise reçoit un mail qui le dit. Une connexion avec une adresse inconnue coûte le même calcul.
 - Lien du mail : `<SITE_URL>/compte/#lien=<jeton>`, 24 heures à la création, 1 heure à la réinitialisation, une seule fois. Il est dans le fragment, retiré dès sa lecture, et n'agit pas sans action du joueur. La page affiche le compte GW2 concerné : on peut avoir saisi l'adresse d'un autre.
 - Une nouvelle demande annule le lien précédent du même compte, même si l'adresse demandée est déjà prise : sinon, l'ancien lien le révélerait.
 - Seules les guildes admises du joueur sont enregistrées, pas les autres. Envoyer des logs ne demande pas une preuve de moins de 30 jours.
-- Réinitialiser efface le coffre et ferme toutes les sessions du site. Changer de mot de passe remplace le coffre dans la même transaction (`coffre` nul : effacé) et ferme les autres sessions.
+- Réinitialiser efface le coffre et ferme toutes les sessions du site. Changer de mot de passe remplace le coffre dans la même transaction (`vault` nul : effacé) et ferme les autres sessions.
 - Supprimer le compte efface adresse, empreinte, coffre et guildes, et ferme tous les accès. La ligne `comptes` redevient un compte non vérifié, qui garde le nom. Règles : « Suppression du compte ».
 - Débit limité par IP, et par adresse mail pour les connexions et les mails.
 - Ni adresse mail, ni preuve, ni coffre, ni lien dans un journal. Seule exception : le mot de passe d'un compte initial, ci-dessous.

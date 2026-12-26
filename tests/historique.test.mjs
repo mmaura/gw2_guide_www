@@ -30,12 +30,12 @@ async function banc({ defi, serveur } = {}) {
     b.appels.push(appel);
     const r = await b.serveur?.(appel, options);
     if (r) return json(...r);
-    if (appel === "POST /api/defis") return json({ defi: "d", permissions: ["account"], urls: ["/v2/account", "/v2/account/historique-d"], expire_le: dans(300e3), ...defi });
-    if (appel === "POST /api/sessions") return json({ jeton: `gw2h_${++b.n}`, id: b.n, compte: "Un.1111", compte_id: "7", verifie: true, portees: ["envoi", "gestion"], expire_le: dans(30 * 864e5) }, 201);
-    if (appel === "POST /api/courriels") return json({ demande: true }, 202);
-    if (appel === "GET /api/coffre") return json({ code: "vault_empty" }, 404);
-    if (appel === "POST /api/associations") return json({ code: "c&=1", expire_le: dans(120e3) }, 201);
-    return json({ jetons: [] });
+    if (appel === "POST /api/challenges") return json({ challenge: "d", permissions: ["account"], urls: ["/v2/account", "/v2/account/historique-d"], expires_at: dans(300e3), ...defi });
+    if (appel === "POST /api/sessions") return json({ token: `gw2h_${++b.n}`, id: b.n, account_name: "Un.1111", account_id: "7", verified: true, scopes: ["upload", "manage"], expires_at: dans(30 * 864e5) }, 201);
+    if (appel === "POST /api/email-links") return json({ requested: true }, 202);
+    if (appel === "GET /api/vault") return json({ code: "vault_empty" }, 404);
+    if (appel === "POST /api/pairings") return json({ code: "c&=1", expires_at: dans(120e3) }, 201);
+    return json({ tokens: [] });
   };
   const magasin = ouvrir(stockage);
   b.temps = T0;
@@ -51,7 +51,7 @@ const echoue = (p, code) => assert.rejects(p, (e) => e.code === code && !e.messa
 test("création du compte : seule une sous-clé limitée part vers le serveur", async () => {
   const b = await banc();
   await b.h.associerCourriel(COURRIEL);
-  assert.deepEqual(b.appels, ["POST /api/defis", "POST /api/courriels"]);
+  assert.deepEqual(b.appels, ["POST /api/challenges", "POST /api/email-links"]);
   assert.deepEqual(b.sousCle, { access_token: CLE, permissions: "account", urls: "/v2/account,/v2/account/historique-d", expire: dans(300e3) });
   assert.equal(b.h.session(), null);
 });
@@ -73,17 +73,17 @@ test("session : remplacée, puis expirée", async () => {
   assert.equal(b.h.session().compte, "Un.1111");
   assert.ok(!JSON.stringify(b.h.session()).includes("gw2h_"), "le jeton ne sort pas de la session");
   await b.entrer();
-  assert.ok(b.appels.includes("DELETE /api/jetons/1"), "l'ancienne session est révoquée");
+  assert.ok(b.appels.includes("DELETE /api/tokens/1"), "l'ancienne session est révoquée");
   assert.equal(b.h.session().id, 2);
   b.temps += 31 * 864e5;
   assert.equal(b.h.session(), null, "session expirée");
 });
 
-for (const [nom, defi] of [["trop de droits", { permissions: ["account", "wallet"] }], ["sans limite d'adresses", { urls: [] }], ["trop longue", { expire_le: dans(48 * 3600e3) }]])
+for (const [nom, defi] of [["trop de droits", { permissions: ["account", "wallet"] }], ["sans limite d'adresses", { urls: [] }], ["trop longue", { expires_at: dans(48 * 3600e3) }]])
   test(`serveur trop curieux : ${nom}`, async () => {
     const b = await banc({ defi });
     await echoue(b.h.associerCourriel(COURRIEL), "gw2_api_unreachable");
-    assert.equal(b.appels.includes("POST /api/courriels"), false);
+    assert.equal(b.appels.includes("POST /api/email-links"), false);
     assert.equal(b.sousCle, undefined);
   });
 
@@ -104,13 +104,13 @@ test("clé effacée pendant la connexion", async () => {
   const b = await banc();
   b.serveur = (appel) => { if (appel === "POST /api/sessions") b.compte.effacer(); };
   await echoue(b.entrer(), "invalid_token");
-  assert.equal(b.appels.at(-1), "DELETE /api/jetons/1");
+  assert.equal(b.appels.at(-1), "DELETE /api/tokens/1");
   assert.equal(b.magasin.size, 0);
 });
 
 test("refus et serveur absent", async () => {
   const b = await banc();
-  b.serveur = (a) => a === "POST /api/courriels" && [{ code: "not_in_guild" }, 403];
+  b.serveur = (a) => a === "POST /api/email-links" && [{ code: "not_in_guild" }, 403];
   await echoue(b.h.associerCourriel(COURRIEL), "not_in_guild");
   b.serveur = () => { throw new TypeError("Failed to fetch"); };
   await echoue(b.h.associerCourriel(COURRIEL), "server_unreachable");

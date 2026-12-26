@@ -30,7 +30,7 @@ Annoncé au responsable du projet avant de commencer :
 - Plusieurs exemplaires possibles s'ils partagent la base **et** le dossier de données (volume partagé sur K3S). Un log est pris avec un bail d'une minute, renouvelé pendant la conversion : après un arrêt brutal, il est repris une minute plus tard au plus.
 - Création de compte et envoi réservés à une liste de guildes admises. Session du site : 30 jours. Appareil : 30 jours, prolongés à chaque preuve d'appartenance sur le site (se connecter sans clé dans le navigateur ne prouve rien). Expiré, il n'est pas prolongé : il faut associer le PC de nouveau.
 - Le départ d'une guilde est constaté à la preuve d'appartenance suivante.
-- Une portée `gestion`, en plus de l'envoi : [compte-utilisateur.md](compte-utilisateur.md).
+- Une portée `manage`, en plus de l'envoi (`upload`) : [compte-utilisateur.md](compte-utilisateur.md).
 - Le log est envoyé tel quel dans le corps de la requête, sans nom de fichier ; son type se déduit du contenu.
 - Pas de rapport HTML produit : il charge des scripts externes, et le site a sa propre page de rendu. Le log d'origine, conservé, permettra de le produire.
 - `instanceIP` est retiré du JSON gardé. Il reste dans le log d'origine, que l'API ne donne à personne.
@@ -44,7 +44,7 @@ La clé API prouve un compte GW2 et ses guildes, sans connecter le joueur : cré
 
 **À valider : exception à la règle de la clé API.** La clé enregistrée ne va toujours qu'à `api.guildwars2.com`. Notre serveur reçoit une **sous-clé temporaire**, qui permet seulement de lire les informations générales du compte (`/v2/account` : nom, guildes, monde, date de création, temps de jeu…). Le serveur n'en garde que l'identifiant, le nom et les guildes admises.
 
-1. `POST /api/defis` : le serveur donne un défi aléatoire, valable 5 minutes et une seule fois.
+1. `POST /api/challenges` : le serveur donne un défi aléatoire, valable 5 minutes et une seule fois.
 2. Le navigateur demande la sous-clé à `/v2/createsubtoken`, avec la permission `account`, la fin fixée par le serveur et trois adresses permises : `/v2/tokeninfo`, `/v2/account` et `/v2/account/historique-<défi>`. La dernière n'existe pas : elle lie la sous-clé au défi.
 3. Le navigateur envoie le défi et la sous-clé avec sa demande. Le serveur consomme le défi, contrôle la sous-clé avec `tokeninfo`, puis lit `account`. Il ne la garde pas et ne la journalise pas. Une clé principale est refusée sans être transmise.
 4. Le compte est retrouvé par son `id` permanent ; son nom est mis à jour s'il change.

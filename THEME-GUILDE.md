@@ -31,6 +31,7 @@ Valeurs relevées dans le CSS du site hôte le 25/12/2026. Le thème est sombre 
 
   /* États */
   --up: #3fa66b;
+  --up-text: #8fdcae;
   --up-bg: rgba(63, 166, 107, .14);
   --down: #d0574f;
   --down-bg: rgba(208, 87, 79, .14);
@@ -60,7 +61,8 @@ Polices à charger dans le `<head>` (une iframe n'hérite pas de celles de la pa
 | Onglet ou élément actif | fond `--gold-bg`, texte `--gold2`, bordure `rgba(201,162,75,.55)` |
 | Champs et boutons secondaires | fond `--surface2`, bordure `--line2` |
 | Bouton survolé | fond `--surface3`, bordure `--gold` |
-| Texte de succès | `#8fdcae` sur `--up-bg` |
+| Texte de succès | `--up-text` sur `--up-bg` |
+| Compteur de succès complet (« 5/5 succès ») | `--up-text`, sans fond ni coche ; titres et autres textes inchangés |
 | Texte d'erreur | `#f2a39c` sur `--down-bg` |
 
 Règles :

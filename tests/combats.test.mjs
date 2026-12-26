@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { borner, bornes, cadrerAuto, carreau, carteEntiere, intituler, joindre, ecrireAdresse, etatA, lireAdresse, plafond, positionA, milieu, rangerBoons, regroupement, regrouper, sommer, temps, tranche, valeurA, visibleA } from "../src/lib/combats.js";
+import { borner, bornes, cadrerAuto, carreau, carteEntiere, intituler, joindre, ecrireAdresse, etatA, gridLines, gridStep, lireAdresse, plafond, positionA, milieu, rangerBoons, regroupement, regrouper, sommer, temps, tranche, valeurA, visibleA, writeTick } from "../src/lib/combats.js";
 
 const acteur = (x) => ({ joueur: null, principal: false, debut_ms: 600, fin_ms: 1200, positions: [0, 0, 10, 20, 30, 20], a_terre: [], mort: [], absent: [], ...x });
 
@@ -23,6 +23,22 @@ test("instants et tranches", () => {
 });
 
 test("échelle ronde", () => assert.deepEqual([0, 0.3, 1, 21, 25, 26, 99.9, 42_000].map(plafond), [1, 0.5, 1, 25, 25, 50, 100, 50_000]));
+
+test("chart grid: usual step kept, round steps at extreme scales", () => {
+  const steps = (max, preferred) => { const s = gridStep(max, preferred); return [s.minor, s.major]; };
+  for (const max of [10_000, 20_000, 25_000, 50_000]) assert.deepEqual(steps(max, 10_000), [5000, 10_000], String(max));
+  assert.deepEqual([100_000, 250_000, 1e6, 5000, 2000].map((m) => steps(m, 10_000)), [[10_000, 20_000], [25_000, 50_000], [100_000, 200_000], [500, 1000], [250, 500]]);
+  assert.deepEqual([steps(100, 20), steps(50, 20), steps(25, 10), steps(1, 10)], [[10, 20], [10, 20], [5, 10], [0.1, 0.2]]);
+  assert.equal(gridStep(0, 10_000), null);
+  assert.deepEqual(gridLines(1, null), []);
+  // Every scale the page can use: enough lines to read, never too many, always one major line.
+  for (let e = -2; e <= 7; e++) for (const x of [1, 2, 2.5, 5]) for (const preferred of [undefined, 10, 20, 10_000]) {
+    const max = x * 10 ** e, lines = gridLines(max, gridStep(max, preferred));
+    assert.ok(lines.length >= 2 && lines.length <= 10 && lines.some((l) => l.major) && lines.at(-1).value <= max * (1 + 1e-9), `${max} ${preferred}`);
+  }
+  assert.deepEqual(gridLines(25, gridStep(25, 10)), [5, 10, 15, 20, 25].map((value, i) => ({ value, major: i % 2 === 1 })));
+  assert.deepEqual([writeTick(10_000), writeTick(2500), writeTick(20, "%"), writeTick(0.2)], ["10\u00a0k", "2,5\u00a0k", "20\u00a0%", "0,2"]);
+});
 
 test("positions entre deux relevés, et hors des relevés", () => {
   const a = acteur();

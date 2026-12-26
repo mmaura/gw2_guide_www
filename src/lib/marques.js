@@ -7,7 +7,10 @@ import { illustration } from "./illustrations.js";
 
 const EFFETS = { 740: "might", 725: "fury", 1187: "quickness", 30328: "alacrity", 717: "protection", 718: "regeneration", 726: "vigor", 719: "swiftness", 873: "resolution", 743: "aegis", 1122: "stability", 26980: "resistance" };
 
-// { metiers: { herald: { plein, vide } }, boons: { 740: adresse } }. Les fichiers portent le nom anglais, comme Elite Insights.
+// Official event icons of the game, copied unmodified into public/icons (see NOTICE.md).
+const ENEMY_ICONS = { boss: "/icons/event-boss.png", add: "/icons/event-swords.png" };
+
+// { enemies: { boss, add }, metiers: { herald: { plein, vide } }, boons: { 740: adresse } }. Les fichiers portent le nom anglais, comme Elite Insights.
 export function marques(racine) {
   const metiers = {};
   // Une spécialisation d'élite n'a pas le nom d'une profession : l'ordre ne compte pas.
@@ -21,7 +24,7 @@ export function marques(racine) {
     const f = `icones/effets/${nom}.png`;
     if (existsSync(path.join(racine, f))) boons[id] = illustration(f, "icone").src;
   }
-  return { metiers, boons };
+  return { metiers, boons, enemies: ENEMY_ICONS };
 }
 
 const COTE = 128;

@@ -41,6 +41,7 @@ import { HISTORIQUE_API } from "../config.js";
   </div>
 </div>
 <script>
+  import { allAchievementsDone } from "../lib/achievements.js";
   import { etatSucces, MESSAGES } from "../lib/compte.js";
   import { compte, historique } from "../lib/compte-navigateur.js";
   import { ajusterHauteur } from "../lib/panneaux.js";
@@ -82,7 +83,8 @@ import { HISTORIQUE_API } from "../config.js";
       const ids = e.dataset.avancement!.split(",").map(Number);
       const faits = succes ? ids.filter((id) => succes.faits.has(id)).length : 0;
       e.hidden = !succes;
-      e.querySelector("span")!.textContent = succes ? `${faits === ids.length ? "✓ " : ""}${faits}/${ids.length}` : "";
+      e.classList.toggle("achievements-done", allAchievementsDone(ids, succes?.faits));
+      e.querySelector("span")!.textContent = succes ? `${faits}/${ids.length}` : "";
     }
 
     const resume = document.getElementById("site-resume");
@@ -94,10 +96,12 @@ import { HISTORIQUE_API } from "../config.js";
     const compter = (l: any[], etat: string) => l.filter((s) => s.etat === etat).length;
     const connus = liste.filter((s: any) => s.etat !== "inconnu");
     const points = connus.filter((s: any) => s.maitrise);
-    const parties = [`${compter(liste, "fait")} sur ${connus.length}`];
+    const parties = [""];
     if (compter(liste, "encours")) parties.push(`${compter(liste, "encours")} en cours`);
     if (compter(liste, "inconnu")) parties.push(`${compter(liste, "inconnu")} à l'état inconnu`);
-    const texte = el("p", "", el("strong", "", "Succès obtenus : "), parties.join(", "));
+    const complete = allAchievementsDone(connus.map((s: any) => s.id), succes.faits);
+    const compteur = el("span", complete ? "achievements-done" : "", el("strong", "", "Succès obtenus : "), `${compter(liste, "fait")} sur ${connus.length}`);
+    const texte = el("p", "", compteur, parties.join(", "));
     if (resume.dataset.icone) {
       const icone = Object.assign(new Image(16, 16), { src: resume.dataset.icone, alt: "", className: "icone-succes" });
       texte.prepend(icone);

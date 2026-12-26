@@ -28,7 +28,8 @@ export function temps(ms) {
   const s = Math.floor(ms / 1000);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
-const nombre = (decimales) => new Intl.NumberFormat("fr-FR", { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
+const LOCALE = "fr-FR";
+const nombre = (decimales) => new Intl.NumberFormat(LOCALE, { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
 const [N0, N1, N2] = [0, 1, 2].map(nombre);
 export const ecrireNombre = (v) => N0.format(v);
 export const ecrireCourt = (v) => (v >= 1e6 ? `${N2.format(v / 1e6)}\u00a0M` : v >= 1e4 ? `${N0.format(v / 1e3)}\u00a0k` : N0.format(v));
@@ -40,6 +41,29 @@ export function plafond(v) {
   const p = 10 ** Math.floor(Math.log10(v));
   return [1, 2, 2.5, 5, 10].map((x) => x * p).find((x) => x >= v * (1 - 1e-9));
 }
+
+// Horizontal grid of a chart going from 0 to max: { minor, major }, with major = 2 × minor, or null without data.
+// The preferred major step is kept while it gives at least one major line and at most MAX_LINES lines;
+// otherwise the smallest round step (1, 2 or 5 × 10^n) that fits.
+const MAX_LINES = 10;
+export function gridStep(max, preferred) {
+  if (!(max > 0)) return null;
+  const fits = (major) => max / (major / 2) <= MAX_LINES * (1 + 1e-9);
+  if (preferred <= max && fits(preferred)) return { minor: preferred / 2, major: preferred };
+  const exponent = Math.floor(Math.log10(max)) - 1;
+  // Dividing by a power of ten keeps small steps exact: 2 / 10, not 2 × 0.1.
+  const scale = (x, e) => (e < 0 ? x / 10 ** -e : x * 10 ** e);
+  const major = [exponent, exponent + 1].flatMap((e) => [1, 2, 5].map((x) => scale(x, e))).find(fits);
+  return { minor: major / 2, major };
+}
+// Lines above 0, bottom to top: [{ value, major }].
+export function gridLines(max, step) {
+  if (!step) return [];
+  const count = Math.floor(max / step.minor + 1e-9);
+  return Array.from({ length: count }, (_, i) => ({ value: Number(((i + 1) * step.minor).toPrecision(12)), major: i % 2 === 1 }));
+}
+const TICK = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 3 });
+export const writeTick = (v, unit = "") => `${v >= 1000 ? `${TICK.format(v / 1000)}\u00a0k` : TICK.format(v)}${unit && `\u00a0${unit}`}`;
 
 export const tranche = (d, ms) => Math.min(Math.max(Math.floor(ms / d.pas_ms), 0), Math.ceil(d.duree_ms / d.pas_ms) - 1);
 export const bornes = (d, i) => [i * d.pas_ms, Math.min((i + 1) * d.pas_ms, d.duree_ms)];

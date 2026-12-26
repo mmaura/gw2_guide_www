@@ -14,6 +14,8 @@ Trois demandes successives, réunies dans leur état final :
 - Liste de cases à cocher pour les cibles, ennemis réunis par nom.
 - Alacrité et Célérité en premier, icônes officielles des boons.
 - Carte : positions selon le temps, comme sur `dps.report` ; zoom de 600 unités à toute la carte, manuel ou automatique selon les joueurs et l'apparition des monstres ; icônes distinctes pour le boss, les mécaniques et les trash.
+- Quadrillage horizontal à deux couleurs sur tous les graphiques : pour le DPS, une ligne claire tous les 5 k et une plus visible tous les 10 k.
+- Boss et adds : icônes officielles des événements (<https://wiki.guildwars2.com/wiki/Category:Event_icons>), sur la carte et, si possible, dans le choix des cibles.
 
 ## Choisi par nous
 
@@ -32,7 +34,8 @@ Annoncé au responsable, sans réponse à ce jour :
 - Sections ouvertes au départ ; celles que l'on replie sont gardées dans le navigateur (`historique-sections`). Repliée, la carte n'est plus dessinée.
 - Zoom automatique : cadre les joueurs vivants, tout ennemi pendant les 5 s qui suivent son apparition, puis seulement ceux à moins de 1 500 unités d'un joueur vivant. Un mort ou un ennemi resté loin ne l'élargit donc pas. Cadre lissé sur 2 s avant et après ; par paliers de 10 s si le système demande moins de mouvement.
 - Zoom manuel : curseur, Ctrl et molette, deux doigts, glisser à la souris, clavier (flèches, +, −, 0, A). La molette seule et un seul doigt font défiler la page.
-- Icônes de la carte dessinées pour le site, les guides n'en ayant pas de génériques. Boss : cible `MAIN` d'Elite Insights. « Trash et autres ennemis » : toutes les autres cibles. Mécaniques : celles propres au combat, sans les communes (`id >> 24 = 1` : à terre, repoussé…), pendant 2 s au-dessus de l'acteur touché, avec leur nom en anglais.
+- Quadrillage (`gridStep`, `combats.js`) : une ligne plus visible sur deux, avec sa valeur à gauche. Pas habituels : DPS 5 k / 10 k, boons en % 10 / 20, cumuls 5 / 10. S'il donne plus de 10 lignes, ou aucune ligne visible, le plus petit pas rond (1, 2 ou 5 × 10ⁿ) qui convient le remplace : 10 k / 20 k pour une échelle de 100 k. La défiance suit toujours cette règle. Histogrammes passés de 48 à 80 px de haut.
+- Icônes de la carte et du choix des cibles : `Event boss (map icon)` et `Event swords (map icon)` du wiki, copiées sans modification dans `public/icons/` (droits : `NOTICE.md`). Seul le signe des mécaniques reste dessiné pour le site. Boss : cible `MAIN` d'Elite Insights. « Trash et autres ennemis » : toutes les autres cibles. Mécaniques : celles propres au combat, sans les communes (`id >> 24 = 1` : à terre, repoussé…), pendant 2 s au-dessus de l'acteur touché, avec leur nom en anglais.
 
 ## Vérifié (26 décembre 2026)
 
@@ -49,6 +52,7 @@ Sur les deux logs de Skorvald, avec Elite Insights 3.34.1.0 :
 - Page essayée dans Brave sans fenêtre, à 1000, 880 et 320 px et dans une iframe de 880 px, avec ce raid fictif (2 groupes, 17 ennemis, morts et joueurs à terre) : 60 images par seconde en lecture 16 ×.
 - Mécaniques : `mechanicsData` donne l'instant et l'acteur, jamais un lieu. Zones au sol, orbes et projectiles, ainsi que les ennemis hors de `targets`, n'ont aucune position dans le JSON : ils ne sont pas montrés.
 - Barre unique, dans Brave : en haut de l'écran à toute position, à 320, 880 et 1000 px ; de même dans une iframe d'un autre site, à 1000 et 360 px, où elle se recale une image après le défilement. Au clavier, aucun élément ne reste dessous.
+- Quadrillage, carte et choix des cibles : données simulées seulement, à 320 et 880 px, carte aussi en iframe ; échelles de 50 k et 250 k.
 
 ## À vérifier
 

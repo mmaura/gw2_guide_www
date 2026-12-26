@@ -178,7 +178,7 @@ html:not(.js) .compte { display: none; }
 
 /* L'état est toujours écrit : la couleur ne fait que l'appuyer. */
 .etat-succes { display: inline-block; padding: 3px 8px; border-radius: 99px; font: 600 12px/1.3 var(--sans); color: var(--text); background: var(--surface3); white-space: nowrap; }
-.etat-succes.fait { color: #8fdcae; background: var(--up-bg); }
+.etat-succes.fait { color: var(--up-text); background: var(--up-bg); }
 .etat-succes.encours { color: var(--gold2); background: var(--gold-bg); }
 td .etat-succes { display: block; width: fit-content; margin-top: 6px; }
 .resume-succes p { margin: 0 0 8px; }
@@ -187,6 +187,8 @@ td .etat-succes { display: block; width: fit-content; margin-top: 6px; }
 .resume-succes li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: space-between; padding: 7px 0; border-top: 1px solid var(--line); }
 .avancement { display: block; margin-top: 3px; font: 500 12px/1.3 var(--sans); letter-spacing: 0; color: var(--muted); }
 .affiche-texte .avancement { color: var(--text); }
+/* Full counter ("5/5"): the only text of the guides that turns green. */
+.achievements-done, .affiche-texte .achievements-done { color: var(--up-text); }
 .avancement img, .icone-succes { display: inline-block; width: 16px; height: 16px; margin: 0 4px 0 0; border: 0; border-radius: 0; vertical-align: -3px; }
 /* Carte étroite : l'icône et le nombre suffisent, le mot reste lu par les lecteurs d'écran. */
 /* Une seule ligne : faute de place, le mot passe entier sur la ligne masquée et reste lu par les lecteurs d'écran. */

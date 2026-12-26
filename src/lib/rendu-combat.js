@@ -1,5 +1,5 @@
 // Affichage d'un combat : dégâts, boons et positions. Les noms viennent des logs : toujours insérés comme texte.
-import { borner, bornes, cadrerAuto, carreau, carteEntiere, ecrireBoon, ecrireCourt, ecrireNombre, elargir, etatA, LARGEUR_MIN, milieu, plafond, positionA, rangerBoons, regroupement, regrouper, sommer, temps, tranche, valeurA, visibleA } from "./combats.js";
+import { borner, bornes, cadrerAuto, carreau, carteEntiere, ecrireBoon, ecrireCourt, ecrireNombre, elargir, etatA, gridLines, gridStep, LARGEUR_MIN, milieu, plafond, positionA, rangerBoons, regroupement, regrouper, sommer, temps, tranche, valeurA, visibleA, writeTick } from "./combats.js";
 import { garderVisible } from "./barre-visible.js";
 import { ajusterHauteur } from "./panneaux.js";
 
@@ -90,7 +90,14 @@ function dessinRepere(j, i, reperes) {
 const repereSeul = (j, i, reperes, etat) => svg("svg", { class: "repere-ligne", viewBox: "-18 -18 36 36", "aria-hidden": "true", "data-etat": etat }, dessinRepere(j, i, reperes));
 const identite = (j, i, reperes) => [repereSeul(j, i, reperes), el("span", { class: "nom", title: nommer(j) }, nommer(j))];
 
-function dessinHistogramme(d, evolution, max) {
+const GRID_TEXT = " Lignes tous les {minor}, plus visibles tous les {major}.";
+const AXIS_WIDTH = 40; // px, same as --axis-width in combats.css
+const gridPath = (lines, max, large) => lines.map(({ value }) => `M0 ${(1 - value / max).toFixed(4)}H${large}`).join("");
+// Labels of the major lines, left of the chart. The chart itself has a full text alternative.
+const drawAxis = (lines, max, unit) => el("div", { class: "chart-axis", "aria-hidden": "true" },
+  ...lines.filter((l) => l.major).map(({ value }) => el("span", { style: `bottom: ${(value / max) * 100}%` }, writeTick(value, unit))));
+
+function dessinHistogramme(d, evolution, max, lines) {
   const large = d.duree_ms / d.pas_ms;
   // Un blanc entre les barres seulement si elles sont assez larges.
   let trace = "";
@@ -98,11 +105,15 @@ function dessinHistogramme(d, evolution, max) {
     const l = Math.min(1, large - i);
     if (v > 0) trace += `M${(i + l * 0.1).toFixed(2)} 1V${(1 - Math.min(v / max, 1)).toFixed(3)}h${(l * 0.8).toFixed(2)}V1z`;
   });
-  return svg("svg", { viewBox: `0 0 ${large} 1`, preserveAspectRatio: "none", "aria-hidden": "true" }, svg("path", { d: trace }));
+  return svg("svg", { viewBox: `0 0 ${large} 1`, preserveAspectRatio: "none", "aria-hidden": "true" },
+    svg("path", { class: "grid-minor", d: gridPath(lines.filter((l) => !l.major), max, large) }),
+    svg("path", { class: "grid-major", d: gridPath(lines.filter((l) => l.major), max, large) }),
+    svg("path", { class: "bars", d: trace }));
 }
 
 // Une ligne par joueur : total et barre, puis histogramme, tous à la même échelle.
-// montrer({ lignes: [{ i, valeur, total, evolution }], ecrire, somme, convertir, plafonner, legende }) remplace le contenu.
+// montrer({ lignes: [{ i, valeur, total, evolution }], ecrire, somme, convertir, plafonner, legende, gridMajor, axisUnit }) remplace le contenu.
+//   gridMajor: usual step of the visible grid lines; axisUnit: unit written on the axis.
 //   evolution : par tranche du serveur, quantités (somme) ou moyennes ; convertir(v, ms) en donne la valeur affichée.
 function creerMesures(d, horloge, reperes) {
   const legende = el("p", { class: "discret mesures-legende" });
@@ -128,7 +139,11 @@ function creerMesures(d, horloge, reperes) {
     const lignes = m.lignes.map((l) => ({ ...l, valeurs: regrouper(d, l.evolution, groupe, m.somme)?.map((v, k) => { const [a, b] = bornes(e, k); return convertir(v, b - a); }) }));
     const maxTemps = plafond(lignes.reduce((x, l) => (l.valeurs ?? []).reduce((y, v) => Math.max(y, v), x), 0));
     const maxTotal = m.memeEchelle ? Math.max(maxTemps, plafond(Math.max(...lignes.map((l) => l.valeur)))) : Math.max(...lignes.map((l) => l.valeur), 0) || 1;
-    legende.textContent = m.legende(e.pas_ms / 1000, maxTemps);
+    const hasData = lignes.some((l) => l.valeurs?.some((v) => v > 0));
+    const step = hasData ? gridStep(maxTemps, m.gridMajor) : null;
+    const lines = gridLines(maxTemps, step);
+    legende.textContent = m.legende(e.pas_ms / 1000, maxTemps)
+      + (step ? GRID_TEXT.replace("{minor}", writeTick(step.minor, m.axisUnit)).replace("{major}", writeTick(step.major, m.axisUnit)) : "");
     actives = [];
     liste.replaceChildren(...lignes.map(({ i, valeur, total, valeurs }) => {
       const j = d.joueurs[i];
@@ -139,16 +154,17 @@ function creerMesures(d, horloge, reperes) {
       if (valeurs) {
         const haut = valeurs.reduce((h, v, k) => (v > valeurs[h] ? k : h), 0);
         const trait = el("span", { class: "trait" });
-        trace = el("div", { class: "mesure-temps histogramme", role: "img",
+        const chart = el("div", { class: "histogramme", role: "img",
           "aria-label": `${nommer(j)}, évolution : ${m.ecrire(valeur)} sur le combat, au plus ${m.ecrire(valeurs[haut])} de ${intervalle(e, haut).replace("–", " à ")}` },
-          dessinHistogramme(e, valeurs, maxTemps), trait);
+          dessinHistogramme(e, valeurs, maxTemps, lines), trait);
+        trace = el("div", { class: "mesure-temps chart" }, drawAxis(lines, maxTemps, m.axisUnit), chart);
         const lire = (x) => {
-          const r = trace.getBoundingClientRect();
+          const r = chart.getBoundingClientRect();
           return Math.min(Math.max((x.clientX - r.left) / r.width, 0), 1) * d.duree_ms;
         };
-        trace.addEventListener("pointermove", (x) => (x.buttons ? horloge.choisir(lire(x)) : horloge.survoler(lire(x))));
-        trace.addEventListener("pointerdown", (x) => horloge.choisir(lire(x)));
-        trace.addEventListener("pointerleave", () => horloge.survoler(null));
+        chart.addEventListener("pointermove", (x) => (x.buttons ? horloge.choisir(lire(x)) : horloge.survoler(lire(x))));
+        chart.addEventListener("pointerdown", (x) => horloge.choisir(lire(x)));
+        chart.addEventListener("pointerleave", () => horloge.survoler(null));
         actives.push({ trait, sortie, valeurs });
       }
       return el("li", null,
@@ -160,7 +176,7 @@ function creerMesures(d, horloge, reperes) {
     marquer();
   }
   const taille = new ResizeObserver(() => {
-    const l = element.getBoundingClientRect().width;
+    const l = Math.max(element.getBoundingClientRect().width - AXIS_WIDTH, 0);
     const g = l && regroupement(d, l);
     if (!g || g === groupe) return;
     groupe = g;
@@ -178,19 +194,23 @@ function choix(titre, options, changer) {
 
 // Liste surgissante de cases à cocher : boss, puis autres ennemis réunis par nom.
 let prochain = 0;
-function choisirCibles(d, cle, ecrire, changer) {
+function choisirCibles(d, cle, ecrire, icons, changer) {
   const { cibles } = d;
   const coches = new Set(cibles.flatMap((c, i) => (c.principal ? [i] : [])));
   if (!coches.size) cibles.forEach((_, i) => coches.add(i));
   const nom = (c) => (c.autres ? "Autres ennemis" : c.nombre > 1 ? `${c.nom} (${c.nombre})` : c.nom);
+  const kind = (c) => (c.principal ? "boss" : "add");
+  // Decorative: the name, and "boss" in the list, are always written.
+  const icon = (k) => el("img", { class: "enemy-icon", src: icons[k], alt: "", width: 24, height: 24 });
+  const chosenIcons = el("span", { class: "chosen-icons" });
   const resume = el("span", { class: "nom" });
   const id = `cibles-${++prochain}`;
-  const bouton = el("button", { type: "button", "aria-expanded": "false", "aria-controls": id, onclick: () => ouvrir(panneau.hidden) }, resume, el("span", { class: "fleche", "aria-hidden": "true" }));
+  const bouton = el("button", { type: "button", "aria-expanded": "false", "aria-controls": id, onclick: () => ouvrir(panneau.hidden) }, chosenIcons, resume, el("span", { class: "fleche", "aria-hidden": "true" }));
   const cases = cibles.map((c, i) => el("input", { type: "checkbox", onchange: (e) => { if (e.target.checked) coches.add(i); else coches.delete(i); signaler(); } }));
   const raccourci = (texte, garder) => el("button", { type: "button", onclick: () => { coches.clear(); cibles.forEach((c, i) => garder(c) && coches.add(i)); signaler(); } }, texte);
   const panneau = el("div", { class: "cibles-panneau", id, role: "group", "aria-label": "Cibles à compter", hidden: true },
     el("div", { class: "cibles-raccourcis" }, cibles.some((c) => c.principal) ? raccourci("Boss seul", (c) => c.principal) : null, raccourci("Toutes", () => true)),
-    ...cibles.map((c, i) => el("label", null, cases[i], el("span", null, nom(c), c.principal ? el("span", { class: "discret" }, " · boss") : null),
+    ...cibles.map((c, i) => el("label", null, cases[i], icon(kind(c)), el("span", { class: "target-name" }, nom(c), c.principal ? el("span", { class: "discret" }, " · boss") : null),
       el("span", { class: "discret" }, ecrire(d.joueurs.reduce((s, j) => s + (j[cle][i]?.total ?? 0), 0))))),
     cibles.some((c) => c.autres) ? el("p", { class: "discret" }, "« Autres ennemis » : ce que le log compte dans le total sans nommer la cible.") : null);
   const zone = el("div", { class: "cibles" }, el("span", { class: "cibles-titre" }, "Cibles"), bouton, panneau);
@@ -213,6 +233,7 @@ function choisirCibles(d, cle, ecrire, changer) {
     cases.forEach((c, i) => { c.checked = coches.has(i); });
     const l = [...coches].sort((a, b) => a - b).map((i) => nom(cibles[i]));
     resume.textContent = !l.length ? "Aucune" : l.length === cibles.length && l.length > 1 ? "Toutes" : l.length > 2 ? `${l[0]} et ${l.length - 1} autres` : l.join(", ");
+    chosenIcons.replaceChildren(...["boss", "add"].filter((k) => [...coches].some((i) => kind(cibles[i]) === k)).map(icon));
     bouton.setAttribute("aria-label", `Cibles : ${resume.textContent}`);
     changer(coches);
   }
@@ -221,16 +242,16 @@ function choisirCibles(d, cle, ecrire, changer) {
 }
 
 // Dégâts et défiance : mêmes lignes, triées, pour les cibles cochées.
-function rendreQuantites(d, horloge, reperes, { cle, unites, ecrire, valeur, detail, convertir, legende }) {
+function rendreQuantites(d, horloge, reperes, { cle, unites, ecrire, valeur, detail, convertir, legende, gridMajor }) {
   const mesures = creerMesures(d, horloge, reperes);
   const n = Math.ceil(d.duree_ms / d.pas_ms);
-  const cibles = choisirCibles(d, cle, ecrireCourt, (coches) => {
+  const cibles = choisirCibles(d, cle, ecrireCourt, reperes.enemies, (coches) => {
     const lignes = d.joueurs.map((j, i) => {
       const q = sommer(j[cle], coches, n);
       return { i, valeur: valeur(q.total), total: detail(q.total), evolution: q.evolution };
     }).sort((a, b) => b.valeur - a.valeur || a.i - b.i);
     const equipe = ecrire(lignes.reduce((s, l) => s + l.valeur, 0));
-    mesures.montrer({ lignes, ecrire, somme: true, convertir,
+    mesures.montrer({ lignes, ecrire, somme: true, convertir, gridMajor,
       legende: (pas, max) => (coches.size ? `Équipe : ${equipe} ${unites}. Histogrammes : ${legende} par tranche de ${pas} s, de 0 à ${ecrire(max)}.` : "Aucune cible choisie.") });
   });
   return { contenu: [cibles.zone, mesures.element], arreter() { cibles.arreter(); mesures.arreter(); } };
@@ -261,7 +282,7 @@ function rendreBoons(d, horloge, reperes, { lire, explication, portees }) {
     mesures.montrer({
       lignes: valeurs(b).map((m, i) => ({ i, valeur: m?.valeur ?? 0, evolution: m ? m.evolution : zero,
         total: b.cumulable ? `cumuls${m?.presence ? ` · présent ${ecrireBoon(m.presence)}` : ""}` : "du temps" })),
-      ecrire: (v) => ecrireBoon(v, b.cumulable), memeEchelle: true,
+      ecrire: (v) => ecrireBoon(v, b.cumulable), memeEchelle: true, gridMajor: b.cumulable ? 10 : 20, axisUnit: b.cumulable ? "" : "%",
       legende: (pas, max) => `Histogrammes : tranches de ${pas} s, de 0 à ${max.toLocaleString("fr-FR")} ${b.cumulable ? (max > 1 ? "cumuls" : "cumul") : "%"}.`,
     });
   }
@@ -276,14 +297,16 @@ function rendreBoons(d, horloge, reperes, { lire, explication, portees }) {
 }
 
 const ETATS = { debout: "", a_terre: "à terre", mort: "mort", absent: "absent" };
-// Pictogrammes dessinés pour ce site, reconnaissables à leur forme : crâne cornu, tête de bête, panneau d'alerte.
+// Drawn for this site: a warning sign. Bosses and adds use the official event icons, see marques.js.
 const PICTOS = {
-  boss: () => [svg("path", { class: "corps", d: "M-9 -7C-15 -8 -18 -13 -15 -18C-13 -13 -9 -12 -5 -12C-2 -13 2 -13 5 -12C9 -12 13 -13 15 -18C18 -13 15 -8 9 -7C12 -3 12 3 8 6L7 13H-7L-8 6C-12 3 -12 -3 -9 -7Z" }),
-    svg("path", { class: "creux", d: "M-8 -3L-2 0L-3 4H-7ZM8 -3L2 0L3 4H7ZM-1.5 7L0 4L1.5 7ZM-4 9.500V13M0 9.500V13M4 9.500V13" })],
-  ennemi: () => [svg("path", { class: "corps", d: "M-10 -10L-4 -6H4L10 -10L9 1L4 8L2 6H-2L-4 8L-9 1Z" }), svg("path", { class: "creux", d: "M-7 -2L-2 1L-5 2ZM7 -2L2 1L5 2Z" })],
   mecanique: () => [svg("path", { class: "corps", d: "M0 -10L11 9H-11Z" }), svg("path", { class: "creux", d: "M-1.500 -4H1.500L1 3H-1ZM-1.200 5H1.200V7H-1.200Z" })],
 };
 const picto = (nom) => svg("g", { class: `picto ${nom}` }, ...PICTOS[nom]());
+const ENEMY_SIZES = { boss: 38, add: 28 };
+const enemyMark = (kind, { enemies }) => {
+  const size = ENEMY_SIZES[kind];
+  return svg("image", { href: enemies[kind], x: -size / 2, y: -size / 2, width: size, height: size });
+};
 const enLigne = (...enfants) => svg("svg", { class: "repere-ligne", viewBox: "-19 -19 38 38", "aria-hidden": "true" }, ...enfants);
 
 function rendrePositions(d, horloge, reperes) {
@@ -306,7 +329,7 @@ function rendrePositions(d, horloge, reperes) {
   const marques = [...r.acteurs.filter((a) => a.joueur === null && !a.principal), ...boss, ...joueurs].map((a) => {
     const g = svg("g", { class: `acteur ${a.joueur !== null ? "joueur" : a.principal ? "boss" : "ennemi"}` }, svg("title", null, a.nom));
     if (a.joueur !== null) g.append(svg("circle", { class: "anneau", r: 19 }), dessinRepere(d.joueurs[a.joueur], a.joueur, reperes));
-    else g.append(picto(a.principal ? "boss" : "ennemi"), a.principal ? svg("path", { class: "croix", d: "M-14 -14L14 14M14 -14L-14 14" }) : "");
+    else g.append(enemyMark(a.principal ? "boss" : "add", reperes), a.principal ? svg("path", { class: "croix", d: "M-14 -14L14 14M14 -14L-14 14" }) : "");
     couche.append(g);
     return { a, g };
   });
@@ -520,7 +543,7 @@ function rendrePositions(d, horloge, reperes) {
       annonce,
       el("ul", { class: "plan-legende" },
         ...[["debout", "debout"], ["a_terre", "à terre"], ["mort", "mort"]].map(([etat, texte]) => el("li", null, repereSeul(d.joueurs[exemple], exemple, reperes, etat), `Joueur ${texte}`)),
-        el("li", null, enLigne(picto("boss")), "Boss"), el("li", null, enLigne(picto("ennemi")), "Trash et autres ennemis"),
+        el("li", null, enLigne(enemyMark("boss", reperes)), "Boss"), el("li", null, enLigne(enemyMark("add", reperes)), "Trash et autres ennemis"),
         evenements.length ? el("li", null, enLigne(picto("mecanique")), "Mécanique, sur qui la subit") : null),
       el("p", { class: "discret" }, "Distances en unités du jeu. En fond, tous les passages du groupe. Zoom\u00a0: curseur, Ctrl et molette, ou deux doigts\u00a0; glisser déplace la carte."),
       el("h3", null, "Joueurs"),
@@ -543,7 +566,7 @@ export function rendreCombat(zone, d, reperes, magasin) {
   const groupes = new Set(d.joueurs.map((j) => j.groupe)).size > 1;
   const secondes = d.duree_ms / 1000;
   const parties = [
-    ["degats", "Dégâts par joueur", rendreQuantites(d, horloge, reperes, { cle: "degats", unites: "DPS", ecrire: ecrireNombre, legende: "DPS",
+    ["degats", "Dégâts par joueur", rendreQuantites(d, horloge, reperes, { cle: "degats", unites: "DPS", ecrire: ecrireNombre, legende: "DPS", gridMajor: 10_000,
       valeur: (total) => total / secondes, detail: (total) => `DPS · ${ecrireCourt(total)} dégâts`, convertir: (v, ms) => (v * 1000) / ms })],
     ["defiance", "Brisure de défiance", d.defiance ? rendreQuantites(d, horloge, reperes, { cle: "defiance", unites: "de défiance brisée", ecrire: ecrireNombre, legende: "défiance brisée",
       valeur: (total) => total, detail: () => "de défiance" }) : { contenu: [el("p", null, "Ce combat n'a pas de données de défiance.")], arreter() {} }],

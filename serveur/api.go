@@ -53,9 +53,9 @@ func nouvelleAPI(b *Base, c Config, f *Convertisseur) *API {
 	m.HandleFunc("GET /api/health", a.sante)
 	m.HandleFunc("POST /api/logs", a.protege(envoi, a.envoyer))
 	m.HandleFunc("GET /api/logs/{id}", a.protege(envoi, a.log))
-	m.HandleFunc("GET /api/fights", a.protege(gestion, a.combats))
-	m.HandleFunc("GET /api/fights/{id}", a.protege(gestion, a.combat))
-	m.HandleFunc("GET /api/fights/{id}/details", a.protege(gestion, a.details))
+	m.HandleFunc("GET /api/fights", a.public(a.combats))
+	m.HandleFunc("GET /api/fights/{id}", a.public(a.combat))
+	m.HandleFunc("GET /api/fights/{id}/details", a.public(a.details))
 	m.HandleFunc("POST /api/challenges", a.limite(a.defi))
 	m.HandleFunc("GET /api/tokens", a.protege(gestion, a.jetons))
 	m.HandleFunc("DELETE /api/tokens/{id}", a.protege(gestion, a.revoquer))
@@ -169,17 +169,39 @@ type cleJeton struct{}
 
 func jetonDe(r *http.Request) Jeton { return r.Context().Value(cleJeton{}).(Jeton) }
 
+// readToken returns the token of the request, if it has an active one.
+func (a *API) readToken(r *http.Request) (Jeton, bool, error) {
+	scheme, clear, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !strings.EqualFold(scheme, "Bearer") || clear == "" {
+		return Jeton{}, false, nil
+	}
+	return a.base.verifierJeton(r.Context(), clear)
+}
+
+// public serves everybody. The token is optional: missing, unknown, expired or
+// revoked, it makes the reader a visitor, the zero Jeton, and is never refused.
+func (a *API) public(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		// The answer depends on the reader: see Joueur.seenBy.
+		w.Header().Add("Vary", "Authorization")
+		j, valid, err := a.readToken(r)
+		if err != nil {
+			a.interne(w, r, err)
+			return
+		}
+		if !valid {
+			j = Jeton{}
+		}
+		next(w, r.WithContext(context.WithValue(r.Context(), cleJeton{}, j)))
+	}
+}
+
 func (a *API) protege(portee string, suite http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		type_, clair, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-		var j Jeton
-		valide := false
-		if strings.EqualFold(type_, "Bearer") && clair != "" {
-			var err error
-			if j, valide, err = a.base.verifierJeton(r.Context(), clair); err != nil {
-				a.interne(w, r, err)
-				return
-			}
+		j, valide, err := a.readToken(r)
+		if err != nil {
+			a.interne(w, r, err)
+			return
 		}
 		if !valide {
 			a.echec(w, r, errJeton)
@@ -315,20 +337,14 @@ func (a *API) log(w http.ResponseWriter, r *http.Request) {
 		Erreur   string `json:"error,omitempty"`
 		CombatID *int64 `json:"fight_id"`
 	}
-	// Un appareil ne suit que les logs qu'il a envoyés. Une session du site voit
-	// ceux de son compte et ceux des combats qu'elle peut lire.
+	// A device follows only the logs it sent, a site session those of its account.
+	// Fights are public, their logs are not.
 	j := jetonDe(r)
-	guildes, err := a.guildesLisibles(r.Context(), a.base, j)
-	if err != nil && !errors.As(err, new(refus)) {
-		a.interne(w, r, err)
-		return
-	}
 	var recu time.Time
-	err = a.base.QueryRow(r.Context(), `SELECT id, status, received_at, attempts, error, fight_id FROM logs
-		WHERE id = $1 AND (token_id = $2 OR $3 AND (
-			EXISTS (SELECT 1 FROM uploads WHERE log_id = logs.id AND account_id = $4)
-			OR EXISTS (SELECT 1 FROM fights WHERE fights.id = logs.fight_id AND `+combatVisible(5)+`)))`,
-		identifiant(r), j.ID, j.duSite(), j.Compte, guildes).
+	err := a.base.QueryRow(r.Context(), `SELECT id, status, received_at, attempts, error, fight_id FROM logs
+		WHERE id = $1 AND (token_id = $2 OR $3 AND
+			EXISTS (SELECT 1 FROM uploads WHERE log_id = logs.id AND account_id = $4))`,
+		identifiant(r), j.ID, j.duSite(), j.Compte).
 		Scan(&l.ID, &l.Etat, &recu, &l.Essais, &l.Erreur, &l.CombatID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		erreurCode(w, http.StatusNotFound, "log_not_found", "unknown log")
@@ -349,11 +365,11 @@ func identifiant(r *http.Request) int64 {
 
 func (a *API) combat(w http.ResponseWriter, r *http.Request) {
 	ctx, id := r.Context(), identifiant(r)
-	c, err := a.combatLisible(ctx, jetonDe(r), id)
+	c, err := a.combatLisible(ctx, id)
 	if err == nil {
 		c.Joueurs, err = lister(ctx, a.base, func(l ligne) (j Joueur, err error) {
 			err = l.Scan(&j.Compte, &j.Personnage, &j.Specialisation, &j.Groupe)
-			return
+			return j.seenBy(jetonDe(r)), err
 		}, "SELECT account_name, character_name, specialization, subgroup FROM players WHERE fight_id = $1 ORDER BY subgroup, id", id)
 	}
 	if err == nil {
@@ -393,13 +409,6 @@ func (a *API) combats(w http.ResponseWriter, r *http.Request) {
 		erreurCode(w, http.StatusBadRequest, "invalid_parameter", err.Error())
 		return
 	}
-	guildes, err := a.guildesLisibles(r.Context(), a.base, jetonDe(r))
-	if err != nil {
-		a.echec(w, r, err)
-		return
-	}
-	args = append(args, guildes)
-	condition += " AND " + combatVisible(len(args))
 	var total int
 	if err := a.base.QueryRow(r.Context(), "SELECT count(*) FROM fights WHERE "+condition, args...).Scan(&total); err != nil {
 		a.interne(w, r, err)

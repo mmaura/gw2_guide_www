@@ -300,23 +300,23 @@ func TestFiltres(t *testing.T) {
 
 func TestJetons(t *testing.T) {
 	b := monter(t, nil)
-	for _, route := range []string{"POST /api/logs", "GET /api/logs/1", "GET /api/fights", "GET /api/fights/1"} {
+	for _, route := range []string{"POST /api/logs", "GET /api/logs/1", "GET /api/account"} {
 		m, c, _ := strings.Cut(route, " ")
 		for _, j := range []string{"", "faux"} {
 			code, _ := b.appel(m, c, j, nil)
 			b.attendu(route+" sans jeton valide", code, 401)
 		}
 	}
-	code, _ := b.appel("GET", "/api/fights?jeton="+b.jeton, "", nil)
+	code, _ := b.appel("GET", "/api/account?token="+b.jeton, "", nil)
 	b.attendu("jeton dans l'adresse", code, 401)
 	code, _ = b.appel("GET", "/api/health", "", nil)
 	b.attendu("santé", code, 200)
-	code, _ = b.appel("GET", "/api/fights", b.jeton, nil)
+	code, _ = b.appel("GET", "/api/account", b.jeton, nil)
 	b.attendu("jeton valide", code, 200)
 	if err := b.base.revoquerJeton(context.Background(), 1); err != nil {
 		t.Fatal(err)
 	}
-	code, _ = b.appel("GET", "/api/fights", b.jeton, nil)
+	code, _ = b.appel("GET", "/api/account", b.jeton, nil)
 	b.attendu("jeton révoqué", code, 401)
 }
 

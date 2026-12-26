@@ -18,10 +18,20 @@ type Cible struct {
 }
 
 type Joueur struct {
-	Compte         string `json:"account_name"`
+	Compte         string `json:"account_name,omitempty"` // absent for a visitor, see seenBy
 	Personnage     string `json:"character_name"`
 	Specialisation string `json:"specialization"`
 	Groupe         int    `json:"subgroup"`
+}
+
+// seenBy returns the player as this reader may see them. Only a session opened
+// with a password sees account names: neither a visitor nor a device does.
+// Every public answer that holds players goes through here.
+func (j Joueur) seenBy(reader Jeton) Joueur {
+	if !reader.duSite() {
+		j.Compte = ""
+	}
+	return j
 }
 
 // Resume est ce que la base retient d'un combat.

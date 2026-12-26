@@ -6,7 +6,7 @@ Serveur, décisions et preuve du compte GW2 par la clé. Programme du PC : [prog
 
 Le serveur, les comptes utilisateur, la page `/compte/`, la liste et le rendu des combats et `gw2_arcdps_loader` fonctionnent en local. Rien n'est déployé ; la base locale est une base de test, sans sauvegarde nécessaire. Tâches et points à trancher : [a-faire.md](a-faire.md).
 
-Règles de lecture, de masquage et de conservation, décidées mais pas encore codées : [compte-utilisateur.md](compte-utilisateur.md).
+Lecture publique et masquage des noms de compte codés dans le serveur ; « anon » et conservation décidés, pas encore codés : [compte-utilisateur.md](compte-utilisateur.md).
 
 ## Demandé
 

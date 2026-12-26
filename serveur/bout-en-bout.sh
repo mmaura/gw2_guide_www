@@ -65,7 +65,8 @@ effacer
 export GUILDS="$guild"
 demarrer a
 nouveau_jeton
-controle "sans jeton : lecture" "$(code "$api/fights")" 401
+controle "sans jeton : lecture" "$(code "$api/fights")" 200
+controle "sans jeton : état d'un log" "$(code "$api/logs/1")" 401
 controle "sans jeton : envoi" "$(code --data-binary x "$api/logs")" 401
 n=0
 for f in "$@"; do
@@ -75,6 +76,11 @@ for f in "$@"; do
 	api "$api/logs/$n" | jq -r '"      log \(.id) : \(.status), combat \(.fight_id) \(.error // "")"'
 	c=$(api "$api/logs/$n" | jq -r '.fight_id // empty')
 	[ -z "$c" ] || api "$api/fights/$c" | jq -r '"      combat \(.id) : \(.result), boss \(.boss_id), cm \(.cm), échelle \(.fractal_scale), \(.started_at), \(.duration_ms) ms, vie \(.health_left) %, \(.players | length) joueurs, \(.log_count) log(s)"'
+done
+# Account names: for a site session only. Counts, never the names.
+[ -z "$c" ] || for path in "fights/$c" "fights/$c/details"; do
+	controle "noms de compte masqués sans jeton : $path" "$(curl -sS "$api/$path" | jq '(.players | length > 0) and all(.players[]; has("account_name") | not)')" true
+	controle "noms de compte avec une session : $path" "$(api "$api/$path" | jq 'any(.players[]; has("account_name"))')" true
 done
 controle "même fichier renvoyé" "$(envoyer "$1" | jq -r '"\(.id) \(.duplicate)"')" "1 true"
 head -c 200000 "$1" >"$tmp/coupe"
@@ -90,7 +96,8 @@ controle "mot de passe absent des variables du conteneur" "$(podman inspect "$CO
 controle "PostgreSQL sans port ouvert" "$(podman port "$CONTAINER_NAME-bd" | wc -l)" 0
 podman exec "$CONTAINER_NAME" sh -c 'cat /sys/fs/cgroup/memory.peak' 2>/dev/null | awk '{printf "      mémoire maximale du conteneur : %d Mo\n", $1/1048576}'
 local_ jeton revoquer 1
-controle "jeton révoqué" "$(api -o /dev/null -w '%{http_code}' "$api/fights")" 401
+controle "jeton révoqué" "$(api -o /dev/null -w '%{http_code}' "$api/account")" 401
+controle "jeton révoqué : lecture en visiteur" "$(api -o /dev/null -w '%{http_code}' "$api/fights")" 200
 
 effacer
 # Vrai serveur de mails, avec des valeurs fictives : réglages transmis, mot de passe caché.

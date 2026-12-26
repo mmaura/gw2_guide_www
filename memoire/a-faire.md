@@ -7,7 +7,7 @@ Ordre, un seul lot à la fois (validé par le responsable le 26 décembre 2026) 
 1. Lot 15, choix de la méthode de traduction : **terminé**, résultat dans [conventions.md](conventions.md).
 2. Lot 16 : passage à l'anglais (16a, table des noms, **terminé** : [correspondances.md](correspondances.md) ; 16b, essai du cloud, **terminé** : [Contrôles du lot 16](#contrôles-du-lot-16) ; 16c, codes d'erreur, 16d, comptes, sessions et appareils, 16e, logs et combats, et 16f, base de données, **terminés**).
 3. Lots 17a à 17k : traduction.
-4. Lots 2, 3, 4, puis 7 à 11, écrits directement en anglais et traduisibles. Leurs noms français de fichiers, routes et champs se lisent alors dans la table du lot 16a. Tout texte va dans les deux catalogues ; une page citée vaut pour ses deux langues, captures comprises. Le lot 10 attend une réponse, sans retenir les autres.
+4. Lot 2 (lecture publique, serveur) : **terminé**, fait avant le 16g à la demande du responsable. Lots 3, 4, puis 7 à 11, écrits directement en anglais et traduisibles. Leurs noms français de fichiers, routes et champs se lisent alors dans la table du lot 16a. Tout texte va dans les deux catalogues ; une page citée vaut pour ses deux langues, captures comprises. Le lot 10 attend une réponse, sans retenir les autres.
 
 Lots 18 à 25, rencontres PVE : après le lot 16 et les lots 2 à 4 (ordre laissé à notre choix par le responsable).
 
@@ -24,20 +24,6 @@ Contrôles communs :
 Rencontres PVE : « À trancher » dans [rencontres.md](rencontres.md).
 
 Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilisateur.md) s'appliquent en attendant.
-
-## Lot 2. Lecture publique et noms masqués : serveur
-
-- **But** : lire les combats sans jeton, noms de compte masqués par le serveur ; envoi et gestion inchangés.
-- **Lire** : [compte-utilisateur.md](compte-utilisateur.md), « Lecture publique » et « Identité et sessions ».
-- **Fichiers** : `serveur/api.go:56-58` (routes), `:178` (`protege`), `:313` (`log`), `:354` (`combat`), `:394` (`combats`) ; `serveur/details.go:48` et `:380` (joueurs du détail), `:535` (`combatLisible`) ; `serveur/acces.go:38` (`combatVisible`), `:130` (`guildesLisibles`, encore utilisée par `classement.go:54` et `:98`).
-- **Jeton facultatif** : absent, périmé ou révoqué, il vaut « visiteur » et ne donne jamais 401 sur ces trois routes. Seule une session `password` voit les noms de compte.
-- **Combats publics** : garder `combatVisible`, avec les guildes admises (`a.config.Guildes`) au lieu de celles du joueur. Les combats « à classer » restent ainsi cachés : 404 `fight_not_found`.
-- **Masquage** : une seule fonction pour `/api/fights/{id}` et `/details`. Champ `account_name` absent, pas vide ni remplacé.
-- **Ne devient pas public** : `GET /api/logs/{id}`. Aucune route ne donne le log d'origine : ne pas en ajouter.
-- **À retirer** : le filtre par guilde du joueur à la lecture, y compris dans `log` (`serveur/api.go:334`) : une session n'y suit plus que les logs de son compte.
-- **Tests à revoir** : `profil_test.go:457`, `:505`, `:569`, `:690` ; `comptes_test.go:198` ; `details_test.go:220`.
-- **Documentation** : `serveur/LISEZMOI.md:24`, `:37-40`, `:50` ; contrôle « sans jeton : lecture » de `serveur/bout-en-bout.sh`, qui attend 401.
-- **Fini quand** : les trois routes répondent 200 sans jeton ; tests des noms sans jeton, jeton périmé, appareil (masqués), session par mot de passe (affichés) ; aucune réponse masquée ne contient un nom de compte du log ; contrôles du serveur passent.
 
 ## Lot 3. Protection : débit, cache, moteurs de recherche
 
@@ -160,7 +146,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 
 - **Autonome** : clone neuf, sans conversation, `.env.local`, `source/` ni vrai log, et personne pour répondre. Tout nom vient de la table du lot 16a. Un nom absent : prendre l'équivalent anglais évident pour un nom interne, l'ajouter à la table et le signaler ; pour un nom du contrat (route, JSON, code, base), s'arrêter. L'agent fait lui-même le travail, sans déléguer.
 - **Départ** : `git fetch origin lot-16-anglais && git switch lot-16-anglais`. Le clone part sinon de la branche par défaut, `main`. Relire ensuite `AGENTS.md` : celui de `main`, chargé au départ, peut ne pas contenir l'autorisation de commit.
-- **Suite, sans parallèle** : chaque lot part du précédent. Le dernier commit `Lot … terminé` doit être celui du lot précédent (`Lot 16x terminé`) ; seuls des commits de documentation peuvent le suivre. Les contrôles doivent passer **avant** toute modification. Sinon : s'arrêter, sans rien modifier ni pousser, et dire pourquoi.
+- **Suite, sans parallèle** : chaque lot part du précédent. Le dernier commit `Lot … terminé` doit être celui du lot précédent (`Lot 16x terminé`) ; seuls des commits de documentation peuvent le suivre. **Exception** : le 16g part de `Lot 2 terminé`, intégré après `Lot 16f terminé`. Les contrôles doivent passer **avant** toute modification. Sinon : s'arrêter, sans rien modifier ni pousser, et dire pourquoi.
 - **Fin** : contrôles du lot passés, lot retiré d'ici, puis un seul commit `Lot 16x terminé`, contrôles et réserves dans le message, et push sur `lot-16-anglais`. En échec ou incomplet : ni commit ni push, donc les nuits suivantes s'arrêtent d'elles-mêmes.
 - **Renommage seulement** : même comportement, textes affichés inchangés. Exceptions : les journaux du serveur (16i) et du programme du PC (16o à 16q), et les anomalies à signaler, sans les corriger. Les textes affichés restent en français jusqu'aux lots 17.
 - **Commentaires** : traduits en anglais, sans en ajouter ni en perdre, par le lot qui traite le fichier (16g à 16r). Les lots 16c à 16f n'écrivent en anglais que ceux qu'ils ajoutent ou modifient. Les libellés des tests (noms de cas, messages d'échec) comptent comme des commentaires. Garder les renvois vers `memoire/`.
@@ -209,7 +195,7 @@ cargo test --locked
 ### Lot 16g. Serveur : socle, configuration, ligne de commande
 
 - **But** : noms internes, noms de fichiers et commentaires du socle en anglais, commandes comprises.
-- **Dépend de** : lot 16f, terminé.
+- **Dépend de** : lots 16f et 2, terminés. Le dernier commit de lot attendu est `Lot 2 terminé`.
 - **Fichiers** (environ 1 500 lignes) : `serveur/main.go`, `config.go`, `base.go`, `api.go`, `jetons.go`, `acces.go`, `debit.go`, `gw2.go` ; commandes appelées par `serveur/local.sh`, `bout-en-bout.sh` et `Containerfile` (`CMD`). Tests : seulement ce qu'il faut pour compiler.
 - **Méthode** : `git mv` pour les fichiers, `gopls rename` si disponible, sinon par identifiant, en compilant souvent.
 - **Attention** : les commentaires SQL des migrations déjà écrites ne changent pas. Les textes de l'aide et des erreurs de la ligne de commande restent français jusqu'au lot 17h ; seuls les noms de commandes changent.
@@ -439,7 +425,7 @@ Règles communes : fichiers désignés par leur nom actuel, le nouveau se lit da
 
 - **But** : lire, créer, modifier et supprimer une rencontre.
 - **Dépend de** : lots 2, 3 et 18.
-- **Fichiers** : `serveur/api.go` (routes), `serveur/encounters.go`, `serveur/acces.go` (`combatVisible`), la fonction de masquage du lot 2, `serveur/LISEZMOI.md`, `serveur/bout-en-bout.sh`, [compte-utilisateur.md](compte-utilisateur.md) (« API »).
+- **Fichiers** : `serveur/api.go` (routes), `serveur/encounters.go`, la fonction de masquage du lot 2 (`Joueur.seenBy`, `serveur/resume.go`), `serveur/LISEZMOI.md`, `serveur/bout-en-bout.sh`, [compte-utilisateur.md](compte-utilisateur.md) (« API »).
 - **Routes** : `GET /api/encounters` et `/{id}`, jeton facultatif, avec la limite de débit du lot 3 ; `POST`, `PATCH` et `DELETE`, session obligatoire. Modification et suppression : propriétaire seulement. Revendication : `POST /api/encounters/{id}/claim`, session obligatoire.
 - **Guilde à la création** : d'office si le propriétaire n'a qu'une guilde admise ; sinon champ `guild` obligatoire, parmi les siennes. Aucune guilde admise : « À trancher » de [rencontres.md](rencontres.md).
 - **Lecture** : seulement les combats visibles ; un combat « à classer » ou archivé n'est ni montré ni compté. Sans session `password` : ni nom de compte, ni regroupement par compte, et aucun identifiant ni ordre qui le révèle. Joueurs anon jamais regroupés. Rencontre sans combat visible : rendue à son seul propriétaire ou, sans propriétaire, aux membres connectés de sa guilde ; 404 pour les autres.
@@ -512,6 +498,7 @@ Règles communes : fichiers désignés par leur nom actuel, le nouveau se lit da
 
 ## Autres tâches ouvertes
 
+- Lot 2 : lancer `serveur/bout-en-bout.sh` avec de vrais logs et une image reconstruite ; pas encore fait.
 - Valider la page de rendu d'un combat et les points « à valider » de [historique.md](historique.md), [programme-pc.md](programme-pc.md) et [rendu-combats.md](rendu-combats.md).
 - Sessions et bilan par boss (tries avant le down, meilleur temps, meilleur try) : proposés, ni validés ni commencés. **Recommandé** : les fusionner avec les rencontres PVE.
 - Déploiement sur K3S : PostgreSQL, volume persistant, sauvegardes de la base et des fichiers (échéance à fixer), vrai serveur de mails (`SMTP_*`), `TRUSTED_PROXIES` réglé, sinon tous les visiteurs partagent la même limite de débit.

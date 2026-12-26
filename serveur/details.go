@@ -532,14 +532,9 @@ var (
 	errDetails = refus{http.StatusNotFound, "details_unavailable", "the details of this fight are not available"}
 )
 
-// combatLisible rend un combat si ce jeton peut le lire. Un combat interdit
-// répond comme un combat inconnu.
-func (a *API) combatLisible(ctx context.Context, j Jeton, id int64) (Combat, error) {
-	guildes, err := a.guildesLisibles(ctx, a.base, j)
-	if err != nil {
-		return Combat{}, err
-	}
-	c, err := lireCombat(a.base.QueryRow(ctx, "SELECT "+colonnesCombat+" FROM fights WHERE id = $1 AND "+combatVisible(2), id, guildes))
+// combatLisible returns a fight. All of them are public, with or without a guild.
+func (a *API) combatLisible(ctx context.Context, id int64) (Combat, error) {
+	c, err := lireCombat(a.base.QueryRow(ctx, "SELECT "+colonnesCombat+" FROM fights WHERE id = $1", id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = errCombat
 	}
@@ -548,7 +543,7 @@ func (a *API) combatLisible(ctx context.Context, j Jeton, id int64) (Combat, err
 
 func (a *API) details(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	c, err := a.combatLisible(ctx, jetonDe(r), identifiant(r))
+	c, err := a.combatLisible(ctx, identifiant(r))
 	if err != nil {
 		a.echec(w, r, err)
 		return
@@ -570,6 +565,9 @@ func (a *API) details(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		a.echec(w, r, err)
 		return
+	}
+	for i := range d.Joueurs {
+		d.Joueurs[i].Joueur = d.Joueurs[i].seenBy(jetonDe(r))
 	}
 	w.Header().Add("Vary", "Accept-Encoding")
 	if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {

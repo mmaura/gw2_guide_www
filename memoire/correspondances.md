@@ -869,7 +869,6 @@ Noms dont la traduction mot à mot tromperait ou se heurterait à une autre. Les
 | `envoi` | `scopeUpload` | 16g |  |  |
 | `gestion` | `scopeManage` | 16g |  |  |
 | `admises` | `allowedGuilds` | 16g |  |  |
-| `combatVisible` | `fightVisibleSQL` | 16g |  |  |
 | `guildeDuLog` | `guildOfLog` | 16g |  |  |
 | `etiqueter` | `assignGuilds` | 16g |  |  |
 | `noterEnvoi` | `recordUpload` | 16g |  |  |

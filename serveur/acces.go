@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -31,13 +30,6 @@ func (a *API) admises(guildes []string) (l []string) {
 		}
 	}
 	return
-}
-
-// combatVisible est la condition SQL « combat d'une des guildes du paramètre
-// $n » : un de ses logs lui appartient.
-func combatVisible(n int) string {
-	return fmt.Sprintf(`EXISTS (SELECT 1 FROM logs l JOIN uploads e ON e.log_id = l.id
-		WHERE l.fight_id = fights.id AND e.guild_id = ANY($%d::text[]))`, n)
 }
 
 // guildeDuLog est la guilde que l'expéditeur portait en jeu, s'il en était
@@ -122,7 +114,8 @@ func (a *API) guildesDe(ctx context.Context, e executeur, compte int64) (guildes
 	return
 }
 
-// guildesLisibles rend les guildes dont ce jeton peut lire les combats.
+// guildesLisibles returns the guilds to which this token may assign fights.
+// Reading fights needs none: it is public.
 func (a *API) guildesLisibles(ctx context.Context, e executeur, j Jeton) ([]string, error) {
 	guildes, prouveesLe, err := a.guildesDe(ctx, e, *j.Compte)
 	switch {

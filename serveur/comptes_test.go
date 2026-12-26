@@ -153,7 +153,7 @@ func TestAccountIdentity(t *testing.T) {
 		t.Error("donnée sensible dans le journal")
 	}
 	b.sql("UPDATE tokens SET expires_at = now() - interval '1 second'")
-	code, _ := b.appel("GET", "/api/fights", b.jeton, nil)
+	code, _ := b.appel("GET", "/api/account", b.jeton, nil)
 	b.attendu("jeton expiré", code, 401)
 }
 
@@ -236,26 +236,28 @@ func TestGuilde(t *testing.T) {
 	defi, fin := b.defi()
 	code, _ := b.poster("/api/membership", profil, map[string]string{"challenge": defi, "subtoken": b.sousCle(defi, fin, "id-1", "Un.1111", nil, nil)})
 	b.attendu("compte incomplet", code, 502)
-	code, _ = b.appel("GET", "/api/fights", profil, nil)
+	code, _ = b.appel("GET", "/api/assignments", profil, nil)
 	b.attendu("accès gardé", code, 200)
 
 	code, v := b.prove("id-1", "Un.1111", "autre")
 	b.attendu("guilde quittée", fmt.Sprint(code, v["guild_count"]), "200 0")
 	code, _ = b.appel("POST", "/api/logs", pc, []byte("EVTC1"))
 	b.attendu("appareil coupé", code, 401)
-	code, _ = b.appel("GET", "/api/fights", tiers, nil)
+	code, _ = b.appel("GET", "/api/assignments", tiers, nil)
 	b.attendu("autre joueur intact", code, 200)
 
-	// La session par mot de passe garde le profil, sans lire ni envoyer.
+	// La session par mot de passe garde le profil et la lecture, sans envoyer ni classer.
 	code, v = b.appel("GET", "/api/account", profil, nil)
 	b.attendu("profil gardé", fmt.Sprint(code, v["guild_count"], v["email"]), "200 0un@exemple.test")
-	for _, route := range []string{"GET /api/fights", "GET /api/fights/1", "POST /api/logs", "POST /api/pairings"} {
+	for _, route := range []string{"GET /api/assignments", "POST /api/logs", "POST /api/pairings"} {
 		m, chemin, _ := strings.Cut(route, " ")
 		code, v = b.appel(m, chemin, profil, []byte("EVTC1"))
 		b.attendu(route+" après le départ", fmt.Sprint(code, v["code"]), "403not_in_guild")
 	}
-	b.prove("id-1", "Un.1111", guilde)
 	code, _ = b.appel("GET", "/api/fights", profil, nil)
+	b.attendu("lecture après le départ", code, 200)
+	b.prove("id-1", "Un.1111", guilde)
+	code, _ = b.appel("GET", "/api/assignments", profil, nil)
 	b.attendu("retour dans la guilde", code, 200)
 
 	ferme := monterComptes(t, func(c *Config) { c.Guildes = nil })
@@ -309,7 +311,7 @@ func TestAssociation(t *testing.T) {
 	id := b.envoyer("2")
 	c, _ = b.appel("GET", "/api/logs/"+id, pc, nil)
 	b.attendu("log d'un autre", c, 404)
-	for _, route := range []string{"GET /api/fights", "GET /api/fights/1", "GET /api/fights/1/details",
+	for _, route := range []string{
 		"GET /api/tokens", "DELETE /api/tokens/1", "POST /api/pairings", "POST /api/membership", "GET /api/account", "PUT /api/password",
 		"GET /api/vault", "PUT /api/vault", "DELETE /api/vault", "POST /api/account/deletion", "GET /api/assignments", "POST /api/assignments"} {
 		m, chemin, _ := strings.Cut(route, " ")

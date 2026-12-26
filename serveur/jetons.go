@@ -13,7 +13,7 @@ import (
 // Portées d'un jeton : ce qu'il permet de faire.
 const (
 	envoi   = "upload" // envoyer des logs et suivre les siens
-	gestion = "manage" // session du site : lire l'historique, gérer son compte, associer un appareil
+	gestion = "manage" // session du site : gérer son compte, associer un appareil
 )
 
 // Genres de jeton et leurs portées. Old "api_key" rows remain, all revoked.

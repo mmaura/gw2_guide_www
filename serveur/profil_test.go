@@ -438,13 +438,28 @@ func (b *bancComptes) envoi(jeton, contenu, voulu string) {
 	b.attendu("envoi", fmt.Sprint(code, v["id"], v["duplicate"]), voulu)
 }
 
-// visibles compare la liste, sa pagination et le détail, et rend les numéros.
-func (b *bancComptes) visibles(jeton string, n int) string {
+// fightsOf returns the fights that belong to a guild, the most recent first.
+func (b *bancComptes) fightsOf(guild string) string {
+	b.Helper()
+	return b.scan(`SELECT coalesce(string_agg(id::text, ' ' ORDER BY started_at DESC, id DESC), '') FROM fights
+		WHERE EXISTS (SELECT 1 FROM logs l JOIN uploads u ON u.log_id = l.id WHERE l.fight_id = fights.id AND u.guild_id = $1)`, guild)
+}
+
+// guildsOf returns the guilds of a fight, empty if it has none.
+func (b *bancComptes) guildsOf(fight int) string {
+	b.Helper()
+	return b.scan(`SELECT coalesce(string_agg(DISTINCT u.guild_id, ' '), '') FROM logs l JOIN uploads u ON u.log_id = l.id WHERE l.fight_id = $1`, fight)
+}
+
+// readable compares the list, its pages and the fights 0 to n, and returns the
+// fights this token reads, or a visitor without one.
+func (b *bancComptes) readable(token string, n int) string {
 	b.Helper()
 	s := " "
 	for page := 1; ; page++ {
-		_, v := b.appel("GET", fmt.Sprintf("/api/fights?per_page=1&page=%d", page), jeton, nil)
-		l := v["fights"].([]any)
+		code, v := b.appel("GET", fmt.Sprintf("/api/fights?per_page=1&page=%d", page), token, nil)
+		b.attendu("list", code, 200)
+		l, _ := v["fights"].([]any)
 		if len(l) == 0 {
 			b.attendu("total", v["total"], page-1)
 			break
@@ -452,14 +467,14 @@ func (b *bancComptes) visibles(jeton string, n int) string {
 		s += fmt.Sprint(l[0].(map[string]any)["id"], " ")
 	}
 	for id := range n + 1 {
-		voulu := 404
+		wanted := 404
 		if strings.Contains(s, fmt.Sprintf(" %d ", id)) {
-			voulu = 200
+			wanted = 200
 		}
-		code, _ := b.appel("GET", fmt.Sprint("/api/fights/", id), jeton, nil)
-		b.attendu(fmt.Sprint("combat ", id), code, voulu)
-		code, _ = b.appel("GET", fmt.Sprint("/api/fights/", id, "/details"), jeton, nil)
-		b.attendu(fmt.Sprint("détails ", id), code, voulu)
+		code, _ := b.appel("GET", fmt.Sprint("/api/fights/", id), token, nil)
+		b.attendu(fmt.Sprint("fight ", id), code, wanted)
+		code, _ = b.appel("GET", fmt.Sprint("/api/fights/", id, "/details"), token, nil)
+		b.attendu(fmt.Sprint("details ", id), code, wanted)
 	}
 	return strings.TrimSpace(s)
 }
@@ -490,20 +505,21 @@ func TestGuildePortee(t *testing.T) {
 	} {
 		b.envoi(cas.pc, jour(i+1, append(tous, cas.moi)...), fmt.Sprint(202, " ", i+1, " false"))
 	}
-	b.attendu("avant conversion", b.visibles(un, 12), "")
+	b.attendu("avant conversion", b.readable("", 12), "")
 	b.attendu("son log en attente", b.demander("GET", "/api/logs/1", un, nil), 200)
 	b.attendu("celui d'un autre", b.demander("GET", "/api/logs/8", un, nil), "404 log_not_found")
 	b.vider()
-	b.attendu("guilde A", b.visibles(un, 12), "9 7 6 5 4 3 2 1")
-	b.attendu("guilde C", b.visibles(deux, 12), "12 8")
-	b.attendu("les deux guildes", b.visibles(trois, 12), "12 9 8 7 6 5 4 3 2 1")
-	b.attendu("log d'un combat lisible", b.demander("GET", "/api/logs/9", un, nil), 200)
-	b.attendu("log d'un combat interdit", b.demander("GET", "/api/logs/8", un, nil), "404 log_not_found")
+	b.attendu("guilde A", b.fightsOf(guilde), "9 7 6 5 4 3 2 1")
+	b.attendu("guilde C", b.fightsOf(guildeC), "12 8")
+	b.attendu("to be assigned", b.guildsOf(10)+b.guildsOf(11), "")
+	for reader, token := range map[string]string{"visitor": "", "device": pcUn, "session": un} {
+		b.attendu("every fight, for a "+reader, b.readable(token, 13), "12 11 10 9 8 7 6 5 4 3 2 1")
+	}
+	b.attendu("log of another member of the guild", b.demander("GET", "/api/logs/9", un, nil), "404 log_not_found")
 	b.attendu("son log, combat à classer", b.demander("GET", "/api/logs/10", trois, nil), 200)
-	b.attendu("combat à classer, même pour lui", b.demander("GET", "/api/fights/10", trois, nil), "404 fight_not_found")
-	_, interdit := b.appel("GET", "/api/fights/8", un, nil)
-	_, inconnu := b.appel("GET", "/api/fights/99", un, nil)
-	b.attendu("interdit comme inconnu", interdit, inconnu)
+	_, private := b.appel("GET", "/api/logs/8", un, nil)
+	_, unknown := b.appel("GET", "/api/logs/99", un, nil)
+	b.attendu("private like unknown", private, unknown)
 	var brute string
 	b.base.QueryRow(context.Background(), "SELECT represented_guilds->>'Un.1111' FROM logs WHERE id = 1").Scan(&brute)
 	b.attendu("guilde portée gardée telle quelle", brute, strings.ToLower(guilde))
@@ -511,13 +527,13 @@ func TestGuildePortee(t *testing.T) {
 	// Un log déjà attribué ne change plus.
 	b.prove("id-1", "Un.1111", guildeC)
 	b.envoi(pcUn, jour(4, append(tous, "Un.1111")...), "200 4 true")
-	b.attendu("attribution gardée", b.demander("GET", "/api/fights/4", deux, nil), "404 fight_not_found")
+	b.attendu("attribution gardée", b.guildsOf(4), guilde)
 }
 
 func TestDoublonsEtDeparts(t *testing.T) {
 	b := monterComptes(t, func(conf *Config) { conf.Guildes = []string{guilde, guildeC} })
 	un, pcUn := b.membre("id-1", "Un.1111", guilde)
-	deux, pcDeux := b.membre("id-2", "Deux.2222", guildeC, guilde)
+	_, pcDeux := b.membre("id-2", "Deux.2222", guildeC, guilde)
 	_, pcTrois := b.membre("id-3", "Trois.3333", guilde, guildeC)
 	trio := []string{"Un.1111@" + guilde, "Deux.2222@" + guildeC, "Trois.3333@" + ailleurs}
 
@@ -527,43 +543,41 @@ func TestDoublonsEtDeparts(t *testing.T) {
 	b.envoi(pcDeux, jour(1, trio...), "200 1 true")
 	b.envoi(pcUn, jour(2, trio...), "202 2 false")
 	b.envoi(pcTrois, jour(3, trio...), "202 3 false")
-	b.prove("id-2", "Deux.2222", guildeC) // pour ne lire que C ; son envoi reste figé
+	b.prove("id-2", "Deux.2222", guildeC) // son envoi reste figé
 	b.vider()
-	b.attendu("guilde A", b.visibles(un, 3), "2 1")
-	b.attendu("guilde C", b.visibles(deux, 3), "1")
+	b.attendu("guilde A", b.fightsOf(guilde), "2 1")
+	b.attendu("guilde C", b.fightsOf(guildeC), "1")
 	b.envoi(pcDeux, jour(2, trio...), "200 2 true")
 	b.envoi(pcTrois, jour(2, trio...), "200 2 true")
 	b.envoi(pcUn, jour(3, trio...), "200 3 true")
-	b.attendu("guilde A, avec les doublons", b.visibles(un, 3), "3 2 1")
-	b.attendu("guilde C, avec les doublons", b.visibles(deux, 3), "2 1")
+	b.attendu("guilde A, avec les doublons", b.fightsOf(guilde), "3 2 1")
+	b.attendu("guilde C, avec les doublons", b.fightsOf(guildeC), "2 1")
 
 	// Même combat, autre fichier : réunion des guildes.
 	b.envoi(pcDeux, combatEI(7, false, "2026-01-03 20:00:01 +00:00", 8000, "Un.1111", "Deux.2222@"+guildeC, "Trois.3333"), "202 4 false")
 	b.vider()
-	b.attendu("combat réuni", b.visibles(deux, 3)+" / "+b.visibles(un, 3), "3 2 1 / 3 2 1")
+	b.attendu("combat réuni", b.fightsOf(guildeC)+" / "+b.fightsOf(guilde), "3 2 1 / 3 2 1")
 
 	// L'expéditeur change de nom, puis de guilde, entre l'envoi et la conversion.
 	b.envoi(pcUn, jour(5, "Un.1111@"+guilde, "x.1"), "202 5 false")
 	b.prove("id-1", "Neuf.1111", guildeC)
 	b.vider()
 	quatre, _ := b.membre("id-4", "Quatre.4444", guilde)
-	b.attendu("gardés par la guilde", b.visibles(quatre, 4), "4 3 2 1")
-	b.attendu("lu par celui qui part : sa nouvelle guilde", b.visibles(un, 4), "3 2 1")
+	b.attendu("gardés par la guilde", b.fightsOf(guilde), "4 3 2 1")
+	b.attendu("rien de plus à sa nouvelle guilde", b.fightsOf(guildeC), "3 2 1")
 
 	// Suppression du compte : ses combats restent à sa guilde.
 	b.attendu("suppression", b.demander("POST", "/api/account/deletion", un, map[string]string{"password_proof": preuveDe("mdp")}), 200)
-	b.attendu("combats gardés", b.visibles(quatre, 4), "4 3 2 1")
+	b.attendu("combats gardés", b.fightsOf(guilde), "4 3 2 1")
 
-	// Une guilde retirée des réglages n'est plus lue par personne.
+	// Neither a guild removed from the settings nor an old proof hides a fight.
 	b.interne().config.Guildes = []string{guildeC}
-	b.attendu("guilde retirée", b.demander("GET", "/api/fights/3", quatre, nil), "403 not_in_guild")
+	b.attendu("guilde retirée", b.readable(quatre, 5), "4 3 2 1")
 	b.interne().config.Guildes = []string{guilde, guildeC}
 
 	b.sql("UPDATE accounts SET membership_verified_at = now() - interval '31 days'")
-	for _, chemin := range []string{"/api/fights", "/api/fights/3", "/api/fights/99"} {
-		b.attendu(chemin+" périmé", b.demander("GET", chemin, quatre, nil), "403 membership_expired")
-	}
-	b.attendu("log d'un combat, périmé", b.demander("GET", "/api/logs/3", quatre, nil), "404 log_not_found")
+	b.attendu("preuve périmée", b.readable(quatre, 5), "4 3 2 1")
+	b.attendu("log d'un autre", b.demander("GET", "/api/logs/3", quatre, nil), "404 log_not_found")
 }
 
 func (b *bancComptes) aClasser(jeton string) string {
@@ -615,9 +629,9 @@ func TestClassement(t *testing.T) {
 
 	b.attendu("plusieurs combats", choisir(un, strings.ToLower(guilde), 2, 3, 3), 200)
 	b.attendu("une seule fois", choisir(un, guildeC, 3), "409 not_assignable")
-	b.attendu("lisibles par la guilde", b.visibles(trois, 6), "3 2")
+	b.attendu("donnés à la guilde", b.fightsOf(guilde), "3 2")
 	b.envoi(pcUn, jour(2, "Un.1111@"+ailleurs, "Deux.2222"), "200 2 true")
-	b.attendu("renvoyé, le choix reste", b.demander("GET", "/api/fights/2", trois, nil), 200)
+	b.attendu("renvoyé, le choix reste", b.guildsOf(2), guilde)
 	b.attendu("choix de l'autre expéditeur", choisir(deux, guildeD, 1), 200)
 	b.attendu("sans effet sur le sien", b.aClasser(un), "4: 6(2) 5(2) 4(2) 1(2)")
 
@@ -642,21 +656,22 @@ func TestClassement(t *testing.T) {
 	b.attendu("liste périmée", b.demander("GET", "/api/assignments", un, nil), "403 membership_expired")
 	b.prove("id-1", "Un.1111", guilde, guildeD)
 	b.attendu("plus rien à classer", b.aClasser(un), "0:")
-	b.attendu("choix automatique", b.demander("GET", "/api/fights/6", trois, nil), 200)
+	b.attendu("choix automatique", b.guildsOf(6), guilde)
 
 	// Plus aucune candidate : rien n'est demandé.
 	b.envoi(pcDeux, jour(8, "x.1"), "202 7 false")
 	b.vider()
 	b.prove("id-2", "Deux.2222", "autre")
 	b.attendu("parti de tout", b.demander("GET", "/api/assignments", deux, nil), "403 not_in_guild")
-	b.attendu("combat sans guilde", b.demander("GET", "/api/fights/7", trois, nil), "404 fight_not_found")
+	b.attendu("combat sans guilde", b.guildsOf(7), "")
+	b.attendu("lisible quand même", b.demander("GET", "/api/fights/7", "", nil), 200)
 
 	// Guilde retirée des réglages : la liste règle ce qui n'a plus qu'une possibilité.
 	b.prove("id-2", "Deux.2222", guilde, guildeC)
 	b.attendu("revenu", b.aClasser(deux), "1: 7(2)")
 	b.interne().config.Guildes = []string{guilde}
 	b.attendu("guilde retirée", b.aClasser(deux), "0:")
-	b.attendu("classé seul", b.demander("GET", "/api/fights/7", trois, nil), 200)
+	b.attendu("classé seul", b.guildsOf(7), guilde)
 }
 
 // Le même fichier, envoyé par des membres de deux guildes pendant qu'il est
@@ -703,10 +718,8 @@ func TestAppartenance(t *testing.T) {
 	site := b.joueur("id-1", "Un.1111", "un@exemple.test")
 	pc := b.associer(site, "PC")
 	b.sql("UPDATE accounts SET membership_verified_at = now() - interval '31 days'")
-	b.attendu("lecture périmée", b.demander("GET", "/api/fights", site, nil), "403 membership_expired")
-	b.attendu("détails périmés", b.demander("GET", "/api/fights/1/details", site, nil), "403 membership_expired")
-	b.attendu("détails avec un appareil", b.demander("GET", "/api/fights/1/details", pc, nil), "403 insufficient_scope")
-	b.attendu("détails sans jeton", b.demander("GET", "/api/fights/1/details", "", nil), "401 invalid_token")
+	b.attendu("preuve périmée", b.demander("GET", "/api/assignments", site, nil), "403 membership_expired")
+	b.attendu("lecture toujours permise", b.demander("GET", "/api/fights", site, nil), 200)
 	code, v := b.appel("POST", "/api/logs", pc, []byte("EVTC1"))
 	b.attendu("envoi toujours permis", code, 202)
 	b.attendu("son log", b.demander("GET", fmt.Sprintf("/api/logs/%v", v["id"]), site, nil), 200)
@@ -717,10 +730,10 @@ func TestAppartenance(t *testing.T) {
 	}
 	code, v = prouver("id-9", guilde)
 	b.attendu("clé d'un autre", fmt.Sprint(code, v["code"]), "409different_account")
-	b.attendu("toujours périmée", b.demander("GET", "/api/fights", site, nil), "403 membership_expired")
+	b.attendu("toujours périmée", b.demander("GET", "/api/assignments", site, nil), "403 membership_expired")
 	code, v = prouver("id-1", guilde)
 	b.attendu("preuve", fmt.Sprint(code, v["account_name"], v["guild_count"], v["login_method"]), "200Un.22221password")
-	b.attendu("lecture rendue", b.demander("GET", "/api/fights", site, nil), 200)
+	b.attendu("classement rendu", b.demander("GET", "/api/assignments", site, nil), 200)
 
 	// La preuve prolonge un appareil actif, pas un appareil expiré.
 	expire := b.associer(site, "Vieux PC")
@@ -734,7 +747,7 @@ func TestAppartenance(t *testing.T) {
 
 	code, v = prouver("id-1", "autre")
 	b.attendu("départ", fmt.Sprint(code, v["guild_count"]), "200 0")
-	b.attendu("lecture perdue", b.demander("GET", "/api/fights", site, nil), "403 not_in_guild")
+	b.attendu("classement perdu", b.demander("GET", "/api/assignments", site, nil), "403 not_in_guild")
 	b.attendu("appareil perdu", b.demander("GET", "/api/logs/1", pc, nil), "401 invalid_token")
 }
 
@@ -910,15 +923,16 @@ func TestMigrationDepuisV1(t *testing.T) {
 
 	b.vider()
 	// Le compte n'avait pas de guilde connue à l'envoi : renvoyer le log suffit.
-	b.attendu("ancien combat caché", b.demander("GET", "/api/fights/1", site, nil), "404 fight_not_found")
+	b.attendu("ancien combat sans guilde", b.guildsOf(1), "")
 	b.envoi(site, strings.TrimPrefix(string(contenu), "EVTC"), "200 1 true")
-	b.attendu("ancien combat visible", b.demander("GET", "/api/fights/1", site, nil), 200)
+	b.attendu("ancien combat à la guilde", b.guildsOf(1), guilde)
 
 	// The admin log is kept and converted, but belongs to no guild.
 	var kept string
 	b.base.QueryRow(ctx, "SELECT status || ' ' || fight_id FROM logs WHERE token_id = 1").Scan(&kept)
 	b.attendu("admin log kept", kept, "done 2")
-	b.attendu("admin log hidden", b.visibles(site, 2), "1")
+	b.attendu("admin log without guild", b.fightsOf(guilde), "1")
+	b.attendu("both are public", b.readable("", 2), "2 1")
 }
 
 // TestMigrationDepuisV2 : deux logs déjà attribués, reconvertis pour lire la
@@ -959,9 +973,9 @@ func TestMigrationDepuisV2(t *testing.T) {
 		return
 	}
 	b.attendu("fin des accès", fmt.Sprint(jours("S"), jours("P"), jours("Q")), "20 30 3")
-	b.attendu("avant la conversion", b.visibles("site", 2), "")
+	b.attendu("avant la conversion", b.fightsOf(guilde), "")
 	b.vider()
-	b.attendu("après la conversion", b.visibles("site", 2), "2 1")
+	b.attendu("après la conversion", b.fightsOf(guilde), "2 1")
 	_, v = b.appel("GET", "/api/fights", b.jeton, nil)
 	b.attendu("aucun combat en double", v["total"], 2)
 	b.attendu("PC toujours associé", b.demander("GET", "/api/logs/1", "pc", nil), 200)
@@ -1031,7 +1045,7 @@ func TestMigrationFromV4(t *testing.T) {
 		"api_keytrue passwordupload,managefalse deviceuploadfalse")
 	b.attendu("log kept", b.scan("SELECT token_id::text FROM logs"), "1")
 	for route, wanted := range map[string][3]string{ // key, password, device
-		"GET /api/fights":    {"401 invalid_token", "200", "403 insufficient_scope"},
+		"GET /api/fights":    {"200", "200", "200"},
 		"GET /api/account":   {"401 invalid_token", "200", "403 insufficient_scope"},
 		"GET /api/tokens":    {"401 invalid_token", "200", "403 insufficient_scope"},
 		"GET /api/vault":     {"401 invalid_token", "404 vault_empty", "403 insufficient_scope"},

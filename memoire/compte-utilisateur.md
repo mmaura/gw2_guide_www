@@ -23,13 +23,15 @@ Le 26 décembre 2026 :
 - **Pas d'administration** : ni rôle, ni jeton, ni envoi à part. Le responsable du projet est un utilisateur comme les autres ; les tâches du serveur se font en ligne de commande.
 - Les guildes autorisées et le serveur de mails se règlent par variables d'environnement : [serveur/LISEZMOI.md](../serveur/LISEZMOI.md).
 
-## Lecture publique (décidé le 26 décembre 2026, à faire)
+## Lecture publique (décidé le 26 décembre 2026)
+
+Codé dans le serveur (lot 2). Restent la limite de requêtes et le cache (lot 3), puis les pages du site (lot 4).
 
 - Tout le monde voit les historiques, sans clé API ni compte. Remplace la lecture réservée aux membres de la guilde et la perte d'accès au départ.
 - **Noms** : personnages affichés à tous. Noms de compte visibles seulement des visiteurs connectés à un compte de notre serveur ; un appareil ne les voit pas.
 - Le masquage se fait dans la réponse du serveur, pas à l'affichage. Un cache distingue les deux versions.
 - **Téléchargement du log d'origine bloqué pour tout le monde**, connecté ou non.
-- Combats « à classer » non visibles du public.
+- Tous les combats sont publics, avec ou sans guilde, « à classer » compris.
 - Pages de combat non indexées par les moteurs de recherche. Liste et combat sont la même page `/historique/` : la liste ne l'est donc pas non plus.
 - Limite de requêtes par visiteur et cache des combats acceptés ; valeurs à régler pendant le développement.
 
@@ -102,7 +104,7 @@ Le mot de passe ne quitte jamais le navigateur. Le serveur ne garde de la preuve
 
 | Jeton | Portées |
 |---|---|
-| `password` (session du site) | `upload` (envoyer des logs), `manage` (lire, gérer le compte, associer un PC) ; voit aussi les noms de compte |
+| `password` (session du site) | `upload` (envoyer des logs), `manage` (gérer le compte, associer un PC) ; voit aussi les noms de compte |
 | `device` | `upload` |
 
 Prouver un compte GW2 par la clé n'ouvre pas de session et ne donne aucun jeton : [historique.md](historique.md), « Preuve du compte GW2 ».

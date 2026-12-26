@@ -63,7 +63,7 @@ Ne lire que le fichier utile, sans l'importer ici.
 ## Décidé (25 et 26 décembre 2026)
 
 - Historique : hébergé par nous avec Elite Insights, sans `dps.report`, base PostgreSQL. Programme du PC : `gw2_arcdps_loader`, en Rust, avec icône de notification et ses propres fenêtres. Liste et rendu des combats en place, à valider. Voir `memoire/historique.md`, `programme-pc.md` et `rendu-combats.md`.
-- **Historiques visibles par tout le monde, sans clé API ni compte** (pas encore codé, comme les deux points suivants). Noms de compte visibles seulement des visiteurs connectés à un compte de notre serveur. Aucun téléchargement du log d'origine. Un joueur sans compte peut se faire remplacer par « anon », définitivement pour les combats passés ; s'il a un compte, il doit d'abord le supprimer. Conservation limitée sans compte actif. Voir `memoire/compte-utilisateur.md`.
+- **Historiques visibles par tout le monde, sans clé API ni compte** (codé dans le serveur, pas encore dans les pages du site ; « anon » et conservation à faire). Noms de compte visibles seulement des visiteurs connectés à un compte de notre serveur. Aucun téléchargement du log d'origine. Un joueur sans compte peut se faire remplacer par « anon », définitivement pour les combats passés ; s'il a un compte, il doit d'abord le supprimer. Conservation limitée sans compte actif. Voir `memoire/compte-utilisateur.md`.
 - Une seule connexion, par mail et mot de passe. La clé API ne connecte pas : elle affiche des informations (succès, points de maîtrise) et prouve un compte GW2.
 - Pas d'administration : ni rôle, ni jeton, ni envoi à part. Tâches du serveur en ligne de commande.
 - Envoi de logs : compte vérifié obligatoire. Un log appartient à la guilde représentée en jeu par son expéditeur.

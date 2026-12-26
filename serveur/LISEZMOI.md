@@ -20,7 +20,7 @@ Contrôler le détail des combats sur de vraies conversions : `TestDetailsReels`
 
 Les logs et les JSON sont dans `serveur/donnees/`, la base dans le volume podman `gw2-historique-bd`. PostgreSQL n'a aucun port ouvert ; son mot de passe, tiré au hasard au premier lancement, est dans les secrets de podman. Sans `GUILDS`, aucun compte ne peut être créé.
 
-**Mise à jour** : la base migre au démarrage. La version 2 ferme les sessions du site et les appareils. La version 3 reconvertit tous les logs, pour lire la guilde représentée en jeu ; les combats réapparaissent aux joueurs au fur et à mesure. La version 4 révoque les anciens jetons créés en ligne de commande ; leurs logs restent en base, sans guilde, donc invisibles tant qu'un membre ne les envoie pas aussi.
+**Mise à jour** : la base migre au démarrage. La version 2 ferme les sessions du site et les appareils. La version 3 reconvertit tous les logs, pour lire la guilde représentée en jeu ; les combats retrouvent leur guilde au fur et à mesure. La version 4 révoque les anciens jetons créés en ligne de commande ; leurs logs restent en base, sans guilde, tant qu'un membre ne les envoie pas aussi.
 
 **Compte initial** : si `.env.local`, à la racine du dépôt, contient `GW2_API_KEY` (permission `account`) et `FIRST_MAIL`, `lancer` crée ce compte, sans mail. Il faut aussi `GUILDS`, avec une guilde du joueur.
 
@@ -37,15 +37,15 @@ Pour voir la page du site avec ce serveur : `npm run dev`, puis <http://localhos
 
 ## API
 
-Jeton dans `Authorization: Bearer <jeton>`, avec la portée indiquée. Erreur : `{"code", "message"}`, code fixe et message en anglais, pour le diagnostic.
+Jeton dans `Authorization: Bearer <jeton>`, avec la portée indiquée. Portée « facultative » : lecture ouverte à tous ; un jeton absent, inconnu, périmé ou révoqué vaut « visiteur » et ne donne jamais 401. Erreur : `{"code", "message"}`, code fixe et message en anglais, pour le diagnostic.
 
 | Route | Portée | Effet |
 |---|---|---|
 | `POST /api/logs` | `upload` | le log (`.zevtc` ou `.evtc`) tel quel dans le corps ; 202 `{id, status, duplicate}`, ou 200 si ce fichier est déjà connu |
-| `GET /api/logs/{id}` | `upload` | `status` : `pending`, `processing`, `done` ou `failed` ; `fight_id` une fois terminé ; un appareil ne voit que ses logs, une session du site ceux de son compte et des combats qu'elle peut lire |
-| `GET /api/fights` | `manage` | combats des guildes du joueur, du plus récent au plus ancien ; `boss` (répétable), `result` (`down` ou `try`), `from` (inclus), `to` (exclu), `page`, `per_page` (25, 100 au plus) |
-| `GET /api/fights/{id}` | `manage` | avec les joueurs et les logs rattachés |
-| `GET /api/fights/{id}/details` | `manage` | dégâts et défiance par cible, boons, positions et mécaniques, tirés du JSON d'Elite Insights (format : `Details` dans `details.go`) ; mêmes droits que la route précédente ; 404 `details_unavailable` si le JSON manque |
+| `GET /api/logs/{id}` | `upload` | `status` : `pending`, `processing`, `done` ou `failed` ; `fight_id` une fois terminé ; un appareil ne voit que ses logs, une session du site ceux de son compte |
+| `GET /api/fights` | facultative | tous les combats, avec ou sans guilde, du plus récent au plus ancien ; `boss` (répétable), `result` (`down` ou `try`), `from` (inclus), `to` (exclu), `page`, `per_page` (25, 100 au plus) |
+| `GET /api/fights/{id}` | facultative | avec les joueurs et les numéros des logs rattachés ; `account_name` des joueurs seulement avec une session du site, sinon le champ est absent |
+| `GET /api/fights/{id}/details` | facultative | dégâts et défiance par cible, boons, positions et mécaniques, tirés du JSON d'Elite Insights (format : `Details` dans `details.go`) ; `account_name` comme à la route précédente ; 404 `details_unavailable` si le JSON manque |
 | `GET /api/health` | aucune | état du serveur et de la base |
 | `POST /api/challenges` | aucune | défi pour fabriquer une sous-clé |
 | `POST /api/email-links` | aucune | `{email, challenge, subtoken}` ; prouve le compte GW2 et envoie le mail de création ; 202 |

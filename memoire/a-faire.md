@@ -5,7 +5,7 @@ Un lot = un agent neuf, environ 25 appels d'outils. Ne lire que la mémoire cit�
 Ordre, un seul lot à la fois (validé par le responsable le 26 décembre 2026) :
 
 1. Lot 15, choix de la méthode de traduction : **terminé**, résultat dans [conventions.md](conventions.md).
-2. Lots 5 et 6 : suppressions, pour ne pas renommer du code qui va disparaître.
+2. Lot 6 : fin des suppressions (lot 5, côté serveur, **terminé**), pour ne pas renommer du code qui va disparaître. Puis lot 18 : compte local créé depuis `.env.local` (place à confirmer).
 3. Lots 14 puis 16 : passage à l'anglais.
 4. Lots 17a à 17k : traduction.
 5. Lots 2, 3, 4, puis 7 à 11, écrits directement en anglais et traduisibles. Leurs noms français de fichiers, routes et champs se lisent alors dans la table du lot 16a. Tout texte va dans les deux catalogues ; une page citée vaut pour ses deux langues, captures comprises. Le lot 10 attend une réponse, sans retenir les autres.
@@ -32,14 +32,14 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 - **But** : lire les combats sans jeton, noms de compte masqués par le serveur ; envoi et gestion inchangés.
 - **Lire** : [compte-utilisateur.md](compte-utilisateur.md), « Lecture publique » et « Identité et sessions ».
 - **Fichiers** : `serveur/api.go:56-58` (routes), `:178` (`protege`), `:313` (`log`), `:354` (`combat`), `:394` (`combats`) ; `serveur/details.go:48` et `:380` (joueurs du détail), `:535` (`combatLisible`) ; `serveur/acces.go:38` (`combatVisible`), `:130` (`guildesLisibles`, encore utilisée par `classement.go:54` et `:98`).
-- **Jeton facultatif** : absent, périmé ou révoqué, il vaut « visiteur » et ne donne jamais 401 sur ces trois routes. Seule une session `mot_de_passe` voit les noms de compte ; une session par clé, retirée au lot 5, vaut « visiteur ».
+- **Jeton facultatif** : absent, périmé ou révoqué, il vaut « visiteur » et ne donne jamais 401 sur ces trois routes. Seule une session `mot_de_passe` voit les noms de compte.
 - **Combats publics** : garder `combatVisible`, avec les guildes admises (`a.config.Guildes`) au lieu de celles du joueur. Les combats « à classer » restent ainsi cachés : 404 `combat`.
 - **Masquage** : une seule fonction pour `/api/combats/{id}` et `/details`. Champ `compte` absent, pas vide ni remplacé.
 - **Ne devient pas public** : `GET /api/logs/{id}`. Aucune route ne donne le log d'origine : ne pas en ajouter.
 - **À retirer** : le filtre par guilde du joueur à la lecture, y compris dans `log` (`serveur/api.go:334`) : une session n'y suit plus que les logs de son compte.
 - **Tests à revoir** : `profil_test.go:457`, `:505`, `:569`, `:690` ; `comptes_test.go:198` ; `details_test.go:220`.
 - **Documentation** : `serveur/LISEZMOI.md:24`, `:37-40`, `:50` ; contrôle « sans jeton : lecture » de `serveur/bout-en-bout.sh`, qui attend 401.
-- **Fini quand** : les trois routes répondent 200 sans jeton ; tests des noms sans jeton, jeton périmé, appareil, session par clé (masqués), session par mot de passe (affichés) ; aucune réponse masquée ne contient un nom de compte du log ; contrôles du serveur passent.
+- **Fini quand** : les trois routes répondent 200 sans jeton ; tests des noms sans jeton, jeton périmé, appareil (masqués), session par mot de passe (affichés) ; aucune réponse masquée ne contient un nom de compte du log ; contrôles du serveur passent.
 
 ## Lot 3. Protection : débit, cache, moteurs de recherche
 
@@ -64,28 +64,28 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 - **Textes** : `src/pages/compte/index.astro:14`, `:185`, `:195`, `:214`, `:254`, `:281` ; `src/fonctions.js:24` ; `README.md:25`. Dire avant l'envoi que les combats sont publics avec les noms de personnage, et que les noms de compte sont réservés aux visiteurs connectés à leur compte.
 - **Fini quand** : liste et combat s'affichent dans un navigateur vide, seuls et en iframe, sans nom de compte ; les noms de compte s'affichent après connexion par mot de passe ; contrôles du site et captures sans anomalie.
 
-## Lot 5. Retrait de la connexion par clé : serveur
-
-- **But** : la clé prouve un compte GW2 et ses guildes, sans ouvrir de session.
-- **Ordre** : avancé avant les lots 2 à 4 : la page Historique demande alors une session par mot de passe, jusqu'au lot 4. **Enchaîner avec le lot 6** : entre les deux, le site ne peut plus créer de compte (sans effet, rien n'est déployé).
-- **Lire** : [compte-utilisateur.md](compte-utilisateur.md), « Identité et sessions » et « API » ; [historique.md](historique.md), « Preuve du compte GW2 ».
-- **À retirer** : `POST /api/connexions` (`serveur/api.go:60`, `serveur/comptes.go:123`) ; le genre `cle` (`serveur/jetons.go:29`, `:43`, `serveur/profil.go:111`) ; la portée `lecture` et les accès `session` et `suivi` (`serveur/jetons.go:16-24`), qui se confondent alors avec `gestion` et `envoi`.
-- **À garder** : `POST /api/defis`, `prouver` (`serveur/comptes.go:69`), `serveur/gw2.go`, `POST /api/appartenance`, `enregistrerCompte` et `enregistrerGuildes`.
-- **Création de compte** : elle dépend aujourd'hui de la session par clé (`serveur/api.go:68`, `demanderCompte` dans `serveur/profil.go:202`). `POST /api/courriels` devient sans session, avec `{courriel, defi, sous_cle}` : il prouve le compte, refuse sans guilde admise (403 `guilde`) ou si le compte est vérifié (409 `deja_verifie`), enregistre compte et guildes, puis envoie le mail. La réponse ne dit toujours pas si l'adresse est connue.
-- **Migration** : révoquer les jetons `cle`, garder les lignes.
-- **Tests** : `b.connecter` et `b.site` (`serveur/comptes_test.go:101-112`) ouvrent la session par clé de presque tous les tests : changer d'abord ces fonctions.
-- **Documentation** : `serveur/LISEZMOI.md`, tableau des routes ; message de `compte detacher` (`serveur/main.go:117`).
-- **Fini quand** : tests de la création (réussie, sous-clé refusée, sans guilde, déjà vérifié, adresse prise) et de la preuve par `/api/appartenance` ; `/api/connexions` répond 404 ; un ancien jeton `cle` répond 401 ; contrôles du serveur passent.
-
 ## Lot 6. Retrait de la connexion par clé : site
 
 - **But** : une seule connexion, par adresse mail et mot de passe. Succès des guides inchangés.
-- **Dépend de** : lot 5.
-- **Lire** : [compte-utilisateur.md](compte-utilisateur.md), « API » ; [compte-api.md](compte-api.md), « En place ».
+- **État** : le serveur est prêt et n'accepte plus que ce contrat ; jusqu'à ce lot, le site actuel ne peut plus ni créer de compte, ni se connecter par clé.
+- **Lire** : [compte-utilisateur.md](compte-utilisateur.md), « API » et « Créer un compte » ; [compte-api.md](compte-api.md), « En place ».
 - **Fichiers** : `src/lib/historique.js:59` (`session`), `:133` (`connecter`, à retirer), `:194` (`associerCourriel` : envoyer la preuve avec l'adresse) ; `src/pages/compte/index.astro:53`, `:80-81`, `:136-146`, `:361-365` (états `lecture` et `!mdp`), `:612` ; `tests/serveur-simule.mjs:16`, `:37`, `tests/historique.test.mjs`, `tests/session.test.mjs`.
 - **Avant le lot 4** : retirer aussi la connexion par clé de `src/pages/historique/index.astro:21` et `:155`, au profit d'un lien vers `/compte/`.
+- **Portées** : une session rend `[envoi, gestion]`, sans `lecture` ; une session `mot_de_passe` déjà gardée par le navigateur reste valable, avec son ancienne liste. Jusqu'au lot 2, lire les combats demande `gestion`.
 - **Attention** : sans session, le site ne sait pas si le compte est déjà vérifié : proposer « se connecter » et « créer un compte », et traiter 409 `deja_verifie`. Une session `cle` restée dans le navigateur est effacée, sans toucher à la clé API.
 - **Fini quand** : tests de la création sans session et d'une ancienne session `cle` ; aucun texte ne parle de se connecter avec sa clé ; succès affichés avec la clé seule ; contrôles du site et captures de `/compte/` sans anomalie.
+
+## Lot 18. Compte local créé depuis `.env.local`
+
+- **Demandé** (26 décembre 2026) : créer systématiquement un compte à partir des variables de `.env.local`, qui contient `GW2_API_KEY` et `FIRST_MAIL`.
+- **Dépend de** : lot 6.
+- **Décidé** (26 décembre 2026) : mot de passe tiré au hasard, visible dans le journal du serveur jusqu'à son changement par l'utilisateur. Seule exception à la règle « aucun secret dans un journal ».
+- **Recommandé, à valider** :
+  - Ne pas garder ce mot de passe en clair en base. Tant qu'il n'est pas changé, chaque démarrage en tire un nouveau et l'affiche : `lancer` recrée le conteneur, donc son journal. Une fois changé, plus rien n'est tiré ni affiché.
+  - Un compte `FIRST_MAIL` déjà vérifié avec un mot de passe choisi n'est jamais modifié.
+  - Le compte GW2 reste prouvé par une sous-clé, fabriquée sur le PC avant le lancement. Le serveur calcule la même preuve de mot de passe que le navigateur.
+- **À trancher** : serveur local seulement (supposé), ou aussi serveur déployé, dont les journaux peuvent être conservés ailleurs.
+- **Attention** : la clé ne va qu'à `api.guildwars2.com`, pour fabriquer la sous-clé ; notre serveur ne reçoit que celle-ci. Aucune valeur de `.env.local` affichée, journalisée ou passée en ligne de commande. Le mot de passe affiché reste dans l'ancien journal après son changement : il ne doit alors plus rien ouvrir.
 
 ## Lot 7. Archivage et restauration
 
@@ -258,7 +258,7 @@ cargo test --locked
 ### Lot 16a. Table des noms, en local
 
 - **But** : tous les choix écrits avant la première nuit, et validés par le responsable.
-- **Dépend de** : lots 5, 6 et 14.
+- **Dépend de** : lots 6 et 14.
 - **Lire** : [conventions.md](conventions.md) ; [compte-utilisateur.md](compte-utilisateur.md), « API » ; [programme-pc.md](programme-pc.md), « Associer un PC ».
 - **À écrire** : `memoire/correspondances.md`, tableaux ancien nom → nouveau nom, avec le lot qui le change.
   - Codes d'erreur, y compris ceux à créer pour les réponses qui n'ont qu'un texte (`erreur()` dans `serveur/api.go`), et forme `{"code", "message"}`, message en anglais pour le diagnostic seulement.

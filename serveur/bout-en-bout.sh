@@ -43,7 +43,7 @@ nouveau_jeton() {
 	sql "INSERT INTO comptes (gw2_id, nom, verifie_le, courriel, preuve) VALUES ('SENDER', 'Sender.5678', now(), 'sender@exemple.test', 'x');
 		INSERT INTO compte_guildes (compte_id, guilde_id) SELECT id, '$guild' FROM comptes WHERE gw2_id = 'SENDER';
 		INSERT INTO jetons (genre, compte_id, nom, portees, empreinte, expire_le)
-			SELECT 'mot_de_passe', id, 'Sender', '{lecture,envoi,gestion}', '$(printf %s "$token" | sha256sum | cut -d ' ' -f 1)', now() + interval '1 day'
+			SELECT 'mot_de_passe', id, 'Sender', '{envoi,gestion}', '$(printf %s "$token" | sha256sum | cut -d ' ' -f 1)', now() + interval '1 day'
 			FROM comptes WHERE gw2_id = 'SENDER'"
 }
 envoyer() { api --data-binary "@$1" -H 'Content-Type: application/octet-stream' "$api/logs"; }
@@ -99,7 +99,7 @@ mdp=essai-$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')
 		SMTP_EXPEDITEUR='Portail <robot@exemple.test>' SMTP_UTILISATEUR=robot SMTP_MDP="$mdp"
 	demarrer smtp
 )
-controle "connexion par le site fermée sans guilde" "$(code -X POST "$api/defis")" 403
+controle "preuve du compte GW2 fermée sans guilde" "$(code -X POST "$api/defis")" 403
 controle "réglages SMTP transmis" "$(podman exec "$CONTENEUR" printenv SITE SMTP_HOTE SMTP_PORT SMTP_UTILISATEUR | tr '\n' ' ')" "https://exemple.test smtp.exemple.test 465 robot "
 controle "mot de passe SMTP lisible par le serveur seul" "$(podman exec "$CONTENEUR" cat "/run/secrets/$CONTENEUR-mails-mdp")" "$mdp"
 controle "mot de passe SMTP absent du conteneur et du journal" "$( (podman inspect "$CONTENEUR"; podman logs "$CONTENEUR") 2>&1 | grep -cF "$mdp" || true)" 0

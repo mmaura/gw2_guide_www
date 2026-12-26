@@ -13,20 +13,12 @@ import (
 // Portées d'un jeton : ce qu'il permet de faire.
 const (
 	envoi   = "envoi"   // envoyer des logs et suivre les siens
-	lecture = "lecture" // lire l'historique
-	gestion = "gestion" // gérer son compte et associer un appareil
+	gestion = "gestion" // session du site : lire l'historique, gérer son compte, associer un appareil
 )
 
-// Accès qui ne sont pas des portées, mais s'en déduisent.
-const (
-	session = "session" // toute session du site
-	suivi   = "suivi"   // envoi ou lecture
-)
-
-// Genres de jeton et leurs portées.
+// Genres de jeton et leurs portées. Old "cle" rows remain, all revoked.
 var portees = map[string][]string{
-	"cle":          {lecture}, // une clé volée ne donne ni les appareils, ni le profil
-	"mot_de_passe": {lecture, envoi, gestion},
+	"mot_de_passe": {envoi, gestion},
 	"appareil":     {envoi},
 }
 
@@ -39,17 +31,9 @@ type Jeton struct {
 	ExpireLe *time.Time
 }
 
-func (j Jeton) duSite() bool { return j.Genre == "cle" || j.Genre == "mot_de_passe" }
+func (j Jeton) duSite() bool { return j.Genre == "mot_de_passe" }
 
-func (j Jeton) permet(acces string) bool {
-	switch acces {
-	case session:
-		return j.duSite()
-	case suivi:
-		return slices.Contains(j.Portees, envoi) || slices.Contains(j.Portees, lecture)
-	}
-	return slices.Contains(j.Portees, acces)
-}
+func (j Jeton) permet(portee string) bool { return slices.Contains(j.Portees, portee) }
 
 type executeur interface {
 	QueryRow(context.Context, string, ...any) pgx.Row

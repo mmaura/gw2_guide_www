@@ -50,6 +50,7 @@ type bancComptes struct {
 	journal *bytes.Buffer
 	smtp    *fauxSMTP
 	n       int
+	sites   map[string]string // site session of each verified player, by GW2 id
 }
 
 func monterComptes(t *testing.T, regler func(*Config)) *bancComptes {
@@ -65,7 +66,7 @@ func monterComptes(t *testing.T, regler func(*Config)) *bancComptes {
 	})
 	journal := &bytes.Buffer{}
 	slog.SetDefault(slog.New(slog.NewTextHandler(journal, nil)))
-	return &bancComptes{banc: b, gw2: g, journal: journal, smtp: courrier}
+	return &bancComptes{banc: b, gw2: g, journal: journal, smtp: courrier, sites: map[string]string{}}
 }
 
 func (b *bancComptes) poster(chemin, jeton string, corps any) (int, map[string]any) {
@@ -98,17 +99,26 @@ func (b *bancComptes) sousCle(defi string, fin time.Time, id, nom string, guilde
 	return cle
 }
 
-func (b *bancComptes) connecter(id, nom string, guildes ...string) (int, map[string]any) {
+// request asks for a verified account, proving the GW2 account with a sub-key.
+func (b *bancComptes) request(id, nom, courriel string, guildes ...string) (int, map[string]any) {
 	b.Helper()
 	defi, fin := b.defi()
-	return b.poster("/api/connexions", "", map[string]string{"defi": defi, "sous_cle": b.sousCle(defi, fin, id, nom, guildes, nil)})
+	return b.poster("/api/courriels", "", map[string]string{"courriel": courriel, "defi": defi, "sous_cle": b.sousCle(defi, fin, id, nom, guildes, nil)})
 }
 
-func (b *bancComptes) site(id, nom string) string {
+// prove proves the guilds of a player again, with the session opened by « joueur ».
+func (b *bancComptes) prove(id, nom string, guildes ...string) (int, map[string]any) {
 	b.Helper()
-	code, v := b.connecter(id, nom, "autre", strings.ToLower(guilde))
-	b.attendu("connexion de "+nom, code, 201)
-	return fmt.Sprint(v["jeton"])
+	defi, fin := b.defi()
+	return b.poster("/api/appartenance", b.sites[id], map[string]string{"defi": defi, "sous_cle": b.sousCle(defi, fin, id, nom, guildes, nil)})
+}
+
+func (b *bancComptes) scan(requete string, args ...any) (s string) {
+	b.Helper()
+	if err := b.base.QueryRow(context.Background(), requete, args...).Scan(&s); err != nil {
+		b.Fatal(err)
+	}
+	return
 }
 
 func (b *bancComptes) associer(site, appareil string) string {
@@ -119,46 +129,67 @@ func (b *bancComptes) associer(site, appareil string) string {
 	return fmt.Sprint(e["jeton"])
 }
 
-func TestConnexion(t *testing.T) {
+func TestAccountIdentity(t *testing.T) {
 	b := monterComptes(t, nil)
-	site := b.site("id-1", "Un.1111")
-	code, _ := b.appel("GET", "/api/combats", site, nil)
-	b.attendu("lecture avec le jeton du site", code, 200)
+	b.interne().limiteCourriels.nombre = 100
+	request := func(id, nom string) {
+		b.Helper()
+		code, v := b.request(id, nom, "un@exemple.test", "autre", strings.ToLower(guilde))
+		b.attendu("demande de "+nom, fmt.Sprint(code, v), "202 map[demande:true]") // no token
+	}
+	request("id-1", "Un.1111")
+	b.attendu("guildes admises seules", b.scan("SELECT string_agg(guilde_id, ' ') FROM compte_guildes WHERE compte_id <> $1", b.account), guilde)
 
 	// Nom changé : même compte. Nom repris par un autre compte : permis.
-	b.site("ID-1", "Nouveau.2222")
-	b.site("id-2", "Un.1111")
-	var n int
-	b.base.QueryRow(context.Background(), "SELECT count(*) FROM comptes WHERE nom IN ('Nouveau.2222', 'Un.1111')").Scan(&n)
-	b.attendu("comptes", n, 2)
-	b.site("id-3", "Nouveau.2222") // id-1 n'a pas encore été relu
-	b.base.QueryRow(context.Background(), "SELECT count(*) FROM comptes WHERE nom IS NULL").Scan(&n)
-	b.attendu("nom repris", n, 1)
+	request("ID-1", "Nouveau.2222")
+	request("id-2", "Un.1111")
+	b.attendu("comptes", b.scan("SELECT count(*)::text FROM comptes WHERE nom IN ('Nouveau.2222', 'Un.1111')"), "2")
+	request("id-3", "Nouveau.2222") // id-1 n'a pas encore été relu
+	b.attendu("nom repris", b.scan("SELECT count(*)::text FROM comptes WHERE nom IS NULL"), "1")
+	b.attendu("aucun jeton créé", b.scan("SELECT count(*)::text FROM jetons WHERE compte_id <> $1", b.account), "0")
 
-	_, v := b.appel("GET", "/api/jetons", site, nil)
-	b.attendu("session par clé : elle seule", len(v["jetons"].([]any)), 1)
-
+	b.interne().facteur.Attendre()
 	if s := b.journal.String(); strings.Contains(s, "signature") || strings.Contains(s, "gw2h_") || strings.Contains(s, "1111") {
 		t.Error("donnée sensible dans le journal")
 	}
 	b.sql("UPDATE jetons SET expire_le = now() - interval '1 second'")
-	code, _ = b.appel("GET", "/api/combats", site, nil)
+	code, _ := b.appel("GET", "/api/combats", b.jeton, nil)
 	b.attendu("jeton expiré", code, 401)
 }
 
-func TestConnexionsRefusees(t *testing.T) {
+// Both routes that take a proof refuse the same ones.
+func TestProofRefused(t *testing.T) {
+	for route, success := range map[string]int{"/api/courriels": 202, "/api/appartenance": 200} {
+		t.Run(route, func(t *testing.T) { proofRefused(t, route, success) })
+	}
+}
+
+func proofRefused(t *testing.T, route string, success int) {
 	b := monterComptes(t, nil)
+	session := ""
+	if route == "/api/appartenance" {
+		session = b.joueur("id-1", "Un.1111", "un@exemple.test")
+	}
+	post := func(corps map[string]string) (int, map[string]any) {
+		b.Helper()
+		if session == "" {
+			corps["courriel"] = "un@exemple.test"
+		}
+		return b.poster(route, session, corps)
+	}
 	refuser := func(quoi string, statut int, nom string, corps map[string]string) {
 		b.Helper()
-		code, v := b.poster("/api/connexions", "", corps)
+		code, v := post(corps)
 		b.attendu(quoi, fmt.Sprint(code, v["code"]), fmt.Sprint(statut, nom))
 	}
 	ok := []string{guilde}
 
 	defi, _ := b.defi()
+	appels := b.gw2.appels
 	refuser("clé principale", 403, "sous_cle", map[string]string{"defi": defi,
 		"sous_cle": "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAAAAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA"})
-	b.attendu("clé principale jamais transmise", b.gw2.appels, 0)
+	refuser("sans preuve", 403, "sous_cle", map[string]string{})
+	b.attendu("clé principale jamais transmise", b.gw2.appels, appels)
 
 	for quoi, changer := range map[string]func(map[string]any){
 		"type APIKey":        func(i map[string]any) { i["type"] = "APIKey" },
@@ -178,8 +209,8 @@ func TestConnexionsRefusees(t *testing.T) {
 
 	defi, fin := b.defi()
 	bonne := map[string]string{"defi": defi, "sous_cle": b.sousCle(defi, fin, "id-1", "Un.1111", ok, nil)}
-	code, _ := b.poster("/api/connexions", "", bonne)
-	b.attendu("bonne sous-clé", code, 201)
+	code, _ := post(bonne)
+	b.attendu("bonne sous-clé", code, success)
 	refuser("rejeu", 403, "defi", bonne)
 	defi, fin = b.defi()
 	refuser("rejeu avec un autre défi", 403, "sous_cle", map[string]string{"defi": defi, "sous_cle": bonne["sous_cle"]})
@@ -187,7 +218,7 @@ func TestConnexionsRefusees(t *testing.T) {
 	b.sql("UPDATE defis SET expire_le = now() - interval '1 second'")
 	refuser("défi expiré", 403, "defi", map[string]string{"defi": defi, "sous_cle": b.sousCle(defi, fin, "id-1", "Un.1111", ok, nil)})
 	refuser("défi inventé", 403, "defi", map[string]string{"defi": "x", "sous_cle": "x.y.z"})
-	code, _ = b.appel("POST", "/api/connexions", "", []byte("{"))
+	code, _ = b.appel("POST", route, session, []byte("{"))
 	b.attendu("JSON coupé", code, 400)
 
 	b.gw2.panne = 503
@@ -198,21 +229,18 @@ func TestConnexionsRefusees(t *testing.T) {
 func TestGuilde(t *testing.T) {
 	b := monterComptes(t, nil)
 	profil := b.joueur("id-1", "Un.1111", "un@exemple.test")
-	site := b.site("id-1", "Un.1111")
 	pc := b.associer(profil, "PC")
-	tiers := b.site("id-2", "Deux.2222")
+	tiers := b.joueur("id-2", "Deux.2222", "deux@exemple.test")
 
 	// Réponse sans liste de guildes : erreur, mais aucun accès retiré.
 	defi, fin := b.defi()
-	code, _ := b.poster("/api/connexions", "", map[string]string{"defi": defi, "sous_cle": b.sousCle(defi, fin, "id-1", "Un.1111", nil, nil)})
+	code, _ := b.poster("/api/appartenance", profil, map[string]string{"defi": defi, "sous_cle": b.sousCle(defi, fin, "id-1", "Un.1111", nil, nil)})
 	b.attendu("compte incomplet", code, 502)
-	code, _ = b.appel("GET", "/api/combats", site, nil)
+	code, _ = b.appel("GET", "/api/combats", profil, nil)
 	b.attendu("accès gardé", code, 200)
 
-	code, v := b.connecter("id-1", "Un.1111", "autre")
-	b.attendu("guilde quittée", fmt.Sprint(code, v["code"]), "403guilde")
-	code, _ = b.appel("GET", "/api/combats", site, nil)
-	b.attendu("site coupé", code, 401)
+	code, v := b.prove("id-1", "Un.1111", "autre")
+	b.attendu("guilde quittée", fmt.Sprint(code, v["guildes"]), "200 0")
 	code, _ = b.appel("POST", "/api/logs", pc, []byte("EVTC1"))
 	b.attendu("appareil coupé", code, 401)
 	code, _ = b.appel("GET", "/api/combats", tiers, nil)
@@ -226,12 +254,12 @@ func TestGuilde(t *testing.T) {
 		code, v = b.appel(m, chemin, profil, []byte("EVTC1"))
 		b.attendu(route+" après le départ", fmt.Sprint(code, v["code"]), "403guilde")
 	}
-	b.site("id-1", "Un.1111")
+	b.prove("id-1", "Un.1111", guilde)
 	code, _ = b.appel("GET", "/api/combats", profil, nil)
 	b.attendu("retour dans la guilde", code, 200)
 
 	ferme := monterComptes(t, func(c *Config) { c.Guildes = nil })
-	for _, route := range []string{"/api/defis", "/api/connexions"} {
+	for _, route := range []string{"/api/defis", "/api/courriels"} {
 		code, v = ferme.poster(route, "", map[string]string{})
 		b.attendu("aucune guilde réglée "+route, fmt.Sprint(code, v["code"]), "403fermee")
 	}
@@ -281,7 +309,9 @@ func TestAssociation(t *testing.T) {
 	id := b.envoyer("2")
 	c, _ = b.appel("GET", "/api/logs/"+id, pc, nil)
 	b.attendu("log d'un autre", c, 404)
-	for _, route := range []string{"GET /api/combats", "GET /api/combats/1", "GET /api/jetons", "DELETE /api/jetons/1", "POST /api/associations"} {
+	for _, route := range []string{"GET /api/combats", "GET /api/combats/1", "GET /api/combats/1/details",
+		"GET /api/jetons", "DELETE /api/jetons/1", "POST /api/associations", "POST /api/appartenance", "GET /api/compte", "PUT /api/mot-de-passe",
+		"GET /api/coffre", "PUT /api/coffre", "DELETE /api/coffre", "POST /api/compte/suppression", "GET /api/classements", "POST /api/classements"} {
 		m, chemin, _ := strings.Cut(route, " ")
 		c, _ = b.appel(m, chemin, pc, nil)
 		b.attendu(route+" par l'appareil", c, 403)
@@ -292,8 +322,8 @@ func TestAssociation(t *testing.T) {
 	// Liste et révocation : chacun les siens.
 	_, v = b.appel("GET", "/api/jetons", site, nil)
 	liste := v["jetons"].([]any)
-	b.attendu("liste", len(liste), 3)
-	appareil := liste[2].(map[string]any)
+	b.attendu("liste", len(liste), 2)
+	appareil := liste[1].(map[string]any)
 	b.attendu("appareil listé", fmt.Sprint(appareil["genre"], appareil["nom"], appareil["actuel"]), "appareilPC du salonfalse")
 	chemin := fmt.Sprintf("/api/jetons/%v", appareil["id"])
 	c, _ = b.appel("DELETE", chemin, autre, nil)
@@ -303,10 +333,10 @@ func TestAssociation(t *testing.T) {
 	c, _ = b.appel("POST", "/api/logs", pc, []byte("EVTC3"))
 	b.attendu("appareil révoqué", c, 401)
 
-	// Une nouvelle connexion prolonge les appareils actifs, pas les révoqués.
+	// Une nouvelle preuve prolonge les appareils actifs, pas les révoqués.
 	pc2 := b.associer(site, "PC 2")
 	b.sql("UPDATE jetons SET expire_le = now() + interval '1 minute' WHERE genre = 'appareil'")
-	b.site("id-1", "Un.1111")
+	b.prove("id-1", "Un.1111", guilde)
 	var n int
 	b.base.QueryRow(context.Background(), "SELECT count(*) FROM jetons WHERE genre = 'appareil' AND expire_le > now() + interval '1 day'").Scan(&n)
 	b.attendu("appareils prolongés", n, 1)
@@ -328,7 +358,7 @@ func TestUsagesSimultanes(t *testing.T) {
 	defi, fin := b.defi()
 	demandes := map[string]map[string]any{
 		"/api/associations/echange": {"code": v["code"], "appareil": "PC"},
-		"/api/connexions":           {"defi": defi, "sous_cle": b.sousCle(defi, fin, "id-1", "Un.1111", []string{guilde}, nil)},
+		"/api/courriels":            {"courriel": "deux@exemple.test", "defi": defi, "sous_cle": b.sousCle(defi, fin, "id-2", "Deux.2222", []string{guilde}, nil)},
 	}
 	for chemin, corps := range demandes {
 		var g sync.WaitGroup
@@ -343,7 +373,8 @@ func TestUsagesSimultanes(t *testing.T) {
 			})
 		}
 		g.Wait()
-		b.attendu(chemin, fmt.Sprint(codes), "map[201:1 403:9]")
+		success := map[string]int{"/api/associations/echange": 201, "/api/courriels": 202}[chemin]
+		b.attendu(chemin, fmt.Sprint(codes), fmt.Sprintf("map[%d:1 403:9]", success))
 	}
 }
 

@@ -167,6 +167,11 @@ UPDATE jetons SET expire_le = least(expire_le, now() + interval '30 days') WHERE
 `, `
 -- Admin tokens no longer exist. Rows stay, since logs.jeton_id refers to them.
 UPDATE jetons SET revoque_le = now() WHERE genre = 'admin' AND revoque_le IS NULL;
+`, `
+-- An API key no longer opens a session, and 'gestion' now covers reading.
+-- Rows stay, since logs.jeton_id refers to them.
+UPDATE jetons SET revoque_le = now() WHERE genre = 'cle' AND revoque_le IS NULL;
+UPDATE jetons SET portees = array_remove(portees, 'lecture') WHERE 'lecture' = ANY (portees);
 `}
 
 type Base struct {

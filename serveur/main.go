@@ -104,7 +104,7 @@ func executer(args []string) error {
 		if err := base.detacherNom(ctx, mot(2)); err != nil {
 			return err
 		}
-		fmt.Println("Compte détaché : le joueur peut se connecter avec sa clé API et créer un nouveau compte vérifié.")
+		fmt.Println("Compte détaché : le joueur peut créer un nouveau compte vérifié, en prouvant son compte GW2 avec sa clé API.")
 		return nil
 	}
 	return servir(config, base)

@@ -148,7 +148,7 @@ func (a *API) peutEnvoyer(ctx context.Context, j Jeton) error {
 }
 
 // enregistrerGuildes note les guildes prouvées. Sans guilde admise, le joueur
-// est parti : ses sessions par clé et ses appareils s'arrêtent.
+// est parti : ses appareils s'arrêtent.
 func (a *API) enregistrerGuildes(ctx context.Context, tx pgx.Tx, compte int64, guildes []string) error {
 	if _, err := tx.Exec(ctx, "UPDATE comptes SET verifie_le = now() WHERE id = $1", compte); err != nil {
 		return err
@@ -157,7 +157,7 @@ func (a *API) enregistrerGuildes(ctx context.Context, tx pgx.Tx, compte int64, g
 		return err
 	}
 	if len(guildes) == 0 {
-		_, err := tx.Exec(ctx, "UPDATE jetons SET revoque_le = now() WHERE compte_id = $1 AND genre IN ('cle', 'appareil') AND revoque_le IS NULL", compte)
+		_, err := tx.Exec(ctx, "UPDATE jetons SET revoque_le = now() WHERE compte_id = $1 AND genre = 'appareil' AND revoque_le IS NULL", compte)
 		return err
 	}
 	if _, err := tx.Exec(ctx, "INSERT INTO compte_guildes (compte_id, guilde_id) SELECT $1, unnest($2::text[])", compte, guildes); err != nil {

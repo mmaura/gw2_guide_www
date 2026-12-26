@@ -52,20 +52,19 @@ func nouvelleAPI(b *Base, c Config, f *Convertisseur) *API {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /api/sante", a.sante)
 	m.HandleFunc("POST /api/logs", a.protege(envoi, a.envoyer))
-	m.HandleFunc("GET /api/logs/{id}", a.protege(suivi, a.log))
-	m.HandleFunc("GET /api/combats", a.protege(lecture, a.combats))
-	m.HandleFunc("GET /api/combats/{id}", a.protege(lecture, a.combat))
-	m.HandleFunc("GET /api/combats/{id}/details", a.protege(lecture, a.details))
+	m.HandleFunc("GET /api/logs/{id}", a.protege(envoi, a.log))
+	m.HandleFunc("GET /api/combats", a.protege(gestion, a.combats))
+	m.HandleFunc("GET /api/combats/{id}", a.protege(gestion, a.combat))
+	m.HandleFunc("GET /api/combats/{id}/details", a.protege(gestion, a.details))
 	m.HandleFunc("POST /api/defis", a.limite(a.defi))
-	m.HandleFunc("POST /api/connexions", a.limite(a.connexion))
-	m.HandleFunc("GET /api/jetons", a.protege(session, a.jetons))
-	m.HandleFunc("DELETE /api/jetons/{id}", a.protege(session, a.revoquer))
+	m.HandleFunc("GET /api/jetons", a.protege(gestion, a.jetons))
+	m.HandleFunc("DELETE /api/jetons/{id}", a.protege(gestion, a.revoquer))
 	m.HandleFunc("POST /api/associations", a.protege(gestion, a.limite(a.associer)))
 	m.HandleFunc("POST /api/associations/apercu", a.limite(a.apercu))
 	m.HandleFunc("POST /api/associations/echange", a.limite(a.echanger))
 	m.HandleFunc("POST /api/appartenance", a.protege(gestion, a.limite(a.appartenance)))
-	m.HandleFunc("GET /api/compte", a.protege(session, a.profil))
-	m.HandleFunc("POST /api/courriels", a.protege(session, a.limite(a.demanderCompte)))
+	m.HandleFunc("GET /api/compte", a.protege(gestion, a.profil))
+	m.HandleFunc("POST /api/courriels", a.limite(a.demanderCompte))
 	m.HandleFunc("POST /api/courriels/apercu", a.limite(a.apercuLien))
 	m.HandleFunc("POST /api/courriels/confirmer", a.limite(a.confirmer))
 	m.HandleFunc("POST /api/sessions", a.limite(a.entrer))
@@ -173,7 +172,7 @@ type cleJeton struct{}
 
 func jetonDe(r *http.Request) Jeton { return r.Context().Value(cleJeton{}).(Jeton) }
 
-func (a *API) protege(acces string, suite http.HandlerFunc) http.HandlerFunc {
+func (a *API) protege(portee string, suite http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		type_, clair, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 		var j Jeton
@@ -189,7 +188,7 @@ func (a *API) protege(acces string, suite http.HandlerFunc) http.HandlerFunc {
 			a.echec(w, r, errJeton)
 			return
 		}
-		if !j.permet(acces) {
+		if !j.permet(portee) {
 			erreurCode(w, http.StatusForbidden, "portee", "ce jeton ne permet pas cette action")
 			return
 		}

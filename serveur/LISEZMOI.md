@@ -33,20 +33,20 @@ Jeton dans `Authorization: Bearer <jeton>`, avec la portée indiquée. Erreur : 
 | Route | Portée | Effet |
 |---|---|---|
 | `POST /api/logs` | envoi | le log (`.zevtc` ou `.evtc`) tel quel dans le corps ; 202 `{id, etat, doublon}`, ou 200 si ce fichier est déjà connu |
-| `GET /api/logs/{id}` | envoi ou lecture | `etat` : `en_attente`, `en_cours`, `termine` ou `echec` ; `combat_id` une fois terminé ; un appareil ne voit que ses logs, une session du site ceux de son compte et des combats qu'elle peut lire |
-| `GET /api/combats` | lecture | combats des guildes du joueur, du plus récent au plus ancien ; `boss` (répétable), `resultat` (`down` ou `try`), `du` (inclus), `au` (exclu), `page`, `par_page` (25, 100 au plus) |
-| `GET /api/combats/{id}` | lecture | avec les joueurs et les logs rattachés |
-| `GET /api/combats/{id}/details` | lecture | dégâts et défiance par cible, boons, positions et mécaniques, tirés du JSON d'Elite Insights (format : `Details` dans `details.go`) ; mêmes droits que la route précédente ; 404 `details` si le JSON manque |
+| `GET /api/logs/{id}` | envoi | `etat` : `en_attente`, `en_cours`, `termine` ou `echec` ; `combat_id` une fois terminé ; un appareil ne voit que ses logs, une session du site ceux de son compte et des combats qu'elle peut lire |
+| `GET /api/combats` | gestion | combats des guildes du joueur, du plus récent au plus ancien ; `boss` (répétable), `resultat` (`down` ou `try`), `du` (inclus), `au` (exclu), `page`, `par_page` (25, 100 au plus) |
+| `GET /api/combats/{id}` | gestion | avec les joueurs et les logs rattachés |
+| `GET /api/combats/{id}/details` | gestion | dégâts et défiance par cible, boons, positions et mécaniques, tirés du JSON d'Elite Insights (format : `Details` dans `details.go`) ; mêmes droits que la route précédente ; 404 `details` si le JSON manque |
 | `GET /api/sante` | aucune | état du serveur et de la base |
 | `POST /api/defis` | aucune | défi pour fabriquer une sous-clé |
-| `POST /api/connexions` | aucune | `{defi, sous_cle}` ; 201 avec le jeton du site |
-| `GET /api/jetons` | session du site | accès en cours du compte |
-| `DELETE /api/jetons/{id}` | session du site | révoque un de ses accès |
+| `POST /api/courriels` | aucune | `{courriel, defi, sous_cle}` ; prouve le compte GW2 et envoie le mail de création ; 202 |
+| `GET /api/jetons` | gestion | accès en cours du compte |
+| `DELETE /api/jetons/{id}` | gestion | révoque un de ses accès |
 | `POST /api/associations` | gestion | code à usage unique pour un appareil |
 | `POST /api/associations/apercu` | aucune | `{code}` ; compte lié, sans consommer le code |
 | `POST /api/associations/echange` | aucune | `{code, appareil}` ; 201 avec le jeton de l'appareil |
 
-Connexion : [memoire/historique.md](../memoire/historique.md). Association : [memoire/programme-pc.md](../memoire/programme-pc.md). Comptes vérifiés, sessions, coffre, combats à classer, droits de lecture et d'envoi, avec leurs routes : [memoire/compte-utilisateur.md](../memoire/compte-utilisateur.md). Tout jeton est lié à un compte et vient du site : la ligne de commande sait seulement les lister et les révoquer.
+Preuve du compte GW2 : [memoire/historique.md](../memoire/historique.md). Association : [memoire/programme-pc.md](../memoire/programme-pc.md). Comptes vérifiés, sessions, coffre, combats à classer, droits de lecture et d'envoi, avec leurs routes : [memoire/compte-utilisateur.md](../memoire/compte-utilisateur.md). Tout jeton est lié à un compte et vient du site : la ligne de commande sait seulement les lister et les révoquer.
 
 Refus d'un envoi : 401 jeton, 403 compte non vérifié ou sans guilde admise, 413 trop gros, 422 pas un log arcdps complet, 429 trop d'envois (`Retry-After`).
 
@@ -62,7 +62,7 @@ curl -H "Authorization: Bearer $JETON" --data-binary @combat.zevtc http://127.0.
 | `BD_FICHIER` | | fichier contenant l'adresse PostgreSQL (`postgres://…`) : à préférer |
 | `BD_ADRESSE` | | la même adresse, en clair dans l'environnement |
 | `DONNEES` | `donnees` (`/donnees` dans l'image) | logs et JSON |
-| `GUILDES` | aucune | identifiants des guildes admises, séparés par des virgules ; vide, la connexion par le site est refusée |
+| `GUILDES` | aucune | identifiants des guildes admises, séparés par des virgules ; vide, aucun compte GW2 ne peut être prouvé, donc aucun compte créé |
 | `JETON_SITE_JOURS` | 30 | durée d'une session du site |
 | `JETON_APPAREIL_JOURS` | 30 | durée d'un appareil, prolongée quand le joueur prouve son appartenance à la guilde sur le site |
 | `DEMANDES_PAR_MIN` | 20 | demandes par minute et par adresse IP, pour les routes sans jeton et les codes d'association |

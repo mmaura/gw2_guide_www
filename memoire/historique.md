@@ -40,7 +40,7 @@ Annoncé au responsable du projet avant de commencer :
 
 ## Preuve du compte GW2
 
-La clé API prouve un compte GW2 et ses guildes, sans connecter le joueur : création du compte, preuve d'appartenance, demande de masquage. Connexion par mot de passe, profil et droits : [compte-utilisateur.md](compte-utilisateur.md). Le code ouvre encore une session avec cette preuve (`POST /api/connexions`) : à retirer, lots 5 et 6 de [a-faire.md](a-faire.md).
+La clé API prouve un compte GW2 et ses guildes, sans connecter le joueur : création du compte, preuve d'appartenance, demande de masquage. Connexion par mot de passe, profil et droits : [compte-utilisateur.md](compte-utilisateur.md). Le site propose encore la connexion par clé, que le serveur ne connaît plus : lot 6 de [a-faire.md](a-faire.md).
 
 **À valider : exception à la règle de la clé API.** La clé enregistrée ne va toujours qu'à `api.guildwars2.com`. Notre serveur reçoit une **sous-clé temporaire**, qui permet seulement de lire les informations générales du compte (`/v2/account` : nom, guildes, monde, date de création, temps de jeu…). Le serveur n'en garde que l'identifiant, le nom et les guildes admises.
 

@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Connexion d'un joueur depuis le site et association de ses appareils.
+// Preuve du compte GW2 d'un joueur et association de ses appareils.
 // Contrats : memoire/historique.md, memoire/programme-pc.md et memoire/compte-utilisateur.md.
 
 const (
@@ -34,7 +34,7 @@ func lireJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 
 func (a *API) ouverte(w http.ResponseWriter) bool {
 	if len(a.config.Guildes) == 0 {
-		erreurCode(w, http.StatusForbidden, "fermee", "la connexion par le site n'est pas ouverte")
+		erreurCode(w, http.StatusForbidden, "fermee", "aucune guilde n'est admise sur ce serveur")
 		return false
 	}
 	return true
@@ -64,16 +64,15 @@ func (a *API) defi(w http.ResponseWriter, r *http.Request) {
 	repondre(w, http.StatusOK, map[string]any{"defi": defi, "permissions": []string{"account"}, "urls": urlsDefi(defi), "expire_le": date(expire)})
 }
 
+// accountProof is the part of a request that proves a GW2 account.
+type accountProof struct {
+	Defi    string `json:"defi"`
+	SousCle string `json:"sous_cle"`
+}
+
 // prouver contrôle la sous-clé reçue et rend le compte GW2 du joueur. En cas de
 // refus, la réponse est déjà faite.
-func (a *API) prouver(w http.ResponseWriter, r *http.Request) (c compteGW2, ok bool) {
-	var q struct {
-		Defi    string `json:"defi"`
-		SousCle string `json:"sous_cle"`
-	}
-	if !a.ouverte(w) || !lireJSON(w, r, &q) {
-		return
-	}
+func (a *API) prouver(w http.ResponseWriter, r *http.Request, q accountProof) (c compteGW2, ok bool) {
 	ctx := r.Context()
 	refuser := func() {
 		erreurCode(w, http.StatusForbidden, "sous_cle", "sous-clé refusée : elle doit répondre au défi, avec la seule permission account")
@@ -120,49 +119,6 @@ func enregistrerCompte(ctx context.Context, tx pgx.Tx, c compteGW2) (id int64, e
 	return
 }
 
-func (a *API) connexion(w http.ResponseWriter, r *http.Request) {
-	g, ok := a.prouver(w, r)
-	if !ok {
-		return
-	}
-	ctx, guildes := r.Context(), a.admises(*g.Guildes)
-	var s sessionOuverte
-	err := pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
-		if len(guildes) == 0 {
-			// Départ constaté pour un compte connu ; un inconnu n'est pas enregistré.
-			var id int64
-			err := tx.QueryRow(ctx, "SELECT id FROM comptes WHERE gw2_id = $1 FOR UPDATE", g.ID).Scan(&id)
-			if errors.Is(err, pgx.ErrNoRows) {
-				return nil
-			} else if err != nil {
-				return err
-			}
-			return a.enregistrerGuildes(ctx, tx, id, nil)
-		}
-		id, err := enregistrerCompte(ctx, tx, g)
-		if err != nil {
-			return err
-		}
-		if err := a.enregistrerGuildes(ctx, tx, id, guildes); err != nil {
-			return err
-		}
-		c, err := verrouiller(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		s, err = a.ouvrirSession(ctx, tx, "cle", c)
-		return err
-	})
-	if err == nil && len(guildes) == 0 {
-		err = errGuilde
-	}
-	if err != nil {
-		a.echec(w, r, err)
-		return
-	}
-	repondre(w, http.StatusCreated, s)
-}
-
 type jetonAffiche struct {
 	ID       int64   `json:"id"`
 	Genre    string  `json:"genre"`
@@ -173,7 +129,6 @@ type jetonAffiche struct {
 	Actuel   bool    `json:"actuel"`
 }
 
-// jetons et revoquer : une session par clé ne voit et ne ferme qu'elle-même.
 func (a *API) jetons(w http.ResponseWriter, r *http.Request) {
 	j := jetonDe(r)
 	liste, err := lister(r.Context(), a.base, func(l ligne) (v jetonAffiche, err error) {
@@ -183,7 +138,7 @@ func (a *API) jetons(w http.ResponseWriter, r *http.Request) {
 		v.CreeLe, v.ExpireLe, v.VuLe, v.Actuel = date(cree), dateOuNul(expire), dateOuNul(vu), v.ID == j.ID
 		return
 	}, `SELECT id, CASE WHEN genre = 'appareil' THEN genre ELSE 'site' END, nom, cree_le, expire_le, vu_le
-		FROM jetons WHERE compte_id = $1 AND ($2 OR id = $3) AND `+jetonActif+" ORDER BY id", j.Compte, j.permet(gestion), j.ID)
+		FROM jetons WHERE compte_id = $1 AND `+jetonActif+" ORDER BY id", j.Compte)
 	if err != nil {
 		a.interne(w, r, err)
 		return
@@ -192,9 +147,8 @@ func (a *API) jetons(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) revoquer(w http.ResponseWriter, r *http.Request) {
-	j := jetonDe(r)
-	res, err := a.base.Exec(r.Context(), "UPDATE jetons SET revoque_le = now() WHERE id = $1 AND compte_id = $2 AND ($3 OR id = $4) AND revoque_le IS NULL",
-		identifiant(r), j.Compte, j.permet(gestion), j.ID)
+	res, err := a.base.Exec(r.Context(), "UPDATE jetons SET revoque_le = now() WHERE id = $1 AND compte_id = $2 AND revoque_le IS NULL",
+		identifiant(r), jetonDe(r).Compte)
 	if err != nil {
 		a.interne(w, r, err)
 	} else if res.RowsAffected() == 0 {

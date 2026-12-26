@@ -107,15 +107,14 @@ type sessionOuverte struct {
 	ExpireLe *string  `json:"expire_le"`
 }
 
-func (a *API) ouvrirSession(ctx context.Context, tx pgx.Tx, genre string, c compte) (sessionOuverte, error) {
-	nom := map[string]string{"cle": "Site, avec la clé API", "mot_de_passe": "Site, avec le mot de passe"}[genre]
-	j, clair, err := creerJeton(ctx, tx, genre, &c.ID, nom, a.config.DureeSite)
+func (a *API) ouvrirSession(ctx context.Context, tx pgx.Tx, c compte) (sessionOuverte, error) {
+	j, clair, err := creerJeton(ctx, tx, "mot_de_passe", &c.ID, "Site, avec le mot de passe", a.config.DureeSite)
 	return sessionOuverte{clair, j.ID, c.Nom, strconv.FormatInt(c.ID, 10), c.Preuve != nil, j.Portees, dateOuNul(j.ExpireLe)}, err
 }
 
 // fermerSessions ferme les sessions du site, sauf une. Les appareils restent.
 func fermerSessions(ctx context.Context, tx pgx.Tx, compte, sauf int64) error {
-	_, err := tx.Exec(ctx, "UPDATE jetons SET revoque_le = now() WHERE compte_id = $1 AND id <> $2 AND genre IN ('cle', 'mot_de_passe') AND revoque_le IS NULL", compte, sauf)
+	_, err := tx.Exec(ctx, "UPDATE jetons SET revoque_le = now() WHERE compte_id = $1 AND id <> $2 AND genre = 'mot_de_passe' AND revoque_le IS NULL", compte, sauf)
 	return err
 }
 
@@ -166,16 +165,17 @@ func (a *API) profil(w http.ResponseWriter, r *http.Request) {
 		a.interne(w, r, err)
 		return
 	}
-	if !j.permet(gestion) {
-		p.Courriel = nil // une clé volée ne donne pas l'adresse
-	}
 	p.Guildes, p.ExpireLe = len(guildes), date(prouveesLe.Add(dureeAppartenance))
 	repondre(w, http.StatusOK, p)
 }
 
-// appartenance prouve de nouveau les guildes d'une session par mot de passe.
+// appartenance prouve de nouveau les guildes du compte connecté.
 func (a *API) appartenance(w http.ResponseWriter, r *http.Request) {
-	g, ok := a.prouver(w, r)
+	var q accountProof
+	if !a.ouverte(w) || !lireJSON(w, r, &q) {
+		return
+	}
+	g, ok := a.prouver(w, r, q)
 	if !ok {
 		return
 	}
@@ -196,28 +196,43 @@ func (a *API) appartenance(w http.ResponseWriter, r *http.Request) {
 	a.profil(w, r)
 }
 
-// demanderCompte envoie le lien qui vérifie une adresse. La réponse part avant
-// toute recherche de l'adresse : ni son contenu ni sa durée ne disent si elle
-// est connue. Seule sa boîte aux lettres l'apprend.
+// demanderCompte prouve un compte GW2, sans session, puis envoie le lien qui
+// vérifie une adresse. La réponse part avant toute recherche de l'adresse : ni
+// son contenu ni sa durée ne disent si elle est connue. Seule sa boîte aux
+// lettres l'apprend.
 func (a *API) demanderCompte(w http.ResponseWriter, r *http.Request) {
 	var q struct {
+		accountProof
 		Courriel string `json:"courriel"`
 	}
-	if !lireJSON(w, r, &q) {
+	if !a.ouverte(w) || !lireJSON(w, r, &q) {
 		return
 	}
-	j := jetonDe(r)
-	if j.Verifie {
-		a.echec(w, r, errDejaVerifie)
-		return
-	}
+	// Checked before the proof, which can be used only once.
 	courriel, ok := a.lireCourriel(w, q.Courriel)
 	if !ok {
 		return
 	}
-	a.expedier(w, r, strconv.FormatInt(*j.Compte, 10), courriel, func(ctx context.Context) (m message, err error) {
+	if !a.facteur.ouvert() {
+		a.echec(w, r, errFerme)
+		return
+	}
+	g, ok := a.prouver(w, r, q.accountProof)
+	if !ok {
+		return
+	}
+	id, err := a.registerUnverified(r.Context(), g)
+	if err != nil {
+		a.echec(w, r, err)
+		return
+	}
+	a.expedier(w, r, strconv.FormatInt(id, 10), courriel, func(ctx context.Context) (m message, err error) {
 		lien := secret("")
-		err = a.avecCompte(ctx, j, func(tx pgx.Tx, c compte) error {
+		err = pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
+			c, err := verrouiller(ctx, tx, id)
+			if err != nil {
+				return err
+			}
 			if c.Preuve != nil {
 				return errDejaVerifie
 			}
@@ -239,6 +254,38 @@ func (a *API) demanderCompte(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	})
+}
+
+// registerUnverified stores a proven GW2 account and its guilds. A verified
+// account is refused and left untouched: only its own session may change it.
+func (a *API) registerUnverified(ctx context.Context, g compteGW2) (id int64, err error) {
+	guilds := a.admises(*g.Guildes)
+	err = pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
+		var verified bool
+		err := tx.QueryRow(ctx, "SELECT id, preuve IS NOT NULL FROM comptes WHERE gw2_id = $1 FOR UPDATE", g.ID).Scan(&id, &verified)
+		known := err == nil
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if verified {
+			return errDejaVerifie
+		}
+		if len(guilds) == 0 {
+			// Départ constaté pour un compte connu ; un inconnu n'est pas enregistré.
+			if known {
+				return a.enregistrerGuildes(ctx, tx, id, nil)
+			}
+			return nil
+		}
+		if id, err = enregistrerCompte(ctx, tx, g); err != nil {
+			return err
+		}
+		return a.enregistrerGuildes(ctx, tx, id, guilds)
+	})
+	if err == nil && len(guilds) == 0 {
+		err = errGuilde
+	}
+	return id, err
 }
 
 // oublier envoie le lien de réinitialisation, avec les mêmes précautions.
@@ -396,7 +443,7 @@ func (a *API) confirmer(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		c.Preuve = &nouvelle
-		s, err = a.ouvrirSession(ctx, tx, "mot_de_passe", c)
+		s, err = a.ouvrirSession(ctx, tx, c)
 		return err
 	})
 	if err == nil && pris {
@@ -448,7 +495,7 @@ func (a *API) entrer(w http.ResponseWriter, r *http.Request) {
 			if c.Preuve == nil || *c.Preuve != connue { // changé pendant le calcul
 				return errIdentifiants
 			}
-			s, err = a.ouvrirSession(ctx, tx, "mot_de_passe", c)
+			s, err = a.ouvrirSession(ctx, tx, c)
 			return err
 		})
 	}

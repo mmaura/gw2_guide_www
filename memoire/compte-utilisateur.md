@@ -1,6 +1,6 @@
 # Compte utilisateur : contrat entre le site et le serveur
 
-**Ce fichier décrit la cible.** Comptes vérifiés, coffre et appareils sont en place, mais le code garde encore la lecture réservée à la guilde et la connexion par clé ; il n'archive et ne masque rien. Lots 2 à 11 de [a-faire.md](a-faire.md).
+**Ce fichier décrit la cible.** Comptes vérifiés, coffre et appareils sont en place, mais le code garde encore la lecture réservée à la guilde ; il n'archive et ne masque rien. La connexion par clé est retirée du serveur, pas encore du site, à adapter au lot 6. Lots 2 à 4 et 6 à 11 de [a-faire.md](a-faire.md).
 
 Clé API dans le navigateur et preuve par sous-clé : [compte-api.md](compte-api.md), [historique.md](historique.md).
 
@@ -105,7 +105,7 @@ Erreurs : `{"erreur", "code"}`. Une session est rendue ainsi : `{jeton, id, comp
 | `POST /api/defis` | aucune | inchangé |
 | `POST /api/appartenance` | gestion | `{defi, sous_cle}` → 200 profil ; 409 `autre_compte` si la clé est celle d'un autre compte GW2 |
 | `GET /api/compte` | gestion | → profil : `{compte_id, compte, verifie, courriel, coffre, connexion, guildes, appartenance_expire_le}` |
-| `POST /api/courriels` | aucune | `{courriel, defi, sous_cle}` → 202 ; 403 `guilde` ; 409 `deja_verifie` |
+| `POST /api/courriels` | aucune | `{courriel, defi, sous_cle}` → 202 `{demande: true}` ; refus : « Créer un compte » |
 | `POST /api/courriels/apercu` | aucune | `{jeton}` → 200 `{courriel, compte, but}`, `but` : `creation` ou `reinitialisation`, sans consommer |
 | `POST /api/courriels/confirmer` | aucune | `{jeton, preuve}` → 201 session par mot de passe |
 | `POST /api/sessions` | aucune | `{courriel, preuve}` → 201 session ; 403 `identifiants` |
@@ -123,6 +123,18 @@ Erreurs : `{"erreur", "code"}`. Une session est rendue ainsi : `{jeton, id, comp
 Dans le profil : `coffre` est un booléen, `connexion` vaut `mot_de_passe`, `guildes` est le nombre de guildes admises du joueur.
 
 Autres codes : `courriel` (400, adresse invalide), `lien` (403, lien inconnu, expiré ou déjà utilisé), `courriel_ferme` (503, envoi de mails non réglé), `non_verifie` (403), `courriel_pris` (409, à la confirmation), et ceux déjà en place.
+
+### Créer un compte
+
+`POST /api/courriels` et `POST /api/appartenance` prennent la même preuve : `defi` rendu par `POST /api/defis`, `sous_cle` fabriquée avec. Refus communs : 400 `requete`, 403 `fermee` (aucune guilde réglée), 403 `defi` (inconnu, expiré ou déjà utilisé), 403 `sous_cle`, 502 `gw2` (API officielle en panne), 429 `debit` avec `Retry-After`.
+
+`POST /api/courriels` contrôle dans cet ordre :
+
+1. 400 `courriel`, puis 503 `courriel_ferme` : le défi n'est pas consommé, il peut resservir.
+2. La preuve. Ensuite, tout nouvel essai demande un nouveau défi et une nouvelle sous-clé.
+3. 409 `deja_verifie`, même sans guilde admise ; rien n'est modifié, un compte vérifié ne change que par sa propre session.
+4. 403 `guilde` : un inconnu n'est pas enregistré, un compte non vérifié déjà connu perd ses guildes.
+5. 429 `debit` : 3 mails par adresse en 15 minutes, 5 demandes par compte GW2 et par heure.
 
 Règles :
 

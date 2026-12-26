@@ -51,9 +51,11 @@ Compte rendu qui regroupe les combats d'une même activité : raid, strike, frac
 - **Rencontre sans combat** : visible de son seul propriétaire jusqu'au premier combat ; sans propriétaire, voir « Rencontre sans propriétaire ».
 - **Propriétaire qui supprime son compte** : ses rencontres sont gardées, dans la limite de la conservation des historiques, et ses jetons de webhook révoqués. Déduit : elles n'ont plus de propriétaire ; voir « Rencontre sans propriétaire ». Il doit passer par là avant de demander l'anonymat.
 - **Nom et description, à une demande d'anonymat** : le nom de compte et les noms de personnages exacts du joueur y sont remplacés automatiquement, dans toutes les rencontres. Il est prévenu que les surnoms peuvent rester.
-- **Ordre des lots** : laissé à notre choix. Retenu : 18 à 25 après le lot 16 et les lots 2 à 4.
+- **Ordre des lots** : laissé à notre choix. Retenu : 18 à 25 après le lot 16 et les lots 2 à 4 et 26.
 
 ## Rencontre sans propriétaire (26 décembre 2026)
+
+**À revoir** : écrit avant la levée de la limitation de guilde ([compte-utilisateur.md](compte-utilisateur.md), « Ouverture à tous les joueurs »). Voir « À trancher ».
 
 - **Validé** : une rencontre encore vide dont le propriétaire a supprimé son compte n'est pas supprimée. Un joueur de la même guilde peut la revendiquer et en devient propriétaire.
 - **Interprétation, annoncée au responsable** :
@@ -61,7 +63,7 @@ Compte rendu qui regroupe les combats d'une même activité : raid, strike, frac
   - il faut un compte vérifié et une appartenance prouvée à la guilde ;
   - le nouveau propriétaire peut modifier et supprimer la rencontre, mais ne supprime toujours que ses propres envois.
 - **Déduit** :
-  - une rencontre vide n'a aucun log, donc aucune guilde connue : une guilde est enregistrée à la création à la main ou par webhook, d'office si le propriétaire n'a qu'une guilde admise, sinon choisie (paramètre du webhook) ;
+  - une rencontre vide n'a aucun log, donc aucune guilde connue : une guilde est enregistrée à la création à la main ou par webhook, d'office si le propriétaire n'a qu'une guilde, sinon choisie (paramètre du webhook), et facultative ;
   - rencontre avec combats : guildes de ses combats, l'une d'elles suffit ;
   - la guilde ne devient pas un critère de rattachement des logs ;
   - une rencontre vide sans propriétaire est visible des membres connectés de sa guilde, sinon personne ne pourrait la revendiquer ;
@@ -83,7 +85,7 @@ Annoncé au responsable le 26 décembre 2026, sans objection de sa part :
 
 - **Lien vers killproof.me réservé aux connectés** : il révèle le nom de compte.
 - **Compteurs pour un visiteur non connecté** : affichés une seule fois, sur le personnage le plus joué de la rencontre, pour ne pas révéler que deux personnages sont au même joueur.
-- Combats tous archivés ou « à classer » : rencontre traitée comme une rencontre sans combat.
+- Combats tous archivés : rencontre traitée comme une rencontre sans combat.
 - Requête killproof après l'importation, en tâche séparée : elle ne la retarde pas et ne la fait pas échouer. Aucun appel pour un joueur anon. Mémoriser aussi 24 h l'absence de profil.
 
 ## À vérifier avant de coder killproof
@@ -93,7 +95,9 @@ Annoncé au responsable le 26 décembre 2026, sans objection de sa part :
 
 ## À trancher
 
-- **Création à la main ou par webhook sans guilde admise** : la rencontre n'aurait aucune guilde, donc ne serait pas revendicable. Recommandé : refuser, comme pour l'envoi d'un log (403 `guilde`).
+- **Qui peut revendiquer une rencontre sans propriétaire** : la règle « même guilde » laisse de côté les joueurs et les combats sans guilde. Proposé : tout compte vérifié qui a participé à l'un de ses combats, sans condition de guilde.
+- **Rôle de la guilde d'une rencontre** : simple étiquette, comme pour un combat, ou condition pour revendiquer et pour voir une rencontre vide sans propriétaire. Proposé : simple étiquette. Une rencontre vide, sans participant connu, ne serait alors ni visible ni revendicable après la suppression du compte : à concilier avec ce qui est validé plus haut.
+- **Création sans guilde** : permise, la guilde n'étant plus une condition d'accès. Reste à décider sa revendication (points précédents) et sa conservation ([compte-utilisateur.md](compte-utilisateur.md), « À trancher »).
 - **Nom saisi après la demande d'anonymat** : le remplacement ne porte que sur les textes existants. Recommandé : à chaque saisie, remplacer aussi les noms de compte dont l'empreinte est celle d'un joueur anon ; ses personnages ne sont plus reconnaissables.
 
 Lots de développement : 18 à 25 de [a-faire.md](a-faire.md#lots-18-à-25-rencontres-pve).

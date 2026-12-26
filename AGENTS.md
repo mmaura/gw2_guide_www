@@ -57,7 +57,7 @@ Ne lire que le fichier utile, sans l'importer ici.
 - Ce dépôt est public : aucune donnée personnelle, aucun mot de passe, aucun chemin propre à un ordinateur.
 - Ne pas faire de commit ni de push sans demande du responsable du projet. Exception : les tâches cloud des lots 16 et 17, sur les seules branches `lot-16-anglais` et `lot-17-traduction` (`memoire/a-faire.md`).
 - Un log de combat contient les noms de compte de tout le groupe : ni log, ni extrait, ni base dans le dépôt.
-- Variables d'environnement : **toutes en anglais**, globales au projet, sans préfixe par fonction (`GUILDS`, `SITE_URL`, `SMTP_HOST`…).
+- Variables d'environnement : **toutes en anglais**, globales au projet, sans préfixe par fonction (`SITE_URL`, `SMTP_HOST`, `DATA_DIR`…).
 - Noter ici ou dans `memoire/` les décisions durables et les commandes du projet dès qu'elles existent.
 
 ## Décidé (25 et 26 décembre 2026)
@@ -66,7 +66,7 @@ Ne lire que le fichier utile, sans l'importer ici.
 - **Historiques visibles par tout le monde, sans clé API ni compte** (pas encore codé, comme les deux points suivants). Noms de compte visibles seulement des visiteurs connectés à un compte de notre serveur. Aucun téléchargement du log d'origine. Un joueur sans compte peut se faire remplacer par « anon », définitivement pour les combats passés ; s'il a un compte, il doit d'abord le supprimer. Conservation limitée sans compte actif. Voir `memoire/compte-utilisateur.md`.
 - Une seule connexion, par mail et mot de passe. La clé API ne connecte pas : elle affiche des informations (succès, points de maîtrise) et prouve un compte GW2.
 - Pas d'administration : ni rôle, ni jeton, ni envoi à part. Tâches du serveur en ligne de commande.
-- Envoi de logs : compte vérifié obligatoire. Un log appartient à la guilde représentée en jeu par son expéditeur.
+- Envoi de logs : compte vérifié obligatoire, **sans condition de guilde** (pas encore codé). La guilde n'est qu'une étiquette facultative du combat. Garde-fous contre les abus requis avant la mise en ligne. Voir `memoire/compte-utilisateur.md`.
 - Killproofs : exclusion levée le 26 décembre 2026. Compteurs killproof.me intégrés aux rencontres PVE (pas encore codé), voir `memoire/rencontres.md`.
 - Les pages `statut.md` ne sont pas publiées et leurs liens sont retirés.
 - Règles de la clé API, licence (`LICENSE` et `NOTICE.md`) : voir `memoire/compte-api.md` et `memoire/recherche-pdf-licence.md`.
@@ -75,6 +75,7 @@ Ne lire que le fichier utile, sans l'importer ici.
 
 ## À décider avec le responsable du projet
 
+- Ouverture à toutes les guildes (quotas, appareils, conservation) : « À trancher » dans `memoire/compte-utilisateur.md`.
 - Rencontres PVE : « À trancher » dans `memoire/rencontres.md`.
 - Contenu de la signature des PDF.
 - Relance de la génération sur K3S : le workflow GitHub Actions prévu dans `memoire/guides.md` est à revoir.

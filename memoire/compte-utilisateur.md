@@ -1,6 +1,6 @@
 # Compte utilisateur : contrat entre le site et le serveur
 
-**Ce fichier décrit la cible.** Comptes vérifiés, coffre et appareils sont en place, mais le code garde encore la lecture réservée à la guilde ; il n'archive et ne masque rien. Lots 2 à 4 et 7 à 11 de [a-faire.md](a-faire.md).
+**Ce fichier décrit la cible.** Comptes vérifiés, coffre et appareils sont en place, mais le code réserve encore l'inscription, l'envoi et la lecture aux guildes admises (`GUILDS`) ; il n'archive et ne masque rien. Lots 2 à 4, 7 à 11, 26 et 27 de [a-faire.md](a-faire.md).
 
 Clé API dans le navigateur et preuve par sous-clé : [compte-api.md](compte-api.md), [historique.md](historique.md).
 
@@ -16,12 +16,30 @@ Clé API dans le navigateur et preuve par sous-clé : [compte-api.md](compte-api
 
 Le 26 décembre 2026 :
 
-- **Un log appartient à la guilde que son expéditeur représente en jeu pendant le combat** (`guildID` d'Elite Insights), si elle est admise et s'il en était membre prouvé à l'envoi.
-- S'il en représentait une autre, il choisit sur le site parmi les guildes admises dont il est membre. S'il n'y en a qu'une, elle est prise d'office.
-- L'accès d'un PC dure 30 jours, prolongés à chaque preuve d'appartenance sur le site.
+- **Étiquette de guilde d'un log** : la guilde que son expéditeur représente en jeu pendant le combat (`guildID` d'Elite Insights), s'il en était membre prouvé à l'envoi. Facultative : « Ouverture à tous les joueurs ».
+- S'il n'en représentait aucune des siennes, il peut choisir sur le site parmi les guildes dont il est membre. S'il n'y en a qu'une, elle est prise d'office.
+- L'accès d'un PC dure 30 jours. Prolongation : « À trancher ».
 - **Une seule connexion : adresse mail et mot de passe.** La clé API ne connecte pas. Elle affiche des informations (succès…) et prouve un compte GW2 et ses guildes : à la création du compte, puis pour rester actif.
 - **Pas d'administration** : ni rôle, ni jeton, ni envoi à part. Le responsable du projet est un utilisateur comme les autres ; les tâches du serveur se font en ligne de commande.
-- Les guildes autorisées et le serveur de mails se règlent par variables d'environnement : [serveur/LISEZMOI.md](../serveur/LISEZMOI.md).
+- Le serveur de mails se règle par variables d'environnement : [serveur/LISEZMOI.md](../serveur/LISEZMOI.md).
+
+## Ouverture à tous les joueurs (décidé le 26 décembre 2026, à faire)
+
+- **La limitation de guilde est levée.** Tout joueur ayant un compte vérifié (mail confirmé et compte GW2 prouvé par la clé) peut s'inscrire, associer un PC et envoyer des logs, quelle que soit sa guilde, ou sans guilde. La preuve du compte GW2 reste obligatoire.
+- La guilde est une **étiquette facultative** du combat (classement, filtre futur), jamais une condition d'accès ni de visibilité. Un combat sans guilde est visible comme les autres ; ne pas le classer n'est pas une anomalie.
+- La liste `GUILDS` disparaît, sans remplaçant.
+- **Exigé avant la mise en ligne** : garde-fous contre les abus, absents du code (lot 27 de [a-faire.md](a-faire.md)). **Recommandé** : que le remplacement par « anon » soit prêt aussi (lots 10 et 11).
+- **Vérifié dans le code** : aujourd'hui, `GUILDS` vide ferme le serveur (`serveur/comptes.go`, `ouverte`) et un combat sans guilde est caché à tous (`serveur/acces.go`, `combatVisible`). Aucune migration obligatoire : `envois.guilde_id` accepte déjà l'absence de guilde.
+- **Déduit, à confirmer** : toutes les guildes du compte GW2 sont enregistrées, puisqu'il n'y a plus de liste pour les filtrer. Le dire au joueur.
+
+### À trancher
+
+Propositions, rien n'est décidé :
+
+- **Quotas et seuils** : envois et volume par compte, nombre d'appareils, taille de la file, espace disque minimal. Aucune valeur choisie.
+- **Prolongation des appareils** : elle dépend aujourd'hui de la preuve d'appartenance. Proposé : prolonger à chaque envoi accepté, tant que le compte est vérifié et non bloqué. En attendant, la preuve du compte GW2 prolonge, avec ou sans guilde.
+- **Conservation** : prévue par guilde active. Recommandé : par compte actif, celui de l'un des expéditeurs du combat ; définir alors ce qui rend un compte actif (preuve par la clé, connexion ou envoi).
+- **Rencontres** : revendication et rôle de la guilde, [rencontres.md](rencontres.md), « À trancher ».
 
 ## Lecture publique (décidé le 26 décembre 2026, à faire)
 
@@ -29,7 +47,7 @@ Le 26 décembre 2026 :
 - **Noms** : personnages affichés à tous. Noms de compte visibles seulement des visiteurs connectés à un compte de notre serveur ; un appareil ne les voit pas.
 - Le masquage se fait dans la réponse du serveur, pas à l'affichage. Un cache distingue les deux versions.
 - **Téléchargement du log d'origine bloqué pour tout le monde**, connecté ou non.
-- Combats « à classer » non visibles du public.
+- Combats sans guilde ou « à classer » visibles comme les autres.
 - Pages de combat non indexées par les moteurs de recherche. Liste et combat sont la même page `/historique/` : la liste ne l'est donc pas non plus.
 - Limite de requêtes par visiteur et cache des combats acceptés ; valeurs à régler pendant le développement.
 
@@ -54,9 +72,11 @@ Demande d'anonymat et suppression de compte sont **deux démarches distinctes** 
 - Preuve : le mot de passe.
 - Combats, envois et rencontres sont gardés, dans la limite de « Conservation des historiques ». Le joueur n'est **pas** anonyme pour autant.
 - Ses jetons de webhook sont révoqués (à faire, lot 24).
-- Ses rencontres, vides comprises, n'ont plus de propriétaire : un joueur de la même guilde peut les revendiquer. Conditions, et ce qui est validé ou interprété : [rencontres.md](rencontres.md), « Rencontre sans propriétaire ».
+- Ses rencontres, vides comprises, n'ont plus de propriétaire : un joueur de la même guilde peut les revendiquer (à revoir avec la levée de la limitation). Conditions, et ce qui est validé ou interprété : [rencontres.md](rencontres.md), « Rencontre sans propriétaire ».
 
 ## Conservation des historiques (décidé le 26 décembre 2026, à faire)
+
+**À revoir avant de coder** : règles écrites avant la levée de la limitation de guilde. Par guilde ou par compte : « À trancher », plus haut.
 
 - **Compte actif pour une guilde** : compte vérifié dont l'appartenance à cette guilde a été prouvée depuis 30 jours au plus.
 - **Sans aucun compte actif pour la guilde** : archivage 90 jours, puis suppression définitive. Personne ne lit les archives. Tout est restauré dès qu'un membre actif revient pendant ces 90 jours.
@@ -70,13 +90,13 @@ Demande d'anonymat et suppression de compte sont **deux démarches distinctes** 
 ## Choisi par nous, à valider
 
 - Même choix pour un expéditeur qui ne représentait aucune guilde, ou absent du log (nom de compte changé depuis, par exemple).
-- Guildes possibles : admises, dont il était membre à l'envoi **et** l'est encore. En attendant son choix, le log est « à classer ». S'il ne reste qu'une guilde possible, elle est prise d'office ; s'il n'en reste aucune, rien n'est demandé.
+- Guildes possibles : celles dont il était membre à l'envoi **et** l'est encore. En attendant son choix, facultatif, le log est « à classer ». S'il ne reste qu'une guilde possible, elle est prise d'office ; s'il n'en reste aucune, rien n'est demandé.
 - Le choix est définitif, et propre à chaque expéditeur d'un même fichier.
-- Nom de compte et guildes de l'expéditeur sont figés à l'envoi. S'il part ensuite ou supprime son compte, sa guilde garde le combat, dans la limite de « Conservation des historiques ». Un log pas encore converti n'a pas de guilde.
-- Un combat appartient aux guildes de tous ses logs. Un fichier déjà connu, envoyé par un autre joueur, suit la même règle avec la guilde de ce joueur. Renvoyé par le même joueur, il n'est réexaminé que s'il n'avait pas de guilde.
+- Nom de compte et guildes de l'expéditeur sont figés à l'envoi. S'il part ensuite ou supprime son compte, le combat garde son étiquette, dans la limite de « Conservation des historiques ». Un log pas encore converti n'a pas de guilde.
+- Un combat porte les guildes de tous ses logs. Un fichier déjà connu, envoyé par un autre joueur, suit la même règle avec la guilde de ce joueur. Renvoyé par le même joueur, il n'est réexaminé que s'il n'avait pas de guilde.
 - La guilde représentée par chaque joueur du log est gardée en base telle quelle : la règle peut changer sans reconvertir.
-- Un joueur parti sans repasser par le site peut encore envoyer à son ancienne guilde, s'il la représente encore ou s'il n'avait qu'elle, jusqu'à la fin de l'accès de son PC (30 jours).
-- L'appartenance aux guildes vaut 30 jours, puis doit être prouvée de nouveau avec la clé. Le site le fait seul si le joueur est connecté et si la clé est dans le navigateur.
+- Un joueur parti sans repasser par le site peut encore donner l'étiquette de son ancienne guilde à ses combats, s'il la représente encore ou s'il n'avait qu'elle, jusqu'à sa prochaine preuve.
+- L'appartenance aux guildes vaut 30 jours, puis doit être prouvée de nouveau avec la clé. Elle ne sert plus qu'au classement et, selon « À trancher », à la conservation et aux rencontres. Le site le fait seul si le joueur est connecté et si la clé est dans le navigateur.
 - L'adresse mail est gardée en clair : il faut pouvoir y écrire. Le dire au joueur.
 - Clé sur le serveur : une copie de travail reste dans le navigateur jusqu'à la déconnexion.
 - Mot de passe oublié : la clé chiffrée est perdue et effacée, le joueur la saisit de nouveau.
@@ -107,7 +127,7 @@ Le mot de passe ne quitte jamais le navigateur. Le serveur ne garde de la preuve
 
 Prouver un compte GW2 par la clé n'ouvre pas de session et ne donne aucun jeton : [historique.md](historique.md), « Preuve du compte GW2 ».
 
-Quand il ne reste au joueur **aucune** guilde admise, ses appareils sont révoqués. Sa session garde la gestion du profil ; envoyer et associer un appareil y répondent 403 `guilde`.
+N'avoir aucune guilde ne révoque rien et ne refuse rien (à faire, lot 26 : le code révoque encore les appareils et répond 403 `guilde`).
 
 ## API
 
@@ -129,32 +149,31 @@ Erreurs : `{"erreur", "code"}`. Une session est rendue ainsi : `{jeton, id, comp
 | `GET /api/jetons`, `DELETE /api/jetons/{id}` | gestion | accès en cours du compte ; en fermer un |
 | `POST /api/associations` | gestion | inchangé |
 | `GET /api/combats`, `/api/combats/{id}`, `/api/combats/{id}/details` | facultative | combats publics ; `compte` des joueurs seulement avec une session `mot_de_passe` ; 410 `archive` |
-| `GET /api/classements` | gestion | → `{total, combats: [{log_id, boss_id, boss_nom, resultat, debut, duree_ms, guildes}]}`, les 100 plus récents ; `guildes` : identifiants possibles, au moins deux ; 403 `appartenance` ou `guilde` |
-| `POST /api/classements` | gestion | `{logs: [log_id…], guilde}`, 100 au plus → 200 `{classes}` ; 409 `classement` si un seul ne peut pas l'être, et rien n'est alors classé ; 403 `appartenance` ou `guilde` |
+| `GET /api/classements` | gestion | → `{total, combats: [{log_id, boss_id, boss_nom, resultat, debut, duree_ms, guildes}]}`, les 100 plus récents ; `guildes` : identifiants possibles, au moins deux ; liste vide sans guilde ; 403 `appartenance` |
+| `POST /api/classements` | gestion | `{logs: [log_id…], guilde}`, 100 au plus → 200 `{classes}` ; 409 `classement` si un seul ne peut pas l'être, et rien n'est alors classé ; 403 `appartenance` |
 | `GET /api/logs/{id}` | envoi | état d'un log ; un appareil : ses logs ; le site : ceux de son compte |
 
-Dans le profil : `coffre` est un booléen, `connexion` vaut `mot_de_passe`, `guildes` est le nombre de guildes admises du joueur.
+Dans le profil : `coffre` est un booléen, `connexion` vaut `mot_de_passe`, `guildes` est le nombre de guildes du joueur.
 
 Autres codes : `courriel` (400, adresse invalide), `lien` (403, lien inconnu, expiré ou déjà utilisé), `courriel_ferme` (503, envoi de mails non réglé), `non_verifie` (403), `courriel_pris` (409, à la confirmation), et ceux déjà en place.
 
 ### Créer un compte
 
-`POST /api/courriels` et `POST /api/appartenance` prennent la même preuve : `defi` rendu par `POST /api/defis`, `sous_cle` fabriquée avec. Refus communs : 400 `requete`, 403 `fermee` (aucune guilde réglée), 403 `defi` (inconnu, expiré ou déjà utilisé), 403 `sous_cle`, 502 `gw2` (API officielle en panne), 429 `debit` avec `Retry-After`.
+`POST /api/courriels` et `POST /api/appartenance` prennent la même preuve : `defi` rendu par `POST /api/defis`, `sous_cle` fabriquée avec. Refus communs : 400 `requete`, 403 `defi` (inconnu, expiré ou déjà utilisé), 403 `sous_cle`, 502 `gw2` (API officielle en panne), 429 `debit` avec `Retry-After`.
 
 `POST /api/courriels` contrôle dans cet ordre :
 
 1. 400 `courriel`, puis 503 `courriel_ferme` : le défi n'est pas consommé, il peut resservir.
 2. La preuve. Ensuite, tout nouvel essai demande un nouveau défi et une nouvelle sous-clé.
-3. 409 `deja_verifie`, même sans guilde admise ; rien n'est modifié, un compte vérifié ne change que par sa propre session.
-4. 403 `guilde` : un inconnu n'est pas enregistré, un compte non vérifié déjà connu perd ses guildes.
-5. 429 `debit` : 3 mails par adresse en 15 minutes, 5 demandes par compte GW2 et par heure.
+3. 409 `deja_verifie` ; rien n'est modifié, un compte vérifié ne change que par sa propre session.
+4. 429 `debit` : 3 mails par adresse en 15 minutes, 5 demandes par compte GW2 et par heure.
 
 Règles :
 
 - `/api/courriels` et `/api/oublis` répondent pareil, et aussi vite, que l'adresse soit connue ou non. Une adresse déjà prise reçoit un mail qui le dit. Une connexion avec une adresse inconnue coûte le même calcul.
 - Lien du mail : `<SITE_URL>/compte/#lien=<jeton>`, 24 heures à la création, 1 heure à la réinitialisation, une seule fois. Il est dans le fragment, retiré dès sa lecture, et n'agit pas sans action du joueur. La page affiche le compte GW2 concerné : on peut avoir saisi l'adresse d'un autre.
 - Une nouvelle demande annule le lien précédent du même compte, même si l'adresse demandée est déjà prise : sinon, l'ancien lien le révélerait.
-- Seules les guildes admises du joueur sont enregistrées, pas les autres. Envoyer des logs ne demande pas une preuve de moins de 30 jours.
+- Envoyer des logs ne demande pas une preuve de moins de 30 jours.
 - Réinitialiser efface le coffre et ferme toutes les sessions du site. Changer de mot de passe remplace le coffre dans la même transaction (`coffre` nul : effacé) et ferme les autres sessions.
 - Supprimer le compte efface adresse, empreinte, coffre et guildes, et ferme tous les accès. La ligne `comptes` redevient un compte non vérifié, qui garde le nom. Règles : « Suppression du compte ».
 - Débit limité par IP, et par adresse mail pour les connexions et les mails.
@@ -165,7 +184,7 @@ Règles :
 **Demandé et décidé** (26 décembre 2026) : un compte est créé systématiquement depuis `GW2_API_KEY` et `FIRST_MAIL` de `.env.local`, avec un mot de passe aléatoire lisible dans le journal du serveur jusqu'à son changement. Serveur local seulement. Usage : [serveur/LISEZMOI.md](../serveur/LISEZMOI.md). Code : `serveur/initial_account.go`.
 
 - `local.sh lancer` fabrique une sous-clé de 5 minutes (permission `account`, limitée à `/v2/tokeninfo` et `/v2/account`). Le serveur reçoit l'adresse et la sous-clé par un fichier (`INITIAL_ACCOUNT_FILE`), jamais la clé. Aucune route HTTP.
-- Compte GW2 et guildes admises vérifiés comme pour toute création, mais sans mail : l'adresse n'est pas confirmée.
+- Compte GW2 vérifié comme pour toute création, mais sans mail : l'adresse n'est pas confirmée.
 - `comptes.initial_password` dit que le mot de passe est encore celui du journal. Il n'est pas gardé en clair : chaque démarrage en tire un autre, même sans sous-clé valable, efface le coffre et ferme les sessions du site, comme une réinitialisation. Les appareils restent.
 - Changement, réinitialisation, détachement et suppression retirent l'indicateur. Changer pour le même mot de passe ne le retire pas.
 - Un mot de passe choisi n'est jamais remplacé, que le compte soit trouvé par l'adresse ou par le compte GW2. Tant qu'il est initial, une nouvelle valeur de `FIRST_MAIL` corrige l'adresse.
@@ -175,7 +194,7 @@ Règles :
 
 ## Risques connus
 
-- Une clé API volée à un joueur **sans** compte vérifié permet de créer ce compte avec une autre adresse, donc d'envoyer des logs. Remède : supprimer la clé chez ArenaNet, puis `compte detacher` sur le serveur.
+- Une clé API volée à un joueur **sans** compte vérifié permet de créer ce compte avec une autre adresse, donc d'envoyer des logs. La levée de la limitation de guilde étend ce risque à tous les joueurs. Remède : supprimer la clé chez ArenaNet, puis `compte detacher` sur le serveur.
 - Une clé API volée permet de demander l'anonymat d'un joueur **sans** compte, sans retour possible pour les combats passés. Elle ne permet ni de masquer un joueur qui a un compte, ni de supprimer des rencontres. L'adresse IP n'étant pas gardée, rien n'aide à en retrouver l'auteur.
 - Déduit : un compte créé avec une clé volée empêche aussi le vrai joueur de demander l'anonymat, et le rend de nouveau visible s'il était anon. Même remède : `compte detacher`.
 - Qui connaît l'adresse d'un joueur peut gêner sa connexion en épuisant la limite d'essais. Ces limites sont propres à chaque exemplaire du serveur et repartent à zéro à son redémarrage.
@@ -185,5 +204,5 @@ Règles :
 ## À vérifier
 
 - Parcours entier avec la vraie API et un vrai fournisseur de mails (réception, indésirables, port 465), dans Firefox et Safari, et en iframe.
-- Classement avec un vrai joueur membre de deux guildes admises, et noms de guildes lus chez ArenaNet.
+- Classement avec un vrai joueur membre de deux guildes, et noms de guildes lus chez ArenaNet.
 - Vitesse de la liste avec beaucoup de combats.

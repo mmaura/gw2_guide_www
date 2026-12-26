@@ -1,4 +1,4 @@
-//! Association à un serveur. Contrat : memoire/historique.md. La demande vient
+//! Association à un serveur. Contrat : memoire/programme-pc.md. La demande vient
 //! du site, par le port local ; seule la fenêtre du programme peut la confirmer.
 
 use std::sync::Arc;

@@ -18,7 +18,7 @@ npm test          # lance les tests
 
 `serveur/` reçoit les logs de combat arcdps et en tire l'historique. Voir [serveur/LISEZMOI.md](serveur/LISEZMOI.md).
 
-`gw2_arcdps_loader/` est le programme du PC qui envoie ces logs, pour Windows et Linux. Voir [gw2_arcdps_loader/LISEZMOI.md](gw2_arcdps_loader/LISEZMOI.md).
+`gw2_arcdps_loader/` est le programme du PC qui envoie ces logs, pour Windows et Linux (version Mac à faire). Voir [gw2_arcdps_loader/LISEZMOI.md](gw2_arcdps_loader/LISEZMOI.md).
 
 ## Clé API et compte
 

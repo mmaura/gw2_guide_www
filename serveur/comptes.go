@@ -15,7 +15,7 @@ import (
 )
 
 // Connexion d'un joueur depuis le site et association de ses appareils.
-// Contrats : memoire/historique.md et memoire/compte-utilisateur.md.
+// Contrats : memoire/historique.md, memoire/programme-pc.md et memoire/compte-utilisateur.md.
 
 const (
 	dureeDefi = 5 * time.Minute

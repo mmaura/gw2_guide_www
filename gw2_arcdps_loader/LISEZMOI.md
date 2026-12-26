@@ -1,6 +1,6 @@
 # gw2_arcdps_loader
 
-Tourne sur le PC du joueur, sous Windows ou Linux : il surveille le dossier de logs d'arcdps et envoie chaque combat fini au [serveur d'historique](../serveur/LISEZMOI.md). Un seul fichier à lancer, écrit en Rust, avec une icône dans la zone de notification et ses propres fenêtres.
+Tourne sur le PC du joueur, sous Windows ou Linux (version Mac à faire) : il surveille le dossier de logs d'arcdps et envoie chaque combat fini au [serveur d'historique](../serveur/LISEZMOI.md). Un seul fichier à lancer, écrit en Rust, avec une icône dans la zone de notification et ses propres fenêtres.
 
 ```bash
 sh gw2_arcdps_loader/construire.sh           # tests, puis dist/ : les deux exécutables et SHA256SUMS

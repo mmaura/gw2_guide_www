@@ -1,5 +1,5 @@
 //! Programme du PC : surveille le dossier de logs d'arcdps et envoie chaque
-//! combat fini au serveur d'historique. Contrat : memoire/historique.md.
+//! combat fini au serveur d'historique. Contrat : memoire/programme-pc.md.
 #![windows_subsystem = "windows"]
 
 mod archive;

@@ -47,7 +47,7 @@ Jeton dans `Authorization: Bearer <jeton>`, avec la portée indiquée. Erreur : 
 | `POST /api/associations/apercu` | aucune | `{code}` ; compte lié, sans consommer le code |
 | `POST /api/associations/echange` | aucune | `{code, appareil}` ; 201 avec le jeton de l'appareil |
 
-Connexion et association : [memoire/historique.md](../memoire/historique.md). Comptes vérifiés, sessions, coffre, combats à classer, droits de lecture et d'envoi, avec leurs routes : [memoire/compte-utilisateur.md](../memoire/compte-utilisateur.md). Un jeton créé en ligne de commande n'a pas de compte : il lit tout, et ses logs, sans guilde, restent invisibles sur le site.
+Connexion : [memoire/historique.md](../memoire/historique.md). Association : [memoire/programme-pc.md](../memoire/programme-pc.md). Comptes vérifiés, sessions, coffre, combats à classer, droits de lecture et d'envoi, avec leurs routes : [memoire/compte-utilisateur.md](../memoire/compte-utilisateur.md). Un jeton créé en ligne de commande n'a pas de compte : il lit tout, et ses logs, sans guilde, restent invisibles sur le site.
 
 Refus d'un envoi : 401 jeton, 403 compte non vérifié ou sans guilde admise, 413 trop gros, 422 pas un log arcdps complet, 429 trop d'envois (`Retry-After`).
 

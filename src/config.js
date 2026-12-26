@@ -7,5 +7,5 @@ export const HOTES_IFRAME = ["https://vote-guilde.uberjoe01.workers.dev"];
 // PUBLIC_API ; vide, la fonction Historique reste « à venir ».
 export const HISTORIQUE_API = import.meta.env.PUBLIC_API ?? (import.meta.env.DEV ? "http://127.0.0.1:8787" : "");
 
-// Port de gw2_arcdps_loader, le programme du PC du joueur (memoire/historique.md). Ne plus le changer une fois publié.
+// Port de gw2_arcdps_loader, le programme du PC du joueur (memoire/programme-pc.md). Ne plus le changer une fois publié.
 export const PORT_PROGRAMME = 28787;

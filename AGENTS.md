@@ -18,11 +18,14 @@ Ne lire que le fichier utile, sans l'importer ici.
 
 | Tâche | Fichier |
 |---|---|
+| **Développer : lots prêts à confier, points à trancher** | [memoire/a-faire.md](memoire/a-faire.md) |
 | Récupérer, convertir ou publier les guides | [memoire/guides.md](memoire/guides.md) |
 | Routes, paramètres, nouvelle fonction, iframe | [memoire/architecture.md](memoire/architecture.md) |
-| Compte utilisateur, mot de passe, chiffrement, droits de lecture et d'envoi | [memoire/compte-utilisateur.md](memoire/compte-utilisateur.md) |
+| Compte utilisateur, mot de passe, chiffrement, droit d'envoi, conservation des historiques | [memoire/compte-utilisateur.md](memoire/compte-utilisateur.md) |
 | Clé API, succès, tableau de bord | [memoire/compte-api.md](memoire/compte-api.md) |
-| Historique des combats, serveur de logs, gw2_arcdps_loader (programme du PC), Elite Insights | [memoire/historique.md](memoire/historique.md) |
+| Historique : serveur de logs, Elite Insights, preuve du compte GW2 par la clé | [memoire/historique.md](memoire/historique.md) |
+| gw2_arcdps_loader (programme du PC), association d'un PC | [memoire/programme-pc.md](memoire/programme-pc.md) |
+| Liste et rendu des combats | [memoire/rendu-combats.md](memoire/rendu-combats.md) |
 | Identifiants attendus dans les fiches (`donnees.json`) | [memoire/donnees-fiches.md](memoire/donnees-fiches.md) |
 | Recherche, PDF, impression, licence, droits | [memoire/recherche-pdf-licence.md](memoire/recherche-pdf-licence.md) |
 | Couleurs, composants, réglages de l'iframe | [THEME-GUILDE.md](THEME-GUILDE.md) |
@@ -30,6 +33,12 @@ Ne lire que le fichier utile, sans l'importer ici.
 ## Méthode de travail
 
 - La session principale coordonne : elle échange avec le responsable du projet et délègue les actions à des sous-agents, sans les faire elle-même, contrôles et captures compris.
+- Après un retour du responsable, lancer un agent neuf avec une note courte (état, fichiers, reste à faire) ; ne pas réveiller l'ancien.
+- Découper les tâches en lots d'environ 25 appels d'outils (repère choisi par nous, pas mesuré). Au bout du lot, ou vers 150 000 tokens de contexte, l'agent s'arrête et rend une note de relais ; un agent neuf continue.
+- Lire les passages utiles (`grep`, `sed -n`), pas les fichiers entiers ; ne pas relire ce fichier, déjà chargé. Filtrer les sorties de build et de tests : échecs et totaux.
+- Modifier un fichier existant avec Edit, sans le réécrire en entier.
+- Avant une fonction coûteuse, faire valider son utilité et les choix techniques (langage, dépendances) par le responsable.
+- Captures et contrôles d'affichage : `scripts/captures.mjs`, ne pas réécrire de script de navigateur.
 - Écrire un script quand il économise du contexte. Sa sortie est courte : totaux et anomalies, pas de listes complètes.
 - Garder ce fichier court : les détails vont dans `memoire/`, une information à un seul endroit.
 - Distinguer dans `memoire/` ce qui est demandé, vérifié et recommandé.
@@ -49,9 +58,11 @@ Ne lire que le fichier utile, sans l'importer ici.
 
 ## Décidé (25 et 26 décembre 2026)
 
-- Historique : hébergé par nous avec Elite Insights, sans `dps.report`, base PostgreSQL. Programme du PC : `gw2_arcdps_loader`, en Rust, avec icône de notification et ses propres fenêtres. Liste et rendu des combats en place, à valider ; bilan par boss et déploiement à faire. Voir `memoire/historique.md`.
-- Comptes utilisateur : lecture avec la seule clé API, envoi de logs avec un compte vérifié (mail et mot de passe). Un log appartient à la guilde représentée en jeu par son expéditeur. Voir `memoire/compte-utilisateur.md`.
-- Clé API : succès et points de maîtrise affichés dans les guides. Tableau de bord à faire.
+- Historique : hébergé par nous avec Elite Insights, sans `dps.report`, base PostgreSQL. Programme du PC : `gw2_arcdps_loader`, en Rust, avec icône de notification et ses propres fenêtres. Liste et rendu des combats en place, à valider. Voir `memoire/historique.md`, `programme-pc.md` et `rendu-combats.md`.
+- **Historiques visibles par tout le monde, sans clé API ni compte** (pas encore codé, comme les deux points suivants). Noms de compte visibles seulement des visiteurs connectés à un compte de notre serveur. Aucun téléchargement du log d'origine. Un joueur peut se faire remplacer par « anon », définitivement. Conservation limitée sans compte actif. Voir `memoire/compte-utilisateur.md`.
+- Une seule connexion, par mail et mot de passe. La clé API ne connecte pas : elle affiche des informations (succès, points de maîtrise) et prouve un compte GW2.
+- Pas d'administration : ni rôle, ni jeton, ni envoi à part. Tâches du serveur en ligne de commande.
+- Envoi de logs : compte vérifié obligatoire. Un log appartient à la guilde représentée en jeu par son expéditeur.
 - Killproofs : non inclus, sans intérêt pour ce projet. Ne pas les reproposer.
 - Les pages `statut.md` ne sont pas publiées et leurs liens sont retirés.
 - Règles de la clé API, licence (`LICENSE` et `NOTICE.md`) : voir `memoire/compte-api.md` et `memoire/recherche-pdf-licence.md`.
@@ -60,5 +71,6 @@ Ne lire que le fichier utile, sans l'importer ici.
 
 ## À décider avec le responsable du projet
 
+- Masquage d'un joueur : questions en tête du lot 10 de `memoire/a-faire.md`, à lui poser avant de coder ce lot.
 - Contenu de la signature des PDF.
 - Relance de la génération sur K3S : le workflow GitHub Actions prévu dans `memoire/guides.md` est à revoir.

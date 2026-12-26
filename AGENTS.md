@@ -28,6 +28,7 @@ Ne lire que le fichier utile, sans l'importer ici.
 | Liste et rendu des combats | [memoire/rendu-combats.md](memoire/rendu-combats.md) |
 | Identifiants attendus dans les fiches (`donnees.json`) | [memoire/donnees-fiches.md](memoire/donnees-fiches.md) |
 | Recherche, PDF, impression, licence, droits | [memoire/recherche-pdf-licence.md](memoire/recherche-pdf-licence.md) |
+| Écrire du code : langue des noms, variables d'environnement, textes traduisibles | [memoire/conventions.md](memoire/conventions.md) |
 | Couleurs, composants, réglages de l'iframe | [THEME-GUILDE.md](THEME-GUILDE.md) |
 
 ## Méthode de travail
@@ -45,15 +46,16 @@ Ne lire que le fichier utile, sans l'importer ici.
 
 ## Règles
 
-- Écrire en français l'interface du site et la documentation.
+- Documentation en français. Interface en français par défaut, mais **traduisible** : site, serveur et programme du PC doivent pouvoir servir en plusieurs langues, donc aucun nouveau texte affiché en dur dans la logique.
+- Code selon le standard international, nouveaux identifiants en anglais. Voir `memoire/conventions.md`.
 - Ne jamais modifier `source/` ni copier les guides dans ce dépôt.
 - Ne pas coder en dur la liste des boss. Un lien interne ou une image introuvable fait échouer la génération, et rien n'est alors publié.
 - Site non commercial : attribution, licence et mention ArenaNet affichées.
 - Une clé API de joueur ne va ni dans le dépôt, ni dans un journal, ni ailleurs qu'à `api.guildwars2.com`. Clé de test : `.env.local`, jamais affichée. Deux exceptions, vers notre serveur seulement : une sous-clé temporaire (**à valider**, `memoire/historique.md`), et la clé chiffrée dans le navigateur, si le joueur le choisit (`memoire/compte-utilisateur.md`).
 - Ce dépôt est public : aucune donnée personnelle, aucun mot de passe, aucun chemin propre à un ordinateur.
-- Ne pas faire de commit ni de push sans demande du responsable du projet.
+- Ne pas faire de commit ni de push sans demande du responsable du projet. Exception : les tâches cloud du lot 16, sur la seule branche `lot-16-anglais` (`memoire/a-faire.md`).
 - Un log de combat contient les noms de compte de tout le groupe : ni log, ni extrait, ni base dans le dépôt.
-- Variables d'environnement : globales au projet, sans préfixe par fonction (`GUILDES`, `SITE`, `SMTP_HOTE`…).
+- Variables d'environnement : **toutes en anglais**, globales au projet, sans préfixe par fonction (`GUILDS`, `SITE_URL`, `SMTP_HOST`…). Les anciens noms français sont à renommer (lot 14 de `memoire/a-faire.md`).
 - Noter ici ou dans `memoire/` les décisions durables et les commandes du projet dès qu'elles existent.
 
 ## Décidé (25 et 26 décembre 2026)

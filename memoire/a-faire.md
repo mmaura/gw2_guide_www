@@ -5,7 +5,7 @@ Un lot = un agent neuf, environ 25 appels d'outils. Ne lire que la mémoire cit�
 Ordre, un seul lot à la fois (validé par le responsable le 26 décembre 2026) :
 
 1. Lot 15, choix de la méthode de traduction : **terminé**, résultat dans [conventions.md](conventions.md).
-2. Lot 16 : passage à l'anglais.
+2. Lot 16 : passage à l'anglais (16a, table des noms, **terminé** : [correspondances.md](correspondances.md)).
 3. Lots 17a à 17k : traduction.
 4. Lots 2, 3, 4, puis 7 à 11, écrits directement en anglais et traduisibles. Leurs noms français de fichiers, routes et champs se lisent alors dans la table du lot 16a. Tout texte va dans les deux catalogues ; une page citée vaut pour ses deux langues, captures comprises. Le lot 10 attend une réponse, sans retenir les autres.
 
@@ -19,7 +19,6 @@ Contrôles communs :
 
 ## À trancher avec le responsable
 
-- Table des noms du [lot 16a](#lot-16a-table-des-noms-en-local), une fois écrite.
 - Avant le lot 17c : recherche anglaise, combats en anglais et textes autour des guides, « Recommandé, à valider » dans [conventions.md](conventions.md).
 
 Masquage d'un joueur : questions en tête du [lot 10](#lot-10-masquage-dun-joueur--serveur), à poser au moment de le commencer.
@@ -149,6 +148,12 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 
 **Autorisation du responsable** (26 décembre 2026, inscrite dans `AGENTS.md`) : ces tâches cloud, et elles seules, peuvent faire des commits et les pousser sur la seule branche `lot-16-anglais`. Jamais sur `main` ni `historique`, sans fusion ni push forcé. Il relit avant toute fusion.
 
+### Calendrier des tâches cloud
+
+- **Décidé** (26 décembre 2026) : lots 16 **et 17** faits par des tâches cloud pendant les vacances du responsable, du 30 décembre 2026 au 2 janvier 2027, à toute heure, en évitant de saturer ses sessions Claude. Pas avant. L'autorisation de commit et de push vaut aussi pour le lot 17, sur la seule branche `lot-17-traduction`.
+- **Avant le 30 décembre** : essai réel du programme du PC par le responsable (27 au soir), 16b fait avec lui, réponses du lot 17c, tâches planifiées avec son accord.
+- **Validé** (26 décembre 2026) : le lot 17 commence dès la fin du 16q, avant la relecture du lot 16. Les lots 16r à 16t et 17k demandent le responsable ou son PC : les faire à son retour ; partir de `Lot 16q terminé` pour créer `lot-17-traduction` et commencer 17a, sans attendre la fusion. Les contrôles locaux des lots 17 (captures, Mailpit, fenêtre) se font alors aussi au retour. Un lot à la fois, à intervalle régulier. Les règles ci-dessous valent aussi pour le lot 17, avec sa branche et ses contrôles ; « Renommage seulement » et « Commandes » ne concernent que le lot 16.
+
 ### Règles des lots de nuit
 
 - **Autonome** : clone neuf, sans conversation, `.env.local`, `source/` ni vrai log, et personne pour répondre. Tout nom vient de la table du lot 16a. Un nom absent : prendre l'équivalent anglais évident pour un nom interne, l'ajouter à la table et le signaler ; pour un nom du contrat (route, JSON, code, base), s'arrêter. L'agent fait lui-même le travail, sans déléguer.
@@ -189,28 +194,13 @@ cargo clippy --locked --all-targets --target x86_64-pc-windows-gnu -- -D warning
 cargo test --locked
 ```
 
-**N, noms.** `node scripts/check-names.mjs <lot>`, écrit au lot 16a : aucun ancien nom de ce lot ne reste, hors exceptions de la table. À partir de 16g, il signale aussi les commentaires des fichiers du lot qui semblent français (accents, mots courants). C'est un repérage, pas une preuve : l'agent relit le reste.
+**N, noms.** `node scripts/check-names.mjs <lot>`, écrit au lot 16a : aucun ancien nom de ce lot ne reste, hors exceptions de la table. À partir de 16g, il signale aussi, dans les fichiers du lot, les noms internes contenant un mot français de la table, et les commentaires et journaux qui semblent français (accents, mots courants). Un faux signalement : ajouter une exception à la table, avec sa raison, plutôt que renommer à tort. C'est un repérage, pas une preuve : l'agent relit le reste.
 
 **Contrôlable en local seulement** (lot 16t) : vrais logs et Elite Insights (`serveur/bout-en-bout.sh`), migration d'une copie de la vraie base, captures d'écran (Chrome refuse en principe de démarrer en `root` sans option que `scripts/captures.mjs` ne passe pas), programme Windows sous Wine, association d'un vrai PC, vraie clé API, vrais mails.
-
-### Lot 16a. Table des noms, en local
-
-- **But** : tous les choix écrits avant la première nuit, et validés par le responsable.
-- **Lire** : [conventions.md](conventions.md) ; [compte-utilisateur.md](compte-utilisateur.md), « API » ; [programme-pc.md](programme-pc.md), « Associer un PC ».
-- **À écrire** : `memoire/correspondances.md`, tableaux ancien nom → nouveau nom, avec le lot qui le change.
-  - Codes d'erreur, y compris ceux à créer pour les réponses qui n'ont qu'un texte (`erreur()` dans `serveur/api.go`), et forme `{"code", "message"}`, message en anglais pour le diagnostic seulement.
-  - Routes, paramètres et champs JSON, par route ; valeurs échangées ou stockées : `logs.etat`, `jetons.genre`, `jetons.portees`, `liens.but`, `doublon`, `inconnu`.
-  - Tables, colonnes, index et contraintes ; champs gardés dans la colonne JSON `combats.cibles` (`nom`, `vie_restante`).
-  - Fichiers et principaux types ou fonctions de chaque partie ; commandes du serveur ; clés de `localStorage` ; classes CSS et ancres.
-  - Programme du PC : port local (`/associer`, `/suite`, `serveur`, `code`), options (`--discret`, `--fenetre`), `etat.json`, `jeton`, `journal.txt`, tube.
-- **À écrire aussi** : `scripts/check-names.mjs`, qui lit cette table (mots entiers, sortie courte, exceptions par fichier) et repère les commentaires français (contrôle N).
-- **À faire valider** : contrat (routes, JSON, codes, base) ; reprise des réglages déjà sur le PC du responsable (recommandé : anciens noms d'`etat.json` et `--discret` acceptés en lecture, écriture en anglais) ; reprise de `gw2-surveillance` gardée ou retirée (recommandé : retirée, seul le responsable l'a utilisé).
-- **Fini quand** : table validée, sans nom du contrat manquant ni doublon ; elle, ce fichier et les lots précédents sont poussés par le responsable ou à sa demande ; branche `lot-16-anglais` créée de là, dernier commit `Lot 16a terminé`.
 
 ### Lot 16b. Essai du cloud, avec le responsable
 
 - **But** : savoir quels contrôles marchent dans le cloud, avant la première nuit.
-- **Dépend de** : lot 16a.
 - **À préparer par le responsable** : accès GitHub de Claude à ce dépôt et, en second dépôt, à `gw2_guides` (lecture seulement, aucun push) ; environnement au réseau « Limited » avec « Allow package managers » ; aucun secret ni connecteur ; protection de `main` et `historique` sur GitHub.
 - **À faire** : lancer à la main une tâche qui exécute S, W, P et N **sans rien modifier**. Points incertains : images Docker et modules Go à travers le proxy du cloud, version de Node, durée (10 minutes au plus par commande au premier plan, sinon en arrière-plan), place (30 Go), push vers une branche sans préfixe `claude/`.
 - **Si un contrôle ne marche pas** : corriger ici la commande, ou faire en local les lots qui en dépendent. Ne pas lancer de nuit sans contrôle.
@@ -221,7 +211,7 @@ cargo test --locked
 - **But** : toute erreur de l'API a un code anglais ; le site et le programme du PC choisissent leur texte.
 - **Dépend de** : lot 16b.
 - **Lire** : `memoire/correspondances.md`, « Codes d'erreur ».
-- **Fichiers** : `serveur/api.go` (`erreur`, `erreurCode`, `refus`), autres `refus{` de `serveur/` ; `src/lib/historique.js` (`MESSAGES_HISTORIQUE`), `src/lib/compte.js` (`MESSAGES`) et codes comparés dans `src/` ; `gw2_arcdps_loader/src/client.rs` (`Erreur`, `lire_reponse`), `envoi.rs`, `association.rs` ; tests des trois parties, `tests/serveur-simule.mjs` ; `serveur/bout-en-bout.sh`.
+- **Fichiers** : `serveur/api.go` (`erreur`, `erreurCode`, `refus`), autres `refus{` de `serveur/` ; `src/lib/historique.js` (`MESSAGES_HISTORIQUE`), `src/lib/compte.js` (`MESSAGES`), `chiffrement.js` et codes comparés dans `src/` ; `gw2_arcdps_loader/src/client.rs` (`Erreur`, `lire_reponse`), `envoi.rs`, `association.rs` ; tests des trois parties, `tests/serveur-simule.mjs` ; `serveur/bout-en-bout.sh`.
 - **Attention** : le programme du PC affiche aujourd'hui le texte reçu (`erreur`). Il lui faut un texte français par code, et un texte général pour un code inconnu.
 - **Fini quand** : un test du serveur vérifie que toute réponse d'erreur a un code de la liste ; un code inconnu reste lisible sur le site et le PC ; S, W, P et `N 16c` passent.
 
@@ -230,8 +220,8 @@ cargo test --locked
 - **But** : routes, champs et valeurs de ces fonctions en anglais, dans les trois parties à la fois.
 - **Dépend de** : lot 16c.
 - **Lire** : `memoire/correspondances.md`, routes et valeurs ; [compte-utilisateur.md](compte-utilisateur.md), « API ».
-- **Fichiers** : `serveur/api.go` (routes), `comptes.go`, `profil.go`, `jetons.go`, `acces.go`, leurs tests ; `src/lib/historique.js`, `src/pages/compte/index.astro`, `src/lib/compte.js`, `tests/` ; `gw2_arcdps_loader/src/association.rs`, `porte.rs` (adresse locale), `tests.rs` ; `serveur/bout-en-bout.sh`.
-- **Attention** : une migration change les valeurs exposées (`genre`, `portees`, `but`) et leurs contraintes, sans toucher aux noms de colonnes. L'adresse locale change à la fois dans le site et le programme. Le lien des mails, `/compte/#lien=`, ne change pas.
+- **Fichiers** : `serveur/api.go` (routes), `comptes.go`, `profil.go`, `jetons.go`, `acces.go`, `initial_account.go`, leurs tests ; `src/lib/historique.js`, `src/components/`, `src/pages/compte/index.astro`, `src/lib/compte.js`, `tests/` ; `gw2_arcdps_loader/src/association.rs`, `porte.rs` (adresse locale), `tests.rs` ; `serveur/bout-en-bout.sh`.
+- **Attention** : une migration change les valeurs exposées (`genre`, `portees`, `but`) et leurs contraintes, sans toucher aux noms de colonnes. Le site garde la réponse de connexion telle quelle dans `gw2-historique` : relire une session aux anciens champs et la réécrire, avec un test, sinon le joueur est déconnecté. L'adresse locale change à la fois dans le site et le programme. Le lien des mails, `/compte/#lien=`, ne change pas.
 - **Fini quand** : test de cette migration avec des lignes existantes ; S, W, P et `N 16d` passent.
 
 ### Lot 16e. Contrat : logs et combats
@@ -250,7 +240,7 @@ cargo test --locked
 - **Lire** : `memoire/correspondances.md`, base.
 - **Fichiers** : `serveur/base.go` (une migration de plus, par `ALTER … RENAME`, sans recopier de données ; table `migrations` et sa colonne traitées par `migrer`), toutes les requêtes SQL de `serveur/*.go` et des tests, requêtes `sql` de `serveur/bout-en-bout.sh`.
 - **Attention** : `migrer` lit la table `migrations` avant toute migration : le plus simple est de garder son nom et de ne changer que `faite_le`, en acceptant une base neuve comme une ancienne.
-- **Fini quand** : test d'une base ancienne remplie, puis migrée, sans perte ; base neuve et base migrée ont le même schéma ; S et `N 16f` passent.
+- **Fini quand** : test d'une base ancienne remplie, puis migrée, sans perte ; base neuve et base migrée ont le même schéma, noms de contraintes compris ; S et `N 16f` passent.
 
 ### Lot 16g. Serveur : socle, configuration, ligne de commande
 
@@ -265,7 +255,7 @@ cargo test --locked
 
 - **But** : même travail pour les comptes, le profil et les mails.
 - **Dépend de** : lot 16g.
-- **Fichiers** (environ 1 200 lignes) : `serveur/comptes.go`, `profil.go`, `preuve.go`, `courriel.go`. Tests : seulement ce qu'il faut pour compiler.
+- **Fichiers** (environ 1 200 lignes) : `serveur/comptes.go`, `profil.go`, `preuve.go`, `courriel.go`, `initial_account.go` (déjà en anglais, sauf les noms qu'il emploie). Tests : seulement ce qu'il faut pour compiler.
 - **Attention** : texte des mails inchangé.
 - **Fini quand** : S et `N 16h` passent.
 
@@ -281,7 +271,7 @@ cargo test --locked
 
 - **But** : fichiers, fonctions, commentaires et libellés des tests en anglais.
 - **Dépend de** : lot 16i.
-- **Fichiers** (environ 2 100 lignes) : `serveur/comptes_test.go`, `profil_test.go`, `serveur_test.go`, `details_test.go`. Aucun autre fichier.
+- **Fichiers** (environ 2 100 lignes) : `serveur/comptes_test.go`, `profil_test.go`, `serveur_test.go`, `details_test.go`, `initial_account_test.go`. Aucun autre fichier.
 - **Attention** : ne changer ni une valeur attendue, ni un cas. Les anciens noms écrits par les tests de migration restent.
 - **Fini quand** : S et `N 16j` passent, avec le même nombre de tests et de sous-tests qu'avant (`go test -v`).
 
@@ -290,7 +280,7 @@ cargo test --locked
 - **But** : noms, fichiers et commentaires de ces modules en anglais.
 - **Dépend de** : lot 16j.
 - **Fichiers** (environ 1 600 lignes, tests compris) : dans `src/lib/`, `historique.js`, `compte.js`, `compte-navigateur.js`, `chiffrement.js`, `guildes.js`, `barre-visible.js`, `mise-en-page.js`, `panneaux.js` ; `src/config.js`, `src/fonctions.js` ; `tests/` sauf `combats.test.mjs` ; imports de `src/`.
-- **Attention** : clés de `localStorage` (`gw2-compte`, `gw2-succes`, `gw2-historique`, `historique-sections`) : l'ancienne valeur est reprise, puis effacée. Sans cela, une clé API oubliée resterait dans le navigateur. Vecteurs fixes de `tests/chiffrement.test.mjs` inchangés.
+- **Attention** : clés de `localStorage` (`gw2-compte`, `gw2-succes`, `gw2-historique`, `historique-sections`) et leurs champs : l'ancienne valeur est reprise, puis effacée. Sans cela, une clé API oubliée resterait dans le navigateur. Vecteurs fixes de `tests/chiffrement.test.mjs` inchangés.
 - **Fini quand** : test de cette reprise ; W et `N 16k` passent ; même nombre de pages et de liens qu'avant dans la sortie de `npm run build`.
 
 ### Lot 16l. Site : modules des combats et des guides
@@ -331,7 +321,7 @@ cargo test --locked
 - **But** : même travail pour ces fichiers.
 - **Dépend de** : lot 16o.
 - **Fichiers** (environ 800 lignes) : `gw2_arcdps_loader/src/main.rs`, `association.rs`, `porte.rs`, `tube.rs`, et leurs tests dans `tests.rs`.
-- **Attention** : l'ancien démarrage automatique lance le programme avec `--discret` : l'accepter encore, selon la table. Ni code ni jeton dans le journal. Le port ne change pas.
+- **Attention** : l'ancien démarrage automatique lance le programme avec `--discret` : l'accepter encore, selon la table. `systeme/` écrit cette option au démarrage automatique : y changer cette seule option ici, sans attendre 16q. Ni code ni jeton dans le journal. Le port ne change pas.
 - **Fini quand** : P et `N 16p` passent ; aucun message français dans un appel `journal!` de ces fichiers.
 
 ### Lot 16q. Programme du PC : fenêtre, icône, système
@@ -366,14 +356,14 @@ cargo test --locked
 
 ## Lot 17. Traduction en français et en anglais
 
-Méthode validée : [conventions.md](conventions.md), « Méthode de traduction », à lire pour chaque lot. Tous dépendent du lot 16 terminé et fusionné, et se suivent dans l'ordre. **Fichiers désignés par leur nom actuel** : le nouveau se lit dans la table du lot 16a, `memoire/correspondances.md`.
+Méthode validée : [conventions.md](conventions.md), « Méthode de traduction », à lire pour chaque lot. Ils se suivent dans l'ordre, à partir du lot 16q, sans attendre la fusion du lot 16 (« Calendrier des tâches cloud »). **Fichiers désignés par leur nom actuel** : le nouveau se lit dans la table du lot 16a, `memoire/correspondances.md`.
 
 Règles communes : textes français inchangés, sauf une phrase assemblée par morceaux, à réécrire entière ; aucune clé sans usage ; « Fini quand » comprend les contrôles communs de la partie touchée.
 
 ### Lot 17a. Site : catalogues, adresses et test
 
 - **But** : le mécanisme, sans page traduite.
-- **Dépend de** : lot 16t.
+- **Dépend de** : lot 16q.
 - **À créer** : `fr.json` et `en.json` du site ; module `t(lang, clé, paramètres)` avec pluriels, dates et nombres par `Intl` (anglais : `en-GB` recommandé, jour avant le mois et heures sur 24) ; table des adresses et des paramètres, avec une fonction pour passer d'une langue à l'autre ; moyen de donner aux scripts d'une page les seuls textes de sa langue.
 - **Fichiers** : `src/config.js`, `src/fonctions.js` (nom et description par clé, adresse par langue), `tests/`.
 - **Attention** : une clé inconnue fait échouer la génération, sans se voir en silence.

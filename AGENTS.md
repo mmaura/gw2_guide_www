@@ -26,6 +26,7 @@ Ne lire que le fichier utile, sans l'importer ici.
 | Historique : serveur de logs, Elite Insights, preuve du compte GW2 par la clé | [memoire/historique.md](memoire/historique.md) |
 | gw2_arcdps_loader (programme du PC), association d'un PC | [memoire/programme-pc.md](memoire/programme-pc.md) |
 | Liste et rendu des combats | [memoire/rendu-combats.md](memoire/rendu-combats.md) |
+| Rencontres PVE (combats regroupés), killproof.me, webhook | [memoire/rencontres.md](memoire/rencontres.md) |
 | Identifiants attendus dans les fiches (`donnees.json`) | [memoire/donnees-fiches.md](memoire/donnees-fiches.md) |
 | Recherche, PDF, impression, licence, droits | [memoire/recherche-pdf-licence.md](memoire/recherche-pdf-licence.md) |
 | Écrire du code : langue des noms, variables d'environnement, textes traduisibles | [memoire/conventions.md](memoire/conventions.md) |
@@ -62,11 +63,11 @@ Ne lire que le fichier utile, sans l'importer ici.
 ## Décidé (25 et 26 décembre 2026)
 
 - Historique : hébergé par nous avec Elite Insights, sans `dps.report`, base PostgreSQL. Programme du PC : `gw2_arcdps_loader`, en Rust, avec icône de notification et ses propres fenêtres. Liste et rendu des combats en place, à valider. Voir `memoire/historique.md`, `programme-pc.md` et `rendu-combats.md`.
-- **Historiques visibles par tout le monde, sans clé API ni compte** (pas encore codé, comme les deux points suivants). Noms de compte visibles seulement des visiteurs connectés à un compte de notre serveur. Aucun téléchargement du log d'origine. Un joueur peut se faire remplacer par « anon », définitivement. Conservation limitée sans compte actif. Voir `memoire/compte-utilisateur.md`.
+- **Historiques visibles par tout le monde, sans clé API ni compte** (pas encore codé, comme les deux points suivants). Noms de compte visibles seulement des visiteurs connectés à un compte de notre serveur. Aucun téléchargement du log d'origine. Un joueur sans compte peut se faire remplacer par « anon », définitivement pour les combats passés ; s'il a un compte, il doit d'abord le supprimer. Conservation limitée sans compte actif. Voir `memoire/compte-utilisateur.md`.
 - Une seule connexion, par mail et mot de passe. La clé API ne connecte pas : elle affiche des informations (succès, points de maîtrise) et prouve un compte GW2.
 - Pas d'administration : ni rôle, ni jeton, ni envoi à part. Tâches du serveur en ligne de commande.
 - Envoi de logs : compte vérifié obligatoire. Un log appartient à la guilde représentée en jeu par son expéditeur.
-- Killproofs : non inclus, sans intérêt pour ce projet. Ne pas les reproposer.
+- Killproofs : exclusion levée le 26 décembre 2026. Compteurs killproof.me intégrés aux rencontres PVE (pas encore codé), voir `memoire/rencontres.md`.
 - Les pages `statut.md` ne sont pas publiées et leurs liens sont retirés.
 - Règles de la clé API, licence (`LICENSE` et `NOTICE.md`) : voir `memoire/compte-api.md` et `memoire/recherche-pdf-licence.md`.
 - **Générateur** : Astro (libre, licence MIT), choix délégué par le responsable du projet.
@@ -74,6 +75,6 @@ Ne lire que le fichier utile, sans l'importer ici.
 
 ## À décider avec le responsable du projet
 
-- Masquage d'un joueur : questions en tête du lot 10 de `memoire/a-faire.md`, à lui poser avant de coder ce lot.
+- Rencontres PVE : « À trancher » dans `memoire/rencontres.md`.
 - Contenu de la signature des PDF.
 - Relance de la génération sur K3S : le workflow GitHub Actions prévu dans `memoire/guides.md` est à revoir.

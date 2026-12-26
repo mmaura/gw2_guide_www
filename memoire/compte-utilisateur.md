@@ -35,14 +35,26 @@ Le 26 décembre 2026 :
 
 ## Masquage d'un joueur (décidé le 26 décembre 2026, à faire)
 
-- Nom de compte et personnage remplacés par « anon », pour tous les visiteurs, connectés ou non. Le combat est conservé.
+Demande d'anonymat et suppression de compte sont **deux démarches distinctes** : l'une n'entraîne ni ne propose l'autre.
+
+- **Réservé à un joueur sans compte vérifié sur notre serveur.** S'il en a un, la demande est refusée, et on lui explique qu'il doit d'abord supprimer son compte, puis faire la demande.
 - Demande directe, sans approbation : une clé API du même compte GW2 fait preuve.
-- **Portée totale** : combats passés et futurs.
-- **Définitif, sans annulation** : le serveur ne garde plus aucune trace du pseudo ni du nom de compte, logs d'origine et données dérivées compris. Le joueur en est prévenu avant de confirmer.
-- En base : l'empreinte SHA-256 de la clé, et l'adresse IP de l'émetteur, gardée 12 mois. On explique au joueur qu'elle sert à le protéger d'un retrait demandé par une personne mal intentionnée.
+- Nom de compte et personnage remplacés par « anon », pour tous les visiteurs, connectés ou non. **Aucun combat ni aucune rencontre n'est supprimé.**
+- **Nom et description des rencontres** : son nom de compte et ses noms de personnages exacts y sont remplacés automatiquement. Il est prévenu que les surnoms peuvent rester.
+- **Portée** : combats passés et futurs. **Définitif pour les combats passés**, sans annulation ; le joueur en est prévenu avant de confirmer.
+- **Aucune trace** du pseudo ni du nom de compte, logs d'origine et données dérivées compris. Killproofs et premier down de l'aile effacés.
+- **Seule trace gardée** : l'empreinte HMAC du nom de compte, calculée avec un secret du serveur gardé hors de la base. Elle fait reconnaître le joueur dans les combats futurs. Ni adresse IP de la demande, ni empreinte de la clé.
+- **Logs d'origine (choisi par nous, annoncé au responsable)** : les fichiers où il apparaît sont supprimés, quel que soit leur expéditeur. Le combat reste, avec son JSON anonymisé, mais ne peut plus être recalculé. Même traitement pour les logs futurs.
+- **Compte créé plus tard** : possible. Le joueur redevient visible dans les nouveaux combats seulement ; les anciens restent « anon ». Il en est prévenu avant de créer le compte. Déduit : l'empreinte HMAC est alors retirée.
+- Déduit : la ligne `comptes` laissée par un compte supprimé garde le nom ; la demande d'anonymat l'efface aussi.
 - Les sauvegardes gardent les noms jusqu'à leur échéance : le préciser au joueur.
 
-**Pas encore décidé**, à demander avant de coder : calcul de l'empreinte, reconnaissance des combats futurs, sort des logs d'origine et du compte du joueur. Voir le lot 10 de [a-faire.md](a-faire.md).
+## Suppression du compte (décidé le 26 décembre 2026)
+
+- Preuve : le mot de passe.
+- Combats, envois et rencontres sont gardés, dans la limite de « Conservation des historiques ». Le joueur n'est **pas** anonyme pour autant.
+- Ses jetons de webhook sont révoqués (à faire, lot 24).
+- Ses rencontres, vides comprises, n'ont plus de propriétaire : un joueur de la même guilde peut les revendiquer. Conditions, et ce qui est validé ou interprété : [rencontres.md](rencontres.md), « Rencontre sans propriétaire ».
 
 ## Conservation des historiques (décidé le 26 décembre 2026, à faire)
 
@@ -51,6 +63,7 @@ Le 26 décembre 2026 :
 - **Départ, suppression ou détachement du dernier compte actif** : les historiques restent visibles encore 30 jours à partir de ce jour, puis sont archivés. **À confirmer** : sans départ, les 30 jours partent de la dernière preuve et ne s'ajoutent pas une seconde fois.
 - **Avertissement** et invitation à créer un compte, à la consultation, pendant les 15 derniers jours des 30, dans tous les cas. Ensuite, le lien d'un combat archivé affiche « combat archivé », avec la même invitation.
 - La suppression efface aussi les logs d'origine. Les sauvegardes disparaissent à leur propre échéance.
+- Exception : le premier down de l'aile de chaque compte est gardé sans limite, sauf pour un joueur anon ([rencontres.md](rencontres.md)).
 - Combat lié à plusieurs guildes : conservé tant que l'une d'elles a un compte actif.
 - Log sans guilde : même règle, appliquée au compte de son expéditeur.
 
@@ -143,7 +156,7 @@ Règles :
 - Une nouvelle demande annule le lien précédent du même compte, même si l'adresse demandée est déjà prise : sinon, l'ancien lien le révélerait.
 - Seules les guildes admises du joueur sont enregistrées, pas les autres. Envoyer des logs ne demande pas une preuve de moins de 30 jours.
 - Réinitialiser efface le coffre et ferme toutes les sessions du site. Changer de mot de passe remplace le coffre dans la même transaction (`coffre` nul : effacé) et ferme les autres sessions.
-- Supprimer le compte efface adresse, empreinte, coffre et guildes, et ferme tous les accès. Les combats restent, dans la limite de « Conservation des historiques ». La ligne `comptes` redevient un compte non vérifié.
+- Supprimer le compte efface adresse, empreinte, coffre et guildes, et ferme tous les accès. La ligne `comptes` redevient un compte non vérifié, qui garde le nom. Règles : « Suppression du compte ».
 - Débit limité par IP, et par adresse mail pour les connexions et les mails.
 - Ni adresse mail, ni preuve, ni coffre, ni lien dans un journal. Seule exception : le mot de passe d'un compte initial, ci-dessous.
 
@@ -163,7 +176,8 @@ Règles :
 ## Risques connus
 
 - Une clé API volée à un joueur **sans** compte vérifié permet de créer ce compte avec une autre adresse, donc d'envoyer des logs. Remède : supprimer la clé chez ArenaNet, puis `compte detacher` sur le serveur.
-- Une clé API volée permet aussi de demander le masquage de son propriétaire, sans retour possible. L'adresse IP gardée 12 mois aide à en retrouver l'auteur.
+- Une clé API volée permet de demander l'anonymat d'un joueur **sans** compte, sans retour possible pour les combats passés. Elle ne permet ni de masquer un joueur qui a un compte, ni de supprimer des rencontres. L'adresse IP n'étant pas gardée, rien n'aide à en retrouver l'auteur.
+- Déduit : un compte créé avec une clé volée empêche aussi le vrai joueur de demander l'anonymat, et le rend de nouveau visible s'il était anon. Même remède : `compte detacher`.
 - Qui connaît l'adresse d'un joueur peut gêner sa connexion en épuisant la limite d'essais. Ces limites sont propres à chaque exemplaire du serveur et repartent à zéro à son redémarrage.
 - Coffre modifié par un autre appareil pendant un changement de mot de passe : l'ancien contenu l'emporte.
 - Un mail en échec n'est pas renvoyé : le joueur refait sa demande.

@@ -13,7 +13,7 @@ Si l'utilisateur saisit sa clé API, ou si elle est passée dans l'URL (intégra
 - La clé passe dans le fragment de l'adresse (`#cle=…`), retiré dès sa lecture. Jamais dans `?cle=…`, qui finit dans les journaux des serveurs.
 - Elle est gardée dans `localStorage` sans limite de durée (les clés sont en lecture seule), jusqu'à « Se déconnecter », qui vide tout le stockage du site. Le joueur peut aussi la garder sur notre serveur, chiffrée : [compte-utilisateur.md](compte-utilisateur.md).
 - L'historique des combats vient des logs, pas de l'API ; ils se liront sans clé (à faire). Auprès de notre serveur, la clé ne connecte pas : elle prouve un compte GW2, par une sous-clé temporaire ([historique.md](historique.md), « Preuve du compte GW2 »).
-- Killproofs écartés par le responsable du projet, quelle que soit la source (API du jeu ou killproof.me).
+- Killproofs : exclusion levée le 26 décembre 2026. Compteurs killproof.me intégrés aux rencontres PVE : [rencontres.md](rencontres.md).
 
 ## En place
 

@@ -93,7 +93,7 @@ Annoncé au responsable le 26 décembre 2026, sans objection de sa part :
 
 ## À trancher
 
-- **Création à la main ou par webhook sans guilde admise** : la rencontre n'aurait aucune guilde, donc ne serait pas revendicable. Recommandé : refuser, comme pour l'envoi d'un log (403 `guilde`).
+- **Création à la main ou par webhook sans guilde admise** : la rencontre n'aurait aucune guilde, donc ne serait pas revendicable. Recommandé : refuser, comme pour l'envoi d'un log (403 `not_in_guild`).
 - **Nom saisi après la demande d'anonymat** : le remplacement ne porte que sur les textes existants. Recommandé : à chaque saisie, remplacer aussi les noms de compte dont l'empreinte est celle d'un joueur anon ; ses personnages ne sont plus reconnaissables.
 
 Lots de développement : 18 à 25 de [a-faire.md](a-faire.md#lots-18-à-25-rencontres-pve).

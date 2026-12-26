@@ -147,6 +147,7 @@ func (b *banc) appel(methode, chemin, jeton string, corps []byte) (int, map[stri
 	if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil {
 		b.Fatalf("%s %s : réponse non JSON %q", methode, chemin, w.Body)
 	}
+	b.checkError(methode+" "+chemin, w.Code, v)
 	return w.Code, v
 }
 

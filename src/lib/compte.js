@@ -11,13 +11,13 @@ export const FRAICHEUR = 30 * 60e3; // au-delà, les succès sont relus à l'ouv
 const REPOS = 2 * 60e3; // après un échec, délai avant une nouvelle tentative automatique
 
 export const MESSAGES = {
-  format: "Ce n'est pas une clé API Guild Wars 2 : elle doit être copiée en entier, tirets compris.",
-  invalide: "Clé refusée par l'API : elle est peut-être supprimée ou mal copiée.",
-  permission: "Il manque la permission « progression » à cette clé. Créer une clé avec « account » et « progression ».",
-  debit: "Trop de demandes à l'API. Réessayer dans une minute.",
-  api: "L'API de Guild Wars 2 ne répond pas. Réessayer plus tard.",
-  horsligne: "Pas de connexion à Internet.",
-  autre_compte: "Cette clé et la session ouverte ici sont celles de deux comptes Guild Wars 2 différents. Se déconnecter, puis recommencer.",
+  invalid_key_format: "Ce n'est pas une clé API Guild Wars 2 : elle doit être copiée en entier, tirets compris.",
+  key_rejected: "Clé refusée par l'API : elle est peut-être supprimée ou mal copiée.",
+  missing_permission: "Il manque la permission « progression » à cette clé. Créer une clé avec « account » et « progression ».",
+  rate_limited: "Trop de demandes à l'API. Réessayer dans une minute.",
+  gw2_api_unreachable: "L'API de Guild Wars 2 ne répond pas. Réessayer plus tard.",
+  offline: "Pas de connexion à Internet.",
+  different_account: "Cette clé et la session ouverte ici sont celles de deux comptes Guild Wars 2 différents. Se déconnecter, puis recommencer.",
 };
 export class Echec extends Error {
   // "retryAfter": seconds to wait before a new attempt, when the server gives them.
@@ -78,28 +78,28 @@ export function creerCompte({ fetch, stockage, magasin = ouvrir(stockage), maint
       });
       corps = await r.json().catch(() => null);
     } catch {
-      throw new Echec(enLigne() ? "api" : "horsligne");
+      throw new Echec(enLigne() ? "gw2_api_unreachable" : "offline");
     }
     if (r.status === 200 && corps) return corps;
     const texte = String(corps?.text || "");
-    if (r.status === 429) throw new Echec("debit");
-    if (/scope|permission/i.test(texte)) throw new Echec("permission");
-    if (r.status === 401 || /invalid (key|access token)/i.test(texte)) throw new Echec("invalide");
-    throw new Echec("api");
+    if (r.status === 429) throw new Echec("rate_limited");
+    if (/scope|permission/i.test(texte)) throw new Echec("missing_permission");
+    if (r.status === 401 || /invalid (key|access token)/i.test(texte)) throw new Echec("key_rejected");
+    throw new Echec("gw2_api_unreachable");
   }
 
   async function identifier(cle) {
     const droits = await appeler("tokeninfo", cle);
-    if (!Array.isArray(droits.permissions)) throw new Echec("api");
-    if (PERMISSIONS.some((p) => !droits.permissions.includes(p))) throw new Echec("permission");
+    if (!Array.isArray(droits.permissions)) throw new Echec("gw2_api_unreachable");
+    if (PERMISSIONS.some((p) => !droits.permissions.includes(p))) throw new Echec("missing_permission");
     const compte = await appeler("account", cle);
-    if (typeof compte.name !== "string") throw new Echec("api");
+    if (typeof compte.name !== "string") throw new Echec("gw2_api_unreachable");
     return compte.name;
   }
 
   async function lireSucces(cle, nom, monTour) {
     const liste = await appeler("account/achievements", cle);
-    if (!Array.isArray(liste)) throw new Echec("api");
+    if (!Array.isArray(liste)) throw new Echec("gw2_api_unreachable");
     if (monTour !== tour || s.lire(CLE)?.cle !== cle) return;
     const faits = [];
     const encours = {};
@@ -110,7 +110,7 @@ export function creerCompte({ fetch, stockage, magasin = ouvrir(stockage), maint
     s.ecrire(SUCCES, { date: maintenant(), nom, faits, encours });
   }
 
-  // Une seule demande à la fois ; l'erreur éventuelle devient un code de MESSAGES.
+  // One request at a time; an error becomes a code of MESSAGES.
   async function executer(travail) {
     const monTour = ++tour;
     occupe = true;
@@ -120,7 +120,7 @@ export function creerCompte({ fetch, stockage, magasin = ouvrir(stockage), maint
     try {
       await travail(monTour);
     } catch (e) {
-      if (monTour === tour) erreur = e.code || "api";
+      if (monTour === tour) erreur = e.code || "gw2_api_unreachable";
     }
     if (monTour !== tour) return;
     occupe = false;
@@ -130,7 +130,7 @@ export function creerCompte({ fetch, stockage, magasin = ouvrir(stockage), maint
   // « coffre » : le serveur garde aussi cette clé, chiffrée.
   async function adopter(cle, nom, monTour, coffre = false) {
     if (monTour !== tour) return;
-    if (etranger(nom)) throw new Echec("autre_compte");
+    if (etranger(nom)) throw new Echec("different_account");
     s.effacer(SUCCES);
     // Sans clé enregistrée, la session par mot de passe du même compte reste.
     if (s.lire(HISTORIQUE)?.compte !== nom) s.effacer(HISTORIQUE);
@@ -156,7 +156,7 @@ export function creerCompte({ fetch, stockage, magasin = ouvrir(stockage), maint
       const cle = saisie.trim();
       proposition = null;
       lien = false;
-      if (!FORMAT.test(cle)) { erreur = "format"; return prevenir(); }
+      if (!FORMAT.test(cle)) { erreur = "invalid_key_format"; return prevenir(); }
       await executer(async (t) => adopter(cle, await identifier(cle), t));
     },
     // Clé reçue par l'adresse : elle ne remplace jamais sans accord celle d'un autre compte.
@@ -165,7 +165,7 @@ export function creerCompte({ fetch, stockage, magasin = ouvrir(stockage), maint
       if (!actuelle) return compte.enregistrer(cle);
       if (cle === actuelle.cle) return compte.actualiser();
       proposition = null;
-      if (!FORMAT.test(cle)) { erreur = "format"; lien = true; return prevenir(); }
+      if (!FORMAT.test(cle)) { erreur = "invalid_key_format"; lien = true; return prevenir(); }
       await executer(async (t) => {
         const nom = await identifier(cle);
         if (t !== tour) return;
@@ -186,7 +186,8 @@ export function creerCompte({ fetch, stockage, magasin = ouvrir(stockage), maint
       if (!c || (occupe && !forcer)) return;
       const a = s.lire(SUCCES);
       if (!forcer && maintenant() - Math.max(a?.date || 0, 0) < FRAICHEUR) return;
-      if (!forcer && maintenant() - (c.echec || 0) < REPOS) { erreur ??= c.code || "api"; return prevenir(); }
+      // The stored code may come from an older version of the site, whose codes had other names.
+      if (!forcer && maintenant() - (c.echec || 0) < REPOS) { erreur ??= Object.hasOwn(MESSAGES, c.code ?? "") ? c.code : "gw2_api_unreachable"; return prevenir(); }
       await executer((t) => lireSucces(c.cle, c.nom, t));
       const apres = s.lire(CLE);
       if (apres?.cle !== c.cle) return;
@@ -205,13 +206,13 @@ export function creerCompte({ fetch, stockage, magasin = ouvrir(stockage), maint
     // Clé sortie du coffre : déjà vérifiée quand elle y est entrée, elle sert même si l'API est en panne.
     // Elle est rangée avant le retour ; la promesse attend en plus la lecture des succès.
     reprendre(cle, nom) {
-      if (!FORMAT.test(cle)) throw new Echec("coffre_illisible");
+      if (!FORMAT.test(cle)) throw new Echec("vault_unreadable");
       return executer((t) => adopter(cle, nom, t, true));
     },
     // Prête la clé à « ranger », qui la chiffre et l'envoie au coffre.
     async confier(ranger) {
       const c = s.lire(CLE);
-      if (!c) throw new Echec("invalide");
+      if (!c) throw new Echec("key_rejected");
       await ranger(c.cle);
       compte.marquerCoffre(true, c.cle);
     },
@@ -224,11 +225,11 @@ export function creerCompte({ fetch, stockage, magasin = ouvrir(stockage), maint
     // qu'ArenaNet peut vérifier le compte. La clé enregistrée ne sort pas d'ici.
     async sousCle({ permissions, urls, expire }) {
       const c = s.lire(CLE);
-      if (!c) throw new Echec("invalide");
+      if (!c) throw new Echec("key_rejected");
       // Jamais plus que le nom et les guildes, quoi que demande le serveur.
-      if (String(permissions) !== "account" || !urls?.length || !(Date.parse(expire) - maintenant() < 24 * 3600e3)) throw new Echec("api");
+      if (String(permissions) !== "account" || !urls?.length || !(Date.parse(expire) - maintenant() < 24 * 3600e3)) throw new Echec("gw2_api_unreachable");
       const { subtoken } = await appeler("createsubtoken", c.cle, { permissions: "account", urls: urls.join(), expire });
-      if (typeof subtoken !== "string" || !subtoken || subtoken.includes(c.cle)) throw new Echec("api");
+      if (typeof subtoken !== "string" || !subtoken || subtoken.includes(c.cle)) throw new Echec("gw2_api_unreachable");
       return subtoken;
     },
     signaler: prevenir,

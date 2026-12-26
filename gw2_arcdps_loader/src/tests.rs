@@ -220,6 +220,7 @@ fn anciens_logs_et_choix_du_dossier() {
 #[derive(Default)]
 struct Faux {
     code: u16,
+    error: String, // error code of the answer to an upload
     entetes: String,
     compte: String,
     recus: Vec<(String, Vec<u8>)>, // « POST /chemin », corps
@@ -252,7 +253,8 @@ fn faux_serveur() -> (String, Arc<Mutex<Faux>>) {
             f.recus.push((demande.clone(), corps));
             f.entetes_recus.push(tete.clone());
             let (code, rep) = match demande.as_str() {
-                "POST /api/logs" if !tete.contains("Bearer secret-jeton") => (401, json!({ "code": "jeton" })),
+                "POST /api/logs" if !tete.contains("Bearer secret-jeton") => (401, json!({ "code": "invalid_token" })),
+                "POST /api/logs" if !f.error.is_empty() => (f.code, json!({ "code": f.error, "message": "in English" })),
                 "POST /api/logs" => (f.code, json!({ "id": 7, "etat": "en_attente", "doublon": f.code == 200 })),
                 "GET /api/logs/7" => (200, json!({ "etat": "termine" })),
                 "POST /api/associations/apercu" => (200, json!({ "compte": f.compte })),
@@ -327,6 +329,31 @@ fn refus_du_serveur() {
         if code == 429 {
             assert!(i.reprise.unwrap().duration_since(Timestamp::now()) > SignedDuration::from_secs(110), "Retry-After ignoré");
         }
+    }
+}
+
+#[test]
+fn refusal_messages() {
+    for (code, error, text, kept) in [
+        (422, "invalid_log", "log invalide (422)", true),
+        (413, "log_too_large", "log trop gros (413)", true),
+        (403, "not_in_guild", "ce compte n'est pas membre de la guilde (403)", true),
+        (500, "internal_error", "erreur interne (500)", true),
+        (418, "from_the_future", "réponse inattendue du serveur (418)", true),
+        // The only 403 that loses the association.
+        (403, "insufficient_scope", "", false),
+    ] {
+        let (serveur, faux) = faux_serveur();
+        {
+            let mut f = faux.lock().unwrap();
+            f.code = code;
+            f.error = error.into();
+        }
+        let (e, c) = pret(&serveur);
+        e.app.envoyer_un();
+        let i = e.app.verrou();
+        assert_eq!(i.etat.logs[&c].erreur, text, "{error}");
+        assert_eq!(!i.jeton.is_empty(), kept, "{error}");
     }
 }
 

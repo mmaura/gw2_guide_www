@@ -47,17 +47,17 @@ test("clé valable : compte, succès et cache", async () => {
 test("format refusé sans appel", async () => {
   const b = banc();
   await b.compte.enregistrer("<img src=x>");
-  assert.equal(b.compte.etat().erreur, "format");
+  assert.equal(b.compte.etat().erreur, "invalid_key_format");
   assert.equal(b.appels.length, 0);
 });
 
 for (const [nom, reponse, code] of [
-  ["clé inconnue", () => [401, { text: "Invalid access token" }], "invalide"],
-  ["clé mal formée", () => [400, { text: "invalid key" }], "invalide"],
-  ["permission absente", (c) => c === "tokeninfo" && [200, { permissions: ["account"] }], "permission"],
-  ["débit", () => [429, { text: "too many requests" }], "debit"],
-  ["API en panne", () => [503, { text: "API not active" }], "api"],
-  ["réseau", () => { throw new TypeError("fetch"); }, "api"],
+  ["clé inconnue", () => [401, { text: "Invalid access token" }], "key_rejected"],
+  ["clé mal formée", () => [400, { text: "invalid key" }], "key_rejected"],
+  ["permission absente", (c) => c === "tokeninfo" && [200, { permissions: ["account"] }], "missing_permission"],
+  ["débit", () => [429, { text: "too many requests" }], "rate_limited"],
+  ["API en panne", () => [503, { text: "API not active" }], "gw2_api_unreachable"],
+  ["réseau", () => { throw new TypeError("fetch"); }, "gw2_api_unreachable"],
 ])
   test(`${nom} : ${code}, rien d'enregistré`, async () => {
     const b = banc({ reponse });
@@ -71,7 +71,7 @@ for (const [nom, reponse, code] of [
 test("hors ligne", async () => {
   const b = banc({ enLigne: false, reponse: () => { throw new TypeError("fetch"); } });
   await b.compte.enregistrer(A);
-  assert.equal(b.compte.etat().erreur, "horsligne");
+  assert.equal(b.compte.etat().erreur, "offline");
 });
 
 test("panne après coup : anciens succès gardés, pas d'essai à chaque page", async () => {
@@ -80,13 +80,22 @@ test("panne après coup : anciens succès gardés, pas d'essai à chaque page", 
   b.reponse = () => [503, {}];
   b.temps += FRAICHEUR + 1;
   await b.compte.actualiser();
-  assert.equal(b.compte.etat().erreur, "api");
+  assert.equal(b.compte.etat().erreur, "gw2_api_unreachable");
   assert.ok(b.compte.etat().succes.faits.has(1));
   await b.compte.actualiser();
   assert.equal(b.appels.length, 4);
   b.reponse = null;
   await b.compte.actualiser(true);
   assert.equal(b.compte.etat().erreur, null);
+});
+
+test("error code stored by an older version of the site: still explained", async () => {
+  const b = banc();
+  await b.compte.enregistrer(A);
+  b.temps += FRAICHEUR + 1;
+  b.magasin.set("gw2-compte", JSON.stringify({ ...JSON.parse(b.magasin.get("gw2-compte")), echec: b.temps, code: "debit" }));
+  await b.compte.actualiser();
+  assert.equal(b.compte.etat().erreur, "gw2_api_unreachable");
 });
 
 test("adresse : première clé acceptée, autre compte soumis à l'accord", async () => {
@@ -107,7 +116,7 @@ test("adresse : autre clé du même compte remplacée, clé refusée ignorée", 
   await b.compte.recevoir(A);
   b.reponse = (c, k) => k === B && [401, { text: "Invalid access token" }];
   await b.compte.recevoir(B);
-  assert.deepEqual([b.compte.etat().nom, b.compte.etat().erreur], ["Un.1111", "invalide"]);
+  assert.deepEqual([b.compte.etat().nom, b.compte.etat().erreur], ["Un.1111", "key_rejected"]);
   assert.equal(b.compte.etat().lien, true);
   b.reponse = (c) => c === "account" && [200, { name: "Un.1111" }];
   await b.compte.recevoir(B);

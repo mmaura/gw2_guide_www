@@ -107,47 +107,47 @@ Le mot de passe ne quitte jamais le navigateur. Le serveur ne garde de la preuve
 
 Prouver un compte GW2 par la clé n'ouvre pas de session et ne donne aucun jeton : [historique.md](historique.md), « Preuve du compte GW2 ».
 
-Quand il ne reste au joueur **aucune** guilde admise, ses appareils sont révoqués. Sa session garde la gestion du profil ; envoyer et associer un appareil y répondent 403 `guilde`.
+Quand il ne reste au joueur **aucune** guilde admise, ses appareils sont révoqués. Sa session garde la gestion du profil ; envoyer et associer un appareil y répondent 403 `not_in_guild`.
 
 ## API
 
-Erreurs : `{"erreur", "code"}`. Une session est rendue ainsi : `{jeton, id, compte, compte_id, verifie, portees, expire_le}`. `compte_id` est une chaîne.
+Erreurs : `{"code", "message"}`, message en anglais pour le diagnostic ([correspondances.md](correspondances.md)). Une session est rendue ainsi : `{jeton, id, compte, compte_id, verifie, portees, expire_le}`. `compte_id` est une chaîne.
 
 | Appel | Session | Corps → réponse |
 |---|---|---|
 | `POST /api/defis` | aucune | inchangé |
-| `POST /api/appartenance` | gestion | `{defi, sous_cle}` → 200 profil ; 409 `autre_compte` si la clé est celle d'un autre compte GW2 |
+| `POST /api/appartenance` | gestion | `{defi, sous_cle}` → 200 profil ; 409 `different_account` si la clé est celle d'un autre compte GW2 |
 | `GET /api/compte` | gestion | → profil : `{compte_id, compte, verifie, courriel, coffre, connexion, guildes, appartenance_expire_le}` |
 | `POST /api/courriels` | aucune | `{courriel, defi, sous_cle}` → 202 `{demande: true}` ; refus : « Créer un compte » |
 | `POST /api/courriels/apercu` | aucune | `{jeton}` → 200 `{courriel, compte, but}`, `but` : `creation` ou `reinitialisation`, sans consommer |
 | `POST /api/courriels/confirmer` | aucune | `{jeton, preuve}` → 201 session par mot de passe |
-| `POST /api/sessions` | aucune | `{courriel, preuve}` → 201 session ; 403 `identifiants` |
+| `POST /api/sessions` | aucune | `{courriel, preuve}` → 201 session ; 403 `invalid_credentials` |
 | `POST /api/oublis` | aucune | `{courriel}` → 202 |
-| `PUT /api/mot-de-passe` | gestion | `{preuve, nouvelle_preuve, coffre}` → 200 ; 403 `identifiants` |
-| `GET`, `PUT`, `DELETE /api/coffre` | gestion | `{coffre}` ; 404 `coffre_vide` |
+| `PUT /api/mot-de-passe` | gestion | `{preuve, nouvelle_preuve, coffre}` → 200 ; 403 `invalid_credentials` |
+| `GET`, `PUT`, `DELETE /api/coffre` | gestion | `{coffre}` ; 404 `vault_empty` |
 | `POST /api/compte/suppression` | gestion | `{preuve}` → 200 |
 | `GET /api/jetons`, `DELETE /api/jetons/{id}` | gestion | accès en cours du compte ; en fermer un |
 | `POST /api/associations` | gestion | inchangé |
 | `GET /api/combats`, `/api/combats/{id}`, `/api/combats/{id}/details` | facultative | combats publics ; `compte` des joueurs seulement avec une session `mot_de_passe` ; 410 `archive` |
-| `GET /api/classements` | gestion | → `{total, combats: [{log_id, boss_id, boss_nom, resultat, debut, duree_ms, guildes}]}`, les 100 plus récents ; `guildes` : identifiants possibles, au moins deux ; 403 `appartenance` ou `guilde` |
-| `POST /api/classements` | gestion | `{logs: [log_id…], guilde}`, 100 au plus → 200 `{classes}` ; 409 `classement` si un seul ne peut pas l'être, et rien n'est alors classé ; 403 `appartenance` ou `guilde` |
+| `GET /api/classements` | gestion | → `{total, combats: [{log_id, boss_id, boss_nom, resultat, debut, duree_ms, guildes}]}`, les 100 plus récents ; `guildes` : identifiants possibles, au moins deux ; 403 `membership_expired` ou `not_in_guild` |
+| `POST /api/classements` | gestion | `{logs: [log_id…], guilde}`, 100 au plus → 200 `{classes}` ; 409 `not_assignable` si un seul ne peut pas l'être, et rien n'est alors classé ; 403 `membership_expired` ou `not_in_guild` |
 | `GET /api/logs/{id}` | envoi | état d'un log ; un appareil : ses logs ; le site : ceux de son compte |
 
 Dans le profil : `coffre` est un booléen, `connexion` vaut `mot_de_passe`, `guildes` est le nombre de guildes admises du joueur.
 
-Autres codes : `courriel` (400, adresse invalide), `lien` (403, lien inconnu, expiré ou déjà utilisé), `courriel_ferme` (503, envoi de mails non réglé), `non_verifie` (403), `courriel_pris` (409, à la confirmation), et ceux déjà en place.
+Autres codes : `invalid_email` (400, adresse invalide), `invalid_link` (403, lien inconnu, expiré ou déjà utilisé), `email_disabled` (503, envoi de mails non réglé), `account_not_verified` (403), `email_taken` (409, à la confirmation), et ceux déjà en place.
 
 ### Créer un compte
 
-`POST /api/courriels` et `POST /api/appartenance` prennent la même preuve : `defi` rendu par `POST /api/defis`, `sous_cle` fabriquée avec. Refus communs : 400 `requete`, 403 `fermee` (aucune guilde réglée), 403 `defi` (inconnu, expiré ou déjà utilisé), 403 `sous_cle`, 502 `gw2` (API officielle en panne), 429 `debit` avec `Retry-After`.
+`POST /api/courriels` et `POST /api/appartenance` prennent la même preuve : `defi` rendu par `POST /api/defis`, `sous_cle` fabriquée avec. Refus communs : 400 `bad_request`, 403 `no_guild_allowed` (aucune guilde réglée), 403 `invalid_challenge` (inconnu, expiré ou déjà utilisé), 403 `invalid_subtoken`, 502 `gw2_unavailable` (API officielle en panne), 429 `rate_limited` avec `Retry-After`.
 
 `POST /api/courriels` contrôle dans cet ordre :
 
-1. 400 `courriel`, puis 503 `courriel_ferme` : le défi n'est pas consommé, il peut resservir.
+1. 400 `invalid_email`, puis 503 `email_disabled` : le défi n'est pas consommé, il peut resservir.
 2. La preuve. Ensuite, tout nouvel essai demande un nouveau défi et une nouvelle sous-clé.
-3. 409 `deja_verifie`, même sans guilde admise ; rien n'est modifié, un compte vérifié ne change que par sa propre session.
-4. 403 `guilde` : un inconnu n'est pas enregistré, un compte non vérifié déjà connu perd ses guildes.
-5. 429 `debit` : 3 mails par adresse en 15 minutes, 5 demandes par compte GW2 et par heure.
+3. 409 `already_verified`, même sans guilde admise ; rien n'est modifié, un compte vérifié ne change que par sa propre session.
+4. 403 `not_in_guild` : un inconnu n'est pas enregistré, un compte non vérifié déjà connu perd ses guildes.
+5. 429 `rate_limited` : 3 mails par adresse en 15 minutes, 5 demandes par compte GW2 et par heure.
 
 Règles :
 

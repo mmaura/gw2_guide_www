@@ -12,10 +12,10 @@ import (
 )
 
 // ErrInvalide accompagne tout refus dû au contenu du fichier.
-var ErrInvalide = errors.New("log invalide")
+var ErrInvalide = errors.New("invalid log")
 
 func refus(format string, a ...any) error {
-	return fmt.Errorf("%w : %s", ErrInvalide, fmt.Sprintf(format, a...))
+	return fmt.Errorf("%w: %s", ErrInvalide, fmt.Sprintf(format, a...))
 }
 
 // Verifier renvoie l'extension du log (".zevtc" ou ".evtc"), déduite de son
@@ -33,38 +33,38 @@ func Verifier(chemin string, tailleMax int64) (string, error) {
 	}
 	debut := make([]byte, 4)
 	if _, err := io.ReadFull(f, debut); err != nil {
-		return "", refus("fichier vide ou trop court")
+		return "", refus("empty or too short file")
 	}
 	if bytes.Equal(debut, []byte("EVTC")) {
 		if infos.Size() > tailleMax {
-			return "", refus("contenu trop gros")
+			return "", refus("content too large")
 		}
 		return ".evtc", nil
 	}
 	if !bytes.Equal(debut, []byte("PK\x03\x04")) {
-		return "", refus("ni .zevtc ni .evtc")
+		return "", refus("neither .zevtc nor .evtc")
 	}
 	archive, err := zip.NewReader(f, infos.Size())
 	if err != nil {
-		return "", refus("archive illisible ou incomplète")
+		return "", refus("unreadable or incomplete archive")
 	}
 	if len(archive.File) != 1 {
-		return "", refus("l'archive doit contenir un seul fichier")
+		return "", refus("the archive must contain a single file")
 	}
 	contenu, err := archive.File[0].Open()
 	if err != nil {
-		return "", refus("archive illisible")
+		return "", refus("unreadable archive")
 	}
 	defer contenu.Close()
 	if _, err := io.ReadFull(contenu, debut); err != nil || !bytes.Equal(debut, []byte("EVTC")) {
-		return "", refus("l'archive ne contient pas de log arcdps")
+		return "", refus("the archive contains no arcdps log")
 	}
 	lus, err := io.Copy(io.Discard, io.LimitReader(contenu, tailleMax-4+1))
 	if err != nil {
-		return "", refus("archive abîmée")
+		return "", refus("damaged archive")
 	}
 	if lus+4 > tailleMax {
-		return "", refus("contenu décompressé trop gros")
+		return "", refus("decompressed content too large")
 	}
 	return ".zevtc", nil
 }

@@ -116,9 +116,9 @@ Les réponses 404 et 405 du routeur de Go (adresse inconnue) restent en texte si
 | `horsligne` | `offline` | 16c |  | site seulement |
 | `coffre_illisible` | `vault_unreadable` | 16c |  | site seulement |
 
-Codes à créer, pour les réponses de `serveur/api.go` qui n'ont qu'un texte :
+Codes créés au lot 16c, pour les réponses de `serveur/api.go` qui n'avaient qu'un texte :
 
-| Texte actuel | Code | Statut |
+| Ancien texte | Code | Statut |
 |---|---|---|
 | erreur interne | `internal_error` | 500 |
 | base indisponible | `database_unavailable` | 503 |
@@ -128,7 +128,7 @@ Codes à créer, pour les réponses de `serveur/api.go` qui n'ont qu'un texte :
 | log inconnu | `log_not_found` | 404 |
 | paramètre invalide, trop de boss (`filtres`) | `invalid_parameter` | 400 |
 
-Le programme du PC compare `portee` (`envoi.rs`) : au 403, seul `insufficient_scope` fait perdre l'association.
+Le programme du PC (`envoi.rs`) : au 403, seul `insufficient_scope` fait perdre l'association.
 
 ### Routes
 
@@ -438,6 +438,7 @@ Nouveau nom vide : le fichier garde son nom, mais son contenu est traité par ce
 | `serveur/config.go` |  | 16g |  |  |
 | `serveur/base.go` | `serveur/database.go` | 16g |  |  |
 | `serveur/api.go` |  | 16g |  |  |
+| `serveur/error_codes_test.go` |  | 16g |  | cite `refus`, `erreurCode`, `echec` et `repondre` : à renommer avec eux |
 | `serveur/jetons.go` | `serveur/tokens.go` | 16g |  |  |
 | `serveur/acces.go` | `serveur/access.go` | 16g |  |  |
 | `serveur/debit.go` | `serveur/rate_limit.go` | 16g |  |  |
@@ -1955,6 +1956,8 @@ Lots séparés par des espaces.
 | `echec` | `gw2_arcdps_loader/src/etat.rs` `gw2_arcdps_loader/src/tests.rs` | 16e | ancien `suivi` relu ; test de cette reprise |
 | `doublon` | `gw2_arcdps_loader/src/etat.rs` `gw2_arcdps_loader/src/tests.rs` | 16e | ancien `suivi` relu ; test de cette reprise |
 | `inconnu` | `gw2_arcdps_loader/src/etat.rs` `gw2_arcdps_loader/src/tests.rs` | 16e | ancien `suivi` relu ; test de cette reprise |
+| `guilde` | `src/pages/compte/index.astro` | 16c | nom d'un champ de formulaire, pas un code |
+| `debit` | `tests/compte.test.mjs` | 16c | ancien code gardé par le navigateur, relu par ce test |
 | `--discret` | `gw2_arcdps_loader/src/main.rs` `gw2_arcdps_loader/src/tests.rs` | 16p | ancien démarrage automatique encore accepté |
 | `*` | `tests/chiffrement.test.mjs` | 16c 16d | vecteurs fixes de chiffrement |
 | `*` | `serveur/profil_test.go#TestMigrationDepuisV1` `serveur/profil_test.go#TestMigrationDepuisV2` `serveur/profil_test.go#TestMigrationFromV4` | 16c 16d 16e 16f | bases anciennes écrites avec les anciens noms ; ce que ces tests lisent **après** migration change, et seul le contrôle S le voit |

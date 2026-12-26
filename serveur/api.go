@@ -86,23 +86,20 @@ func repondre(w http.ResponseWriter, code int, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
-func erreur(w http.ResponseWriter, code int, message string) {
-	repondre(w, code, map[string]string{"erreur": message})
-}
-
-// erreurCode ajoute un code fixe, pour que le site choisisse son message.
+// erreurCode answers with a stable code, from which the site and the PC program choose
+// their text. The message is in English, for diagnosis only. Codes: memoire/correspondances.md.
 func erreurCode(w http.ResponseWriter, code int, nom, message string) {
-	repondre(w, code, map[string]string{"erreur": message, "code": nom})
+	repondre(w, code, map[string]string{"code": nom, "message": message})
 }
 
 func (a *API) interne(w http.ResponseWriter, r *http.Request, err error) {
 	if r.Context().Err() == nil {
 		slog.Error("requête", "chemin", r.URL.Path, "erreur", err)
 	}
-	erreur(w, http.StatusInternalServerError, "erreur interne")
+	erreurCode(w, http.StatusInternalServerError, "internal_error", "internal error")
 }
 
-// refus est une erreur à dire telle quelle au client.
+// refus is an expected error, sent to the client with its code.
 type refus struct {
 	statut       int
 	nom, message string
@@ -110,7 +107,7 @@ type refus struct {
 
 func (e refus) Error() string { return e.message }
 
-var errJeton = refus{http.StatusUnauthorized, "jeton", "jeton absent, inconnu, expiré ou révoqué"}
+var errJeton = refus{http.StatusUnauthorized, "invalid_token", "missing, unknown, expired or revoked token"}
 
 // echec répond à une erreur : refus prévu, ou erreur interne à journaliser.
 func (a *API) echec(w http.ResponseWriter, r *http.Request, err error) {
@@ -189,7 +186,7 @@ func (a *API) protege(portee string, suite http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if !j.permet(portee) {
-			erreurCode(w, http.StatusForbidden, "portee", "ce jeton ne permet pas cette action")
+			erreurCode(w, http.StatusForbidden, "insufficient_scope", "this token does not allow this action")
 			return
 		}
 		suite(w, r.WithContext(context.WithValue(r.Context(), cleJeton{}, j)))
@@ -200,7 +197,7 @@ func (a *API) sante(w http.ResponseWriter, r *http.Request) {
 	var n int
 	if err := a.base.QueryRow(r.Context(), "SELECT count(*) FROM (SELECT 1 FROM logs LIMIT 1)").Scan(&n); err != nil {
 		slog.Error("santé", "erreur", err)
-		erreur(w, http.StatusServiceUnavailable, "base indisponible")
+		erreurCode(w, http.StatusServiceUnavailable, "database_unavailable", "database unavailable")
 		return
 	}
 	repondre(w, http.StatusOK, map[string]string{"etat": "ok"})
@@ -218,7 +215,7 @@ func (a *API) envoyer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.ContentLength > a.config.TailleMax {
-		erreur(w, http.StatusRequestEntityTooLarge, "log trop gros")
+		erreurCode(w, http.StatusRequestEntityTooLarge, "log_too_large", "log too large")
 		return
 	}
 	tmp, err := os.CreateTemp(filepath.Join(a.base.dossier, "tmp"), "envoi-")
@@ -235,11 +232,11 @@ func (a *API) envoyer(w http.ResponseWriter, r *http.Request) {
 		var disque *os.PathError
 		switch {
 		case errors.As(err, &trop):
-			erreur(w, http.StatusRequestEntityTooLarge, "log trop gros")
+			erreurCode(w, http.StatusRequestEntityTooLarge, "log_too_large", "log too large")
 		case errors.As(err, &disque):
 			a.interne(w, r, err)
 		default:
-			erreur(w, http.StatusBadRequest, "envoi interrompu")
+			erreurCode(w, http.StatusBadRequest, "upload_interrupted", "upload interrupted")
 		}
 		return
 	}
@@ -253,7 +250,7 @@ func (a *API) envoyer(w http.ResponseWriter, r *http.Request) {
 	}
 	extension, err := evtc.Verifier(tmp.Name(), a.config.TailleMaxBrut)
 	if errors.Is(err, evtc.ErrInvalide) {
-		erreur(w, http.StatusUnprocessableEntity, err.Error())
+		erreurCode(w, http.StatusUnprocessableEntity, "invalid_log", err.Error())
 		return
 	} else if err != nil {
 		a.interne(w, r, err)
@@ -334,7 +331,7 @@ func (a *API) log(w http.ResponseWriter, r *http.Request) {
 		identifiant(r), j.ID, j.duSite(), j.Compte, guildes).
 		Scan(&l.ID, &l.Etat, &recu, &l.Essais, &l.Erreur, &l.CombatID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		erreur(w, http.StatusNotFound, "log inconnu")
+		erreurCode(w, http.StatusNotFound, "log_not_found", "unknown log")
 		return
 	} else if err != nil {
 		a.interne(w, r, err)
@@ -393,7 +390,7 @@ func lister[T any](ctx context.Context, b *Base, lire func(ligne) (T, error), re
 func (a *API) combats(w http.ResponseWriter, r *http.Request) {
 	condition, args, page, parPage, err := filtres(r.URL.Query())
 	if err != nil {
-		erreur(w, http.StatusBadRequest, err.Error())
+		erreurCode(w, http.StatusBadRequest, "invalid_parameter", err.Error())
 		return
 	}
 	guildes, err := a.guildesLisibles(r.Context(), a.base, jetonDe(r))
@@ -429,20 +426,20 @@ func filtres(q url.Values) (condition string, args []any, page, parPage int, err
 		}
 		n, e := strconv.Atoi(q.Get(nom))
 		if e != nil || n < 1 || n > max {
-			err = errors.New("paramètre " + nom + " invalide")
+			err = errors.New("invalid parameter " + nom)
 		}
 		return n
 	}
 	page, parPage = nombre("page", 1, 1_000_000), nombre("par_page", 25, 100)
 	// boss est répétable : une fiche de guide peut avoir plusieurs identifiants.
 	if boss := q["boss"]; len(boss) > 20 {
-		err = errors.New("trop de boss")
+		err = errors.New("too many values for parameter boss")
 	} else if len(boss) > 0 {
 		ids := make([]int32, len(boss))
 		for i, v := range boss {
 			n, e := strconv.ParseInt(v, 10, 32)
 			if e != nil {
-				err = errors.New("paramètre boss invalide")
+				err = errors.New("invalid parameter boss")
 			}
 			ids[i] = int32(n)
 		}
@@ -450,7 +447,7 @@ func filtres(q url.Values) (condition string, args []any, page, parPage int, err
 	}
 	if v := q.Get("resultat"); v != "" {
 		if v != "down" && v != "try" {
-			err = errors.New("paramètre resultat invalide : down ou try")
+			err = errors.New("invalid parameter resultat: down or try expected")
 		}
 		ajouter("resultat = $%d", v)
 	}
@@ -462,7 +459,7 @@ func filtres(q url.Values) (condition string, args []any, page, parPage int, err
 				t, e = time.Parse(time.DateOnly, v)
 			}
 			if e != nil {
-				err = errors.New("paramètre " + nom + " invalide : AAAA-MM-JJ ou date RFC 3339")
+				err = errors.New("invalid parameter " + nom + ": YYYY-MM-DD or RFC 3339 date expected")
 			}
 			ajouter("debut "+operateur+" $%d", t)
 		}

@@ -17,9 +17,9 @@ import (
 const dureeAppartenance = 30 * 24 * time.Hour
 
 var (
-	errAppartenance = refus{http.StatusForbidden, "appartenance", "appartenance à la guilde à prouver de nouveau avec la clé API"}
-	errGuilde       = refus{http.StatusForbidden, "guilde", "ce compte n'est pas membre de la guilde"}
-	errNonVerifie   = refus{http.StatusForbidden, "non_verifie", "l'envoi de logs demande un compte vérifié"}
+	errAppartenance = refus{http.StatusForbidden, "membership_expired", "guild membership must be proved again with the API key"}
+	errGuilde       = refus{http.StatusForbidden, "not_in_guild", "this account is not a member of an allowed guild"}
+	errNonVerifie   = refus{http.StatusForbidden, "account_not_verified", "uploading logs requires a verified account"}
 )
 
 // admises garde, en majuscules, les seules guildes qui ont un historique ici.

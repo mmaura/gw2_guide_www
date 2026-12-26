@@ -33,7 +33,7 @@ async function banc({ defi, serveur } = {}) {
     if (appel === "POST /api/defis") return json({ defi: "d", permissions: ["account"], urls: ["/v2/account", "/v2/account/historique-d"], expire_le: dans(300e3), ...defi });
     if (appel === "POST /api/sessions") return json({ jeton: `gw2h_${++b.n}`, id: b.n, compte: "Un.1111", compte_id: "7", verifie: true, portees: ["envoi", "gestion"], expire_le: dans(30 * 864e5) }, 201);
     if (appel === "POST /api/courriels") return json({ demande: true }, 202);
-    if (appel === "GET /api/coffre") return json({ code: "coffre_vide" }, 404);
+    if (appel === "GET /api/coffre") return json({ code: "vault_empty" }, 404);
     if (appel === "POST /api/associations") return json({ code: "c&=1", expire_le: dans(120e3) }, 201);
     return json({ jetons: [] });
   };
@@ -56,6 +56,16 @@ test("création du compte : seule une sous-clé limitée part vers le serveur", 
   assert.equal(b.h.session(), null);
 });
 
+test("error answers: unknown code kept, no code means no server", async () => {
+  const b = await banc();
+  b.serveur = () => [{ code: "from_the_future", message: "x" }, 418];
+  await echoue(b.h.oublier(COURRIEL), "from_the_future");
+  for (const answer of [{}, { code: 7 }, null]) {
+    b.serveur = () => [answer, 502];
+    await echoue(b.h.oublier(COURRIEL), "server_unreachable");
+  }
+});
+
 test("session : remplacée, puis expirée", async () => {
   const b = await banc();
   assert.equal(b.h.session(), null);
@@ -72,7 +82,7 @@ test("session : remplacée, puis expirée", async () => {
 for (const [nom, defi] of [["trop de droits", { permissions: ["account", "wallet"] }], ["sans limite d'adresses", { urls: [] }], ["trop longue", { expire_le: dans(48 * 3600e3) }]])
   test(`serveur trop curieux : ${nom}`, async () => {
     const b = await banc({ defi });
-    await echoue(b.h.associerCourriel(COURRIEL), "api");
+    await echoue(b.h.associerCourriel(COURRIEL), "gw2_api_unreachable");
     assert.equal(b.appels.includes("POST /api/courriels"), false);
     assert.equal(b.sousCle, undefined);
   });
@@ -83,7 +93,7 @@ test("la session suit la clé", async () => {
   await b.compte.enregistrer(CLE);
   assert.ok(b.h.session(), "même compte : gardée");
   await b.compte.enregistrer(CLE2);
-  assert.equal(b.compte.etat().erreur, "autre_compte", "autre compte : clé refusée");
+  assert.equal(b.compte.etat().erreur, "different_account", "autre compte : clé refusée");
   assert.equal(b.compte.etat().nom, "Un.1111");
   assert.ok(b.h.session());
   b.compte.effacer();
@@ -93,25 +103,25 @@ test("la session suit la clé", async () => {
 test("clé effacée pendant la connexion", async () => {
   const b = await banc();
   b.serveur = (appel) => { if (appel === "POST /api/sessions") b.compte.effacer(); };
-  await echoue(b.entrer(), "jeton");
+  await echoue(b.entrer(), "invalid_token");
   assert.equal(b.appels.at(-1), "DELETE /api/jetons/1");
   assert.equal(b.magasin.size, 0);
 });
 
 test("refus et serveur absent", async () => {
   const b = await banc();
-  b.serveur = (a) => a === "POST /api/courriels" && [{ code: "guilde" }, 403];
-  await echoue(b.h.associerCourriel(COURRIEL), "guilde");
+  b.serveur = (a) => a === "POST /api/courriels" && [{ code: "not_in_guild" }, 403];
+  await echoue(b.h.associerCourriel(COURRIEL), "not_in_guild");
   b.serveur = () => { throw new TypeError("Failed to fetch"); };
-  await echoue(b.h.associerCourriel(COURRIEL), "absent");
+  await echoue(b.h.associerCourriel(COURRIEL), "server_unreachable");
   b.serveur = () => ["Bad gateway", 502];
-  await echoue(b.h.associerCourriel(COURRIEL), "absent");
+  await echoue(b.h.associerCourriel(COURRIEL), "server_unreachable");
   b.serveur = null;
   await b.entrer();
   b.serveur = () => { throw new TypeError("Failed to fetch"); };
-  await echoue(b.h.appareils(), "absent");
+  await echoue(b.h.appareils(), "server_unreachable");
   assert.ok(b.h.session(), "une panne ne déconnecte pas");
-  b.serveur = () => [{ code: "jeton" }, 401];
-  await echoue(b.h.appareils(), "jeton");
+  b.serveur = () => [{ code: "invalid_token" }, 401];
+  await echoue(b.h.appareils(), "invalid_token");
   assert.equal(b.h.session(), null);
 });

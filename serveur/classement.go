@@ -16,7 +16,7 @@ import (
 
 const maxClassement = 100 // combats rendus, ou classés, en une fois
 
-var errClassement = refus{http.StatusConflict, "classement", "un de ces combats n'est plus à classer, ou cette guilde n'est pas possible pour lui"}
+var errClassement = refus{http.StatusConflict, "not_assignable", "one of these fights no longer needs an assignment, or cannot be assigned to this guild"}
 
 // candidates est la condition SQL « envoi e d'un log converti, sans guilde »,
 // avec la liste de ses guildes encore possibles : celles de l'envoi, toujours
@@ -88,7 +88,7 @@ func (a *API) classer(w http.ResponseWriter, r *http.Request) {
 	slices.Sort(q.Logs)
 	q.Logs = slices.Compact(q.Logs)
 	if len(q.Logs) == 0 || len(q.Logs) > maxClassement {
-		erreurCode(w, http.StatusBadRequest, "requete", "1 à 100 combats attendus")
+		erreurCode(w, http.StatusBadRequest, "bad_request", "1 to 100 fights expected")
 		return
 	}
 	ctx, j := r.Context(), jetonDe(r)

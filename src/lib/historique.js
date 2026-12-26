@@ -3,35 +3,42 @@
 import { deriver, fermerCoffre, normaliserCourriel, ouvrirCoffre } from "./chiffrement.js";
 import { Echec, HISTORIQUE, MESSAGES } from "./compte.js";
 
+const NOT_UNDERSTOOD = "Le serveur n'a pas compris la demande. Recharger la page, puis réessayer.";
+const SERVER_DOWN = "Le serveur d'historique ne répond pas. Le reste du site fonctionne ; réessayer plus tard.";
 export const MESSAGES_HISTORIQUE = {
-  absent: "Le serveur d'historique ne répond pas. Le reste du site fonctionne ; réessayer plus tard.",
-  jeton: "La session a pris fin. Se reconnecter pour continuer.",
-  guilde: "Ce compte Guild Wars 2 n'est membre d'aucune guilde admise sur ce site.",
-  fermee: "Aucune guilde n'est encore admise sur ce site : la vérification des comptes est fermée.",
-  requete: "Le serveur n'a pas compris la demande. Recharger la page, puis réessayer.",
-  defi: "La demande a expiré. Réessayer.",
-  sous_cle: "Le serveur n'a pas pu vérifier le compte. Réessayer, ou enregistrer une autre clé.",
-  gw2: "L'API de Guild Wars 2 ne répond pas au serveur. Réessayer plus tard.",
-  debit: "Trop de demandes. Réessayer dans une minute.",
-  inconnu: "Cet appareil est déjà révoqué.",
-  portee: "Cette action demande d'être connecté avec son adresse mail et son mot de passe.",
-  non_verifie: "Cette action demande un compte vérifié : adresse mail confirmée et mot de passe créé.",
-  appartenance: "L'appartenance à la guilde est à vérifier de nouveau : enregistrer sa clé API, puis revenir sur cette page.",
-  autre_compte: MESSAGES.autre_compte,
-  identifiants: "Adresse mail ou mot de passe incorrect.",
-  mot_de_passe: "Le mot de passe doit faire au moins 12 caractères.",
-  courriel: "Cette adresse mail n'est pas valable. Les lettres accentuées n'y sont pas acceptées.",
-  courriel_ferme: "Le serveur ne peut pas encore envoyer de mails. Réessayer plus tard.",
-  courriel_pris: "Cette adresse mail sert déjà à un autre compte.",
-  deja_verifie: "Ce compte Guild Wars 2 a déjà un compte sur ce site : se connecter avec son adresse mail et son mot de passe.",
-  lien: "Ce lien ne fonctionne plus : il a expiré, a déjà servi, ou un mail plus récent le remplace. En demander un nouveau.",
-  classement: "Un de ces combats n'est plus à classer, ou cette guilde n'est plus possible. La liste est à jour, recommencer.",
-  coffre_vide: "Aucune clé n'est gardée sur le serveur.",
-  combat: "Ce combat n'existe pas, ou votre compte ne peut pas le lire.",
-  details: "Le détail de ce combat n'est pas disponible sur le serveur.",
-  chiffrement: "Ce navigateur ne peut pas chiffrer ici. Ouvrir le site avec une adresse qui commence par « https », dans un navigateur à jour.",
+  server_unreachable: SERVER_DOWN,
+  internal_error: SERVER_DOWN,
+  database_unavailable: SERVER_DOWN,
+  invalid_token: "La session a pris fin. Se reconnecter pour continuer.",
+  not_in_guild: "Ce compte Guild Wars 2 n'est membre d'aucune guilde admise sur ce site.",
+  no_guild_allowed: "Aucune guilde n'est encore admise sur ce site : la vérification des comptes est fermée.",
+  bad_request: NOT_UNDERSTOOD,
+  invalid_parameter: NOT_UNDERSTOOD,
+  invalid_challenge: "La demande a expiré. Réessayer.",
+  invalid_subtoken: "Le serveur n'a pas pu vérifier le compte. Réessayer, ou enregistrer une autre clé.",
+  gw2_unavailable: "L'API de Guild Wars 2 ne répond pas au serveur. Réessayer plus tard.",
+  rate_limited: "Trop de demandes. Réessayer dans une minute.",
+  device_not_found: "Cet appareil est déjà révoqué.",
+  insufficient_scope: "Cette action demande d'être connecté avec son adresse mail et son mot de passe.",
+  account_not_verified: "Cette action demande un compte vérifié : adresse mail confirmée et mot de passe créé.",
+  membership_expired: "L'appartenance à la guilde est à vérifier de nouveau : enregistrer sa clé API, puis revenir sur cette page.",
+  different_account: MESSAGES.different_account,
+  invalid_credentials: "Adresse mail ou mot de passe incorrect.",
+  password_too_short: "Le mot de passe doit faire au moins 12 caractères.",
+  invalid_email: "Cette adresse mail n'est pas valable. Les lettres accentuées n'y sont pas acceptées.",
+  email_disabled: "Le serveur ne peut pas encore envoyer de mails. Réessayer plus tard.",
+  email_taken: "Cette adresse mail sert déjà à un autre compte.",
+  already_verified: "Ce compte Guild Wars 2 a déjà un compte sur ce site : se connecter avec son adresse mail et son mot de passe.",
+  invalid_link: "Ce lien ne fonctionne plus : il a expiré, a déjà servi, ou un mail plus récent le remplace. En demander un nouveau.",
+  not_assignable: "Un de ces combats n'est plus à classer, ou cette guilde n'est plus possible. La liste est à jour, recommencer.",
+  vault_empty: "Aucune clé n'est gardée sur le serveur.",
+  fight_not_found: "Ce combat n'existe pas, ou votre compte ne peut pas le lire.",
+  details_unavailable: "Le détail de ce combat n'est pas disponible sur le serveur.",
+  encryption_unavailable: "Ce navigateur ne peut pas chiffrer ici. Ouvrir le site avec une adresse qui commence par « https », dans un navigateur à jour.",
 };
-// Same refusal as "debit", when the server says how long to wait.
+// Error of our server whose code this version of the site does not know.
+const UNKNOWN_ERROR = "Le serveur d'historique a répondu par une erreur inattendue. Réessayer plus tard.";
+// Same refusal as "rate_limited", when the server says how long to wait.
 const RETRY_MESSAGES = {
   one: "Trop de demandes. Réessayer dans {count} minute.",
   other: "Trop de demandes. Réessayer dans {count} minutes.",
@@ -41,7 +48,12 @@ function explainWait(seconds) {
   const count = Math.ceil(seconds / 60);
   return (RETRY_MESSAGES[minutePlural.select(count)] ?? RETRY_MESSAGES.other).replace("{count}", count);
 }
-export const expliquer = (e) => (e.code === "debit" && e.retryAfter > 0 ? explainWait(e.retryAfter) : null) || MESSAGES_HISTORIQUE[e.code] || MESSAGES[e.code] || MESSAGES_HISTORIQUE.absent;
+export function expliquer({ code, retryAfter }) {
+  if (code === "rate_limited" && retryAfter > 0) return explainWait(retryAfter);
+  for (const messages of [MESSAGES_HISTORIQUE, MESSAGES]) if (Object.hasOwn(messages, code)) return messages[code];
+  // Anything else than a code is a failure of the browser or of the network.
+  return code && typeof code === "string" ? UNKNOWN_ERROR : MESSAGES_HISTORIQUE.server_unreachable;
+}
 
 export function creerHistorique({ api, fetch, magasin, compte, portProgramme, maintenant = Date.now, delai = 20e3 }) {
   async function appeler(methode, chemin, { corps, jeton } = {}) {
@@ -54,11 +66,12 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
       });
       v = await r.json();
     } catch {
-      throw new Echec("absent");
+      throw new Echec("server_unreachable");
     }
     if (r.ok) return v;
-    // Un proxy peut répondre à la place du serveur : sans code connu, il est absent.
-    throw new Echec(v?.code in MESSAGES_HISTORIQUE ? v.code : "absent", Number(r.headers.get("Retry-After")) || undefined);
+    // A proxy may answer instead of the server: without a code, the server is unreachable.
+    // An unknown code is kept, and "expliquer" gives it a general text.
+    throw new Echec(v?.code && typeof v.code === "string" ? v.code : "server_unreachable", Number(r.headers.get("Retry-After")) || undefined);
   }
 
   // Une session ne vaut que si la clé enregistrée, s'il y en a une, est celle du même compte.
@@ -78,11 +91,11 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
     compte.signaler();
   }
   async function avecSession(methode, chemin, corps, s = session()) {
-    if (!s) throw new Echec("jeton");
+    if (!s) throw new Echec("invalid_token");
     try {
       return await appeler(methode, chemin, { corps, jeton: s.jeton });
     } catch (e) {
-      if (e.code === "jeton" && magasin.lire(HISTORIQUE)?.jeton === s.jeton) oublier();
+      if (e.code === "invalid_token" && magasin.lire(HISTORIQUE)?.jeton === s.jeton) oublier();
       throw e;
     }
   }
@@ -92,7 +105,7 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
     try {
       await appeler("DELETE", `jetons/${Number(s.id)}`, { jeton: s.jeton });
     } catch (e) {
-      return e.code === "jeton" || e.code === "inconnu";
+      return e.code === "invalid_token" || e.code === "device_not_found";
     }
     return true;
   }
@@ -101,7 +114,7 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
   // clé enregistrée est celle d'un autre compte.
   async function installer(v, epoque) {
     const { nom } = compte.etat();
-    const refus = epoque !== magasin.epoque ? "jeton" : (nom ?? v.compte) !== v.compte ? "autre_compte" : null;
+    const refus = epoque !== magasin.epoque ? "invalid_token" : (nom ?? v.compte) !== v.compte ? "different_account" : null;
     if (refus) {
       await fermer(v);
       throw new Echec(refus);
@@ -122,7 +135,7 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
 
   const gestion = () => {
     const s = session();
-    if (!s) throw new Echec("jeton");
+    if (!s) throw new Echec("invalid_token");
     return s;
   };
   const lireProfil = () => avecSession("GET", "compte");
@@ -130,7 +143,7 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
     try {
       return (await avecSession("GET", "coffre", undefined, s)).coffre;
     } catch (e) {
-      if (e.code === "coffre_vide") return null;
+      if (e.code === "vault_empty") return null;
       throw e;
     }
   };
@@ -168,7 +181,7 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
         return "reprise";
       } catch (e) {
         if (presente) return "gardee";
-        return e.code === "coffre_illisible" ? "illisible" : "absente";
+        return e.code === "vault_unreadable" ? "illisible" : "absente";
       }
     },
     // Ferme la session et vide le navigateur, même si le serveur ne répond pas (rend alors faux).
@@ -201,7 +214,7 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
       const { nom } = compte.etat();
       const proof = await prouver();
       // The key was removed or replaced meanwhile: the player did not ask this for another account.
-      if (compte.etat().nom !== nom) throw new Echec("sous_cle");
+      if (compte.etat().nom !== nom) throw new Echec("invalid_subtoken");
       await appeler("POST", "courriels", { corps: { courriel, ...proof } });
       return courriel;
     },
@@ -209,10 +222,10 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
     apercuLien: (jeton) => appeler("POST", "courriels/apercu", { corps: { jeton } }),
     async confirmerLien(jeton, { courriel, compte: nom }, motDePasse) {
       // Avant d'user le lien, qui ne sert qu'une fois.
-      if (historique.autreCompte(nom)) throw new Echec("autre_compte");
+      if (historique.autreCompte(nom)) throw new Echec("different_account");
       const { epoque } = magasin;
       const { preuve } = await deriver(courriel, motDePasse);
-      if (epoque !== magasin.epoque) throw new Echec("jeton");
+      if (epoque !== magasin.epoque) throw new Echec("invalid_token");
       const v = await appeler("POST", "courriels/confirmer", { corps: { jeton, preuve } });
       // Le coffre est vide après une création comme après un oubli.
       compte.marquerCoffre(false);
@@ -231,7 +244,7 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
           coffre = await fermerCoffre(apres.cleCoffre, s.compte_id, await ouvrirCoffre(avant.cleCoffre, s.compte_id, actuel));
         } catch (e) {
           // Ancien mot de passe faux, le plus souvent : le serveur refuse alors la demande sans rien changer.
-          if (e.code !== "coffre_illisible") throw e;
+          if (e.code !== "vault_unreadable") throw e;
         }
       }
       await avecSession("PUT", "mot-de-passe", { preuve: avant.preuve, nouvelle_preuve: apres.preuve, coffre }, s);
@@ -247,7 +260,7 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
       const { preuve, cleCoffre } = await deriver(courriel, motDePasse);
       const v = await appeler("POST", "sessions", { corps: { courriel, preuve } });
       try {
-        if (String(v.compte_id) !== s.compte_id || session()?.jeton !== s.jeton) throw new Echec("jeton");
+        if (String(v.compte_id) !== s.compte_id || session()?.jeton !== s.jeton) throw new Echec("invalid_token");
         await compte.confier(async (cle) => {
           const coffre = await fermerCoffre(cleCoffre, s.compte_id, cle);
           await appeler("PUT", "coffre", { corps: { coffre }, jeton: v.jeton });

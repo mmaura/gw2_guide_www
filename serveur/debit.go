@@ -66,7 +66,7 @@ func (a *API) permis(w http.ResponseWriter, l *limites, cle string) bool {
 		return true
 	}
 	w.Header().Set("Retry-After", strconv.Itoa(int(attente.Seconds())+1))
-	erreurCode(w, http.StatusTooManyRequests, "debit", "trop de demandes, réessayer plus tard")
+	erreurCode(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
 	return false
 }
 

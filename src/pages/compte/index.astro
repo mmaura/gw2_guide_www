@@ -371,7 +371,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
         : profil?.coffre ? "Elle est dans ce navigateur. Celle gardée sur le serveur peut être une autre."
         : "Elle est seulement dans ce navigateur.",
       guildes: !profil ? ""
-        : !(Date.parse(profil.appartenance_expire_le) > Date.now()) ? expliquer({ code: profil.echec ?? "appartenance" })
+        : !(Date.parse(profil.appartenance_expire_le) > Date.now()) ? expliquer({ code: profil.echec ?? "membership_expired" })
         : !profil.guildes ? "Aucune guilde admise sur ce site n'est connue pour ce compte."
         : `${profil.guildes === 1 ? "Une de vos guildes est admise" : `${profil.guildes} de vos guildes sont admises`} sur ce site.`,
     };
@@ -545,7 +545,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
       const { nom } = compte.etat();
       verifiedName = null;
       const courriel = await historique!.associerCourriel(v("courriel")).catch((e: any) => {
-        if (e.code === "deja_verifie") verifiedName = nom;
+        if (e.code === "already_verified") verifiedName = nom;
         throw e;
       });
       const iframe = window.self !== window.top ? " Ce lien s'ouvre dans un autre onglet : une fois le mot de passe choisi, revenez ici et connectez-vous." : "";
@@ -568,7 +568,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
       try {
         await historique!.classer(logs, v("guilde"));
       } catch (e: any) {
-        if (e.code === "classement") await listerAClasser();
+        if (e.code === "not_assignable") await listerAClasser();
         throw e;
       }
       return logs.length > 1 ? `${logs.length} combats classés.` : "Combat classé.";

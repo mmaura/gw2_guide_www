@@ -64,10 +64,13 @@ impl App {
                 i.echecs = 0;
                 i.liaison.clear();
             }
-            Err(Erreur::Refus { code, nom, .. }) if code == 401 || (code == 403 && nom == "portee") => self.perdre_association(i),
+            Err(Erreur::Refus { code, nom, .. }) if code == 401 || (code == 403 && nom == "insufficient_scope") => self.perdre_association(i),
             Err(e @ Erreur::Refus { code: 413 | 422, .. }) => {
                 l.etat = Etape::Refuse;
                 l.erreur = e.to_string();
+                if let Erreur::Refus { nom, message, .. } = &e {
+                    journal!("log refused by the server: {nom}, {message}");
+                }
                 i.refus_a_dire += 1;
             }
             Err(Erreur::Refus { code: 429, attente, .. }) => {

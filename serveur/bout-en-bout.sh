@@ -122,7 +122,7 @@ preuve=$(head -c 32 /dev/zero | base64 | tr '+/' '-_' | tr -d '=')
 controle "nouveau mot de passe" "$(poster courriels/confirmer "{\"jeton\":\"$lien\",\"preuve\":\"$preuve\"}" | jq -r .verifie)" true
 controle "connexion" "$(poster sessions "{\"courriel\":\"essai@exemple.test\",\"preuve\":\"$preuve\"}" | jq -r .verifie)" true
 local_ compte detacher Essai.1234 >/dev/null
-controle "compte détaché" "$(poster sessions "{\"courriel\":\"essai@exemple.test\",\"preuve\":\"$preuve\"}" | jq -r .code)" identifiants
+controle "compte détaché" "$(poster sessions "{\"courriel\":\"essai@exemple.test\",\"preuve\":\"$preuve\"}" | jq -r .code)" invalid_credentials
 controle "adresse, preuve et lien absents des journaux" "$( (podman logs "$CONTAINER_NAME"; podman logs "$CONTAINER_NAME-bd") 2>&1 | grep -cF -e exemple.test -e "$preuve" -e "$lien" || true)" 0
 for f in "$@"; do envoyer "$f" >/dev/null; done
 i=0

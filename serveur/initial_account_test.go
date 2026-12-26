@@ -94,7 +94,7 @@ func TestInitialAccount(t *testing.T) {
 	b.attendu("clear password in the base", strings.Contains(b.scan("SELECT string_agg(c::text, ' ') FROM comptes c"), first), false)
 	code, site := b.login(firstMail, first)
 	b.attendu("login", code, 201)
-	b.attendu("upload allowed", b.demander("POST", "/api/logs", site, nil), 422)
+	b.attendu("upload allowed", b.demander("POST", "/api/logs", site, nil), "422 invalid_log")
 	b.attendu("vault", b.demander("PUT", "/api/coffre", site, map[string]string{"coffre": coffreA}), 200)
 	device := b.associer(site, "PC")
 
@@ -104,13 +104,13 @@ func TestInitialAccount(t *testing.T) {
 	if second == "" || second == first {
 		t.Fatal("no new password after a restart")
 	}
-	b.attendu("old session", b.demander("GET", "/api/compte", site, nil), "401 jeton")
-	b.attendu("device kept", b.demander("POST", "/api/logs", device, nil), 422)
+	b.attendu("old session", b.demander("GET", "/api/compte", site, nil), "401 invalid_token")
+	b.attendu("device kept", b.demander("POST", "/api/logs", device, nil), "422 invalid_log")
 	code, _ = b.login(firstMail, first)
 	b.attendu("old password", code, 403)
 	code, site = b.login(firstMail, second)
 	b.attendu("new password", code, 201)
-	b.attendu("vault erased", b.demander("GET", "/api/coffre", site, nil), "404 coffre_vide")
+	b.attendu("vault erased", b.demander("GET", "/api/coffre", site, nil), "404 vault_empty")
 
 	// The same password sent again is not a chosen one.
 	change := func(site, old, chosen string) {
@@ -208,7 +208,7 @@ func TestInitialAccountRefused(t *testing.T) {
 		"permissions": {firstMail, bad("permissions", []string{"account", "wallet"}), nil, "refused or expired"},
 		"addresses":   {firstMail, bad("urls", urlsDefi("x")), nil, "refused or expired"},
 		"long life":   {firstMail, bad("expires_at", time.Now().Add(time.Hour).UTC().Format(time.RFC3339)), nil, "refused or expired"},
-		"guild":       {firstMail, b.initialSubtoken("ID-1", "First.1234", nil, "other"), nil, "code=guilde"},
+		"guild":       {firstMail, b.initialSubtoken("ID-1", "First.1234", nil, "other"), nil, "code=not_in_guild"},
 		"taken":       {"bench@exemple.test", good(), nil, "left unchanged"},
 		"API down":    {firstMail, good(), func() { b.gw2.panne = 503 }, "API unavailable"},
 		"no guild":    {firstMail, good(), func() { api.config.Guildes = nil }, "GUILDS is empty"},

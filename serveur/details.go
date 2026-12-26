@@ -528,8 +528,8 @@ func detailler(brut []byte) (*Details, error) {
 }
 
 var (
-	errCombat  = refus{http.StatusNotFound, "combat", "combat inconnu"}
-	errDetails = refus{http.StatusNotFound, "details", "le détail de ce combat n'est pas disponible"}
+	errCombat  = refus{http.StatusNotFound, "fight_not_found", "unknown fight"}
+	errDetails = refus{http.StatusNotFound, "details_unavailable", "the details of this fight are not available"}
 )
 
 // combatLisible rend un combat si ce jeton peut le lire. Un combat interdit

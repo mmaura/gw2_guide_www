@@ -25,7 +25,8 @@ static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
 
 #[derive(Debug)]
 pub enum Erreur {
-    /// Réponse d'erreur, avec son code HTTP.
+    /// Error answer: HTTP status, error code of the server, and its message in English,
+    /// for the journal only.
     Refus {
         code: u16,
         nom: String,
@@ -37,11 +38,37 @@ pub enum Erreur {
     Autre(String),
 }
 
+/// Text of each error code of the server that this program can receive. The list of
+/// codes is in memoire/correspondances.md.
+const REFUSAL_MESSAGES: &[(&str, &str)] = &[
+    ("account_not_verified", "l'envoi de logs demande un compte vérifié"),
+    ("bad_request", "le serveur n'a pas compris la demande"),
+    ("database_unavailable", "base indisponible"),
+    ("insufficient_scope", "ce jeton ne permet pas cette action"),
+    ("internal_error", "erreur interne"),
+    ("invalid_code", "code inconnu, expiré ou déjà utilisé"),
+    ("invalid_device_name", "nom d'appareil attendu, 60 caractères au plus"),
+    ("invalid_log", "log invalide"),
+    ("invalid_token", "jeton absent, inconnu, expiré ou révoqué"),
+    ("log_not_found", "log inconnu"),
+    ("log_too_large", "log trop gros"),
+    ("membership_expired", "appartenance à la guilde à prouver de nouveau avec la clé API"),
+    ("no_guild_allowed", "aucune guilde n'est admise sur ce serveur"),
+    ("not_in_guild", "ce compte n'est pas membre de la guilde"),
+    ("rate_limited", "trop de demandes, réessayer plus tard"),
+    ("upload_interrupted", "envoi interrompu"),
+];
+/// Without a code, or with a code unknown to this version.
+const UNKNOWN_REFUSAL: &str = "réponse inattendue du serveur";
+
+fn refusal_message(name: &str) -> &'static str {
+    REFUSAL_MESSAGES.iter().find(|(code, _)| *code == name).map_or(UNKNOWN_REFUSAL, |(_, text)| text)
+}
+
 impl fmt::Display for Erreur {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Erreur::Refus { code, message, .. } if message.is_empty() => write!(f, "réponse inattendue du serveur ({code})"),
-            Erreur::Refus { code, message, .. } => write!(f, "{message} ({code})"),
+            Erreur::Refus { code, nom, .. } => write!(f, "{} ({code})", refusal_message(nom)),
             Erreur::Fichier(e) => write!(f, "fichier illisible : {}", crate::etat::dire_erreur(e)),
             Erreur::Autre(m) => f.write_str(m),
         }
@@ -88,12 +115,12 @@ fn lire_reponse<T: DeserializeOwned>(mut r: ureq::http::Response<ureq::Body>) ->
     #[derive(serde::Deserialize, Default)]
     #[serde(default)]
     struct Refus {
-        erreur: String,
         code: String,
+        message: String,
     }
     let v: Refus = serde_json::from_slice(&brut).unwrap_or_default();
-    let message = v.erreur.chars().filter(|c| !c.is_control()).take(300).collect();
-    Err(Erreur::Refus { code, nom: v.code, message, attente: attente.map(|s| Duration::from_secs(s.min(3600))) })
+    let clean = |s: String| s.chars().filter(|c| !c.is_control()).take(300).collect();
+    Err(Erreur::Refus { code, nom: clean(v.code), message: clean(v.message), attente: attente.map(|s| Duration::from_secs(s.min(3600))) })
 }
 
 pub fn poster_json<T: DeserializeOwned>(serveur: &str, chemin: &str, corps: &serde_json::Value) -> Result<T, Erreur> {

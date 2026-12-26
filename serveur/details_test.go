@@ -224,7 +224,7 @@ func TestRouteDetails(t *testing.T) {
 	code, v := b.appel("GET", "/api/combats/1/details", b.jeton, nil)
 	b.attendu("détails sans boons ni replay", fmt.Sprint(code, len(v["joueurs"].([]any)), v["boons"], v["replay"]), "200 2 [] <nil>")
 	code, v = b.appel("GET", "/api/combats/9/details", b.jeton, nil)
-	b.attendu("combat inconnu", fmt.Sprint(code, v["code"]), "404combat")
+	b.attendu("combat inconnu", fmt.Sprint(code, v["code"]), "404fight_not_found")
 
 	r := httptest.NewRequest("GET", "/api/combats/1/details", nil)
 	r.Header.Set("Authorization", "Bearer "+b.jeton)
@@ -243,5 +243,5 @@ func TestRouteDetails(t *testing.T) {
 		os.Remove(f)
 	}
 	code, v = b.appel("GET", "/api/combats/1/details", b.jeton, nil)
-	b.attendu("JSON perdu", fmt.Sprint(code, v["code"]), "404details")
+	b.attendu("JSON perdu", fmt.Sprint(code, v["code"]), "404details_unavailable")
 }

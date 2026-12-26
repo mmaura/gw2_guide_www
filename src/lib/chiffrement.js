@@ -12,14 +12,14 @@ const deBase64 = (texte) => Uint8Array.from(atob(texte.replace(/-/g, "+").replac
 
 // Hors https et localhost, le navigateur n'offre pas de chiffrement.
 function webcrypto() {
-  if (!globalThis.crypto?.subtle) throw new Echec("chiffrement");
+  if (!globalThis.crypto?.subtle) throw new Echec("encryption_unavailable");
   return crypto.subtle;
 }
 
 export function normaliserCourriel(saisie) {
   const adresse = saisie.trim();
   // ASCII contrôlé avant la mise en minuscules, qui change certaines lettres étrangères en ASCII.
-  if (adresse.length > 254 || !/^[!-?A-~]+@[!-?A-~]+$/.test(adresse)) throw new Echec("courriel");
+  if (adresse.length > 254 || !/^[!-?A-~]+@[!-?A-~]+$/.test(adresse)) throw new Echec("invalid_email");
   return adresse.toLowerCase();
 }
 
@@ -28,7 +28,7 @@ export async function deriver(courriel, motDePasse) {
   const c = webcrypto();
   const adresse = normaliserCourriel(courriel);
   const mot = motDePasse.normalize("NFC");
-  if ([...mot].length < LONGUEUR) throw new Echec("mot_de_passe");
+  if ([...mot].length < LONGUEUR) throw new Echec("password_too_short");
   const sel = await c.digest("SHA-256", octets(`${VERSION}|${adresse}`));
   const secret = await c.importKey("raw", octets(mot), "PBKDF2", false, ["deriveBits"]);
   const bits = await c.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: sel, iterations: TOURS }, secret, 256);
@@ -54,6 +54,6 @@ export async function ouvrirCoffre(cleCoffre, compteId, coffre) {
     const [, iv, contenu] = /^v1\.([\w-]{16})\.([\w-]+)$/.exec(coffre);
     return new TextDecoder().decode(await webcrypto().decrypt(reglages(deBase64(iv), compteId), cleCoffre, deBase64(contenu)));
   } catch {
-    throw new Echec("coffre_illisible");
+    throw new Echec("vault_unreadable");
   }
 }

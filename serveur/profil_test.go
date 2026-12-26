@@ -189,7 +189,7 @@ func TestCompteVerifie(t *testing.T) {
 	b := monterComptes(t, nil)
 	for _, faux := range []string{"", "a", "a@b", "é@exemple.test", "a@exemple.test\r\nBcc: c@exemple.test", "a b@exemple.test", "<a@exemple.test>", strings.Repeat("a", 250) + "@exemple.test"} {
 		code, v := b.request("id-1", "Un.1111", faux, guilde)
-		b.attendu("adresse "+faux, fmt.Sprint(code, v["code"]), "400courriel")
+		b.attendu("adresse "+faux, fmt.Sprint(code, v["code"]), "400invalid_email")
 	}
 	b.attendu("adresse refusée : rien d'enregistré", b.scan("SELECT count(*)::text FROM comptes WHERE id <> $1", b.account), "0")
 	code, v := b.request("id-1", "Un.1111", "  Un@Exemple.TEST ", guilde)
@@ -203,23 +203,23 @@ func TestCompteVerifie(t *testing.T) {
 		code, v := b.poster("/api/courriels/apercu", "", map[string]string{"jeton": lien})
 		b.attendu("aperçu", fmt.Sprint(code, v["courriel"], v["compte"], v["but"]), "200un@exemple.testUn.1111creation")
 	}
-	b.attendu("preuve illisible", b.demander("POST", "/api/courriels/confirmer", "", map[string]string{"jeton": lien, "preuve": "court"}), "400 requete")
+	b.attendu("preuve illisible", b.demander("POST", "/api/courriels/confirmer", "", map[string]string{"jeton": lien, "preuve": "court"}), "400 bad_request")
 	code, v = b.poster("/api/courriels/confirmer", "", map[string]string{"jeton": lien, "preuve": preuveDe("mdp")})
 	b.attendu("confirmation", fmt.Sprint(code, v["compte"], v["compte_id"], v["verifie"], v["portees"]), "201Un.1111"+account+"true [envoi gestion]")
 	if _, texte := v["compte_id"].(string); !texte {
 		t.Error("compte_id doit être une chaîne")
 	}
 	site := fmt.Sprint(v["jeton"])
-	b.attendu("lien réutilisé", b.demander("POST", "/api/courriels/confirmer", "", map[string]string{"jeton": lien, "preuve": preuveDe("mdp")}), "403 lien")
-	b.attendu("aperçu après usage", b.demander("POST", "/api/courriels/apercu", "", map[string]string{"jeton": lien}), "403 lien")
+	b.attendu("lien réutilisé", b.demander("POST", "/api/courriels/confirmer", "", map[string]string{"jeton": lien, "preuve": preuveDe("mdp")}), "403 invalid_link")
+	b.attendu("aperçu après usage", b.demander("POST", "/api/courriels/apercu", "", map[string]string{"jeton": lien}), "403 invalid_link")
 
 	// Verified account: refused whatever its guilds, and nothing changes.
 	pc := b.associer(site, "PC")
 	for _, g := range []string{guilde, "autre"} {
 		code, v = b.request("id-1", "Neuf.1111", "neuf@exemple.test", g)
-		b.attendu("déjà vérifié", fmt.Sprint(code, v["code"]), "409deja_verifie")
+		b.attendu("déjà vérifié", fmt.Sprint(code, v["code"]), "409already_verified")
 	}
-	b.attendu("appareil intact", b.demander("POST", "/api/logs", pc, nil), 422)
+	b.attendu("appareil intact", b.demander("POST", "/api/logs", pc, nil), "422 invalid_log")
 	b.attendu("aucun mail", b.smtp.nombre("neuf@exemple.test"), 0)
 	w := httptest.NewRecorder()
 	b.api.ServeHTTP(w, httptest.NewRequest("POST", "/api/connexions", strings.NewReader("{}")))
@@ -236,18 +236,18 @@ func TestCompteVerifie(t *testing.T) {
 	code, connu := b.entrer("un@exemple.test", "faux")
 	code2, inconnu := b.entrer("personne@exemple.test", "faux")
 	b.attendu("réponse, adresse connue ou non", fmt.Sprint(code, connu), fmt.Sprint(code2, inconnu))
-	b.attendu("refus", fmt.Sprint(code, connu["code"]), "403identifiants")
+	b.attendu("refus", fmt.Sprint(code, connu["code"]), "403invalid_credentials")
 
 	// Coffre.
-	b.attendu("coffre vide", b.demander("GET", "/api/coffre", site, nil), "404 coffre_vide")
-	b.attendu("coffre en clair", b.demander("PUT", "/api/coffre", site, map[string]string{"coffre": "AAAAAAAA-AAAA"}), "400 requete")
+	b.attendu("coffre vide", b.demander("GET", "/api/coffre", site, nil), "404 vault_empty")
+	b.attendu("coffre en clair", b.demander("PUT", "/api/coffre", site, map[string]string{"coffre": "AAAAAAAA-AAAA"}), "400 bad_request")
 	b.attendu("coffre rangé", b.demander("PUT", "/api/coffre", site, map[string]string{"coffre": coffreA}), 200)
 	_, v = b.appel("GET", "/api/coffre", site, nil)
 	b.attendu("coffre relu", v["coffre"], coffreA)
 	_, v = b.appel("GET", "/api/compte", site, nil)
 	b.attendu("coffre au profil", v["coffre"], true)
 	b.attendu("coffre effacé", b.demander("DELETE", "/api/coffre", site, nil), 200)
-	b.attendu("coffre parti", b.demander("GET", "/api/coffre", site, nil), "404 coffre_vide")
+	b.attendu("coffre parti", b.demander("GET", "/api/coffre", site, nil), "404 vault_empty")
 
 	// Rien de secret, ni dans le journal, ni en clair dans la base.
 	s := b.journal.String()
@@ -266,7 +266,7 @@ func TestCreationWithoutGuild(t *testing.T) {
 	refused := func(what string) {
 		b.Helper()
 		code, v := b.request("id-1", "Un.1111", "un@exemple.test", "autre")
-		b.attendu(what, fmt.Sprint(code, v["code"]), "403guilde")
+		b.attendu(what, fmt.Sprint(code, v["code"]), "403not_in_guild")
 	}
 	refused("inconnu, sans guilde")
 	b.attendu("inconnu non enregistré", b.scan("SELECT count(*)::text FROM comptes WHERE gw2_id <> 'BENCH'"), "0")
@@ -300,7 +300,7 @@ func TestLiens(t *testing.T) {
 
 	ancien := demander(deux, "deux@exemple.test")
 	nouveau := demander(deux, "deux.bis@exemple.test")
-	b.attendu("un nouveau lien annule le précédent", apercu(ancien)+" "+apercu(nouveau), "403 lien 200")
+	b.attendu("un nouveau lien annule le précédent", apercu(ancien)+" "+apercu(nouveau), "403 invalid_link 200")
 
 	// Adresse prise : même réponse, un mail qui le dit, et l'ancien lien annulé
 	// comme avec une adresse libre.
@@ -311,7 +311,7 @@ func TestLiens(t *testing.T) {
 	b.attendu("mail d'adresse prise", sujet+lien, "Vous avez déjà un compte")
 	attente := demander(trois, "trois@exemple.test")
 	demander(trois, "un@exemple.test")
-	b.attendu("ancien lien annulé", apercu(attente), "403 lien")
+	b.attendu("ancien lien annulé", apercu(attente), "403 invalid_link")
 
 	_, connu := b.poster("/api/oublis", "", map[string]string{"courriel": "un@exemple.test"})
 	_, inconnu := b.poster("/api/oublis", "", map[string]string{"courriel": "personne@exemple.test"})
@@ -322,15 +322,15 @@ func TestLiens(t *testing.T) {
 
 	lien = demander(deux, "deux@exemple.test")
 	b.sql("UPDATE liens SET expire_le = now() - interval '1 second'")
-	b.attendu("lien expiré", apercu(lien)+" "+confirmer(lien), "403 lien 403 lien")
-	b.attendu("lien inventé", confirmer("x"), "403 lien")
+	b.attendu("lien expiré", apercu(lien)+" "+confirmer(lien), "403 invalid_link 403 invalid_link")
+	b.attendu("lien inventé", confirmer("x"), "403 invalid_link")
 
 	// Deux comptes demandent la même adresse : le premier qui confirme l'a.
 	b.interne().limiteCourrielsCompte.nombre = 100
 	lien2, lien3 := demander(deux, "partage@exemple.test"), demander(trois, "partage@exemple.test")
 	b.attendu("premier", confirmer(lien2), 201)
-	b.attendu("second", confirmer(lien3), "409 courriel_pris")
-	b.attendu("lien consommé quand même", confirmer(lien3), "403 lien")
+	b.attendu("second", confirmer(lien3), "409 email_taken")
+	b.attendu("lien consommé quand même", confirmer(lien3), "403 invalid_link")
 }
 
 func TestMotDePasse(t *testing.T) {
@@ -343,20 +343,20 @@ func TestMotDePasse(t *testing.T) {
 	changer := func(preuve string, coffre any) string {
 		return b.demander("PUT", "/api/mot-de-passe", site, map[string]any{"preuve": preuveDe(preuve), "nouvelle_preuve": preuveDe("neuf"), "coffre": coffre})
 	}
-	b.attendu("mauvais mot de passe", changer("faux", nil), "403 identifiants")
-	b.attendu("coffre oublié", b.demander("PUT", "/api/mot-de-passe", site, map[string]any{"preuve": preuveDe("mdp"), "nouvelle_preuve": preuveDe("neuf")}), "400 requete")
-	b.attendu("coffre illisible", changer("mdp", "x"), "400 requete")
+	b.attendu("mauvais mot de passe", changer("faux", nil), "403 invalid_credentials")
+	b.attendu("coffre oublié", b.demander("PUT", "/api/mot-de-passe", site, map[string]any{"preuve": preuveDe("mdp"), "nouvelle_preuve": preuveDe("neuf")}), "400 bad_request")
+	b.attendu("coffre illisible", changer("mdp", "x"), "400 bad_request")
 	b.attendu("autre session intacte", b.demander("GET", "/api/compte", autre, nil), 200)
 
 	nouveau := strings.Replace(coffreA, "v1.A", "v1.B", 1)
 	b.demander("POST", "/api/oublis", "", map[string]string{"courriel": "un@exemple.test"})
 	_, _, lien := b.dernier("un@exemple.test")
 	b.attendu("changement", changer("mdp", nouveau), 200)
-	b.attendu("lien d'oubli annulé", b.demander("POST", "/api/courriels/apercu", "", map[string]string{"jeton": lien}), "403 lien")
+	b.attendu("lien d'oubli annulé", b.demander("POST", "/api/courriels/apercu", "", map[string]string{"jeton": lien}), "403 invalid_link")
 	_, v = b.appel("GET", "/api/coffre", site, nil)
 	b.attendu("coffre remplacé", v["coffre"], nouveau)
-	b.attendu("autre session fermée", b.demander("GET", "/api/compte", autre, nil), "401 jeton")
-	b.attendu("appareil gardé", b.demander("POST", "/api/logs", pc, nil), 422)
+	b.attendu("autre session fermée", b.demander("GET", "/api/compte", autre, nil), "401 invalid_token")
+	b.attendu("appareil gardé", b.demander("POST", "/api/logs", pc, nil), "422 invalid_log")
 	code, _ := b.entrer("un@exemple.test", "mdp")
 	b.attendu("ancien mot de passe", code, 403)
 	code, _ = b.entrer("un@exemple.test", "neuf")
@@ -370,10 +370,10 @@ func TestMotDePasse(t *testing.T) {
 	b.attendu("but", v["but"], reinitialisation)
 	code, v = b.poster("/api/courriels/confirmer", "", map[string]string{"jeton": lien, "preuve": preuveDe("encore")})
 	b.attendu("réinitialisation", code, 201)
-	b.attendu("ancienne session", b.demander("GET", "/api/compte", site, nil), "401 jeton")
+	b.attendu("ancienne session", b.demander("GET", "/api/compte", site, nil), "401 invalid_token")
 	site = fmt.Sprint(v["jeton"])
-	b.attendu("coffre perdu", b.demander("GET", "/api/coffre", site, nil), "404 coffre_vide")
-	b.attendu("appareil gardé après l'oubli", b.demander("POST", "/api/logs", pc, nil), 422)
+	b.attendu("coffre perdu", b.demander("GET", "/api/coffre", site, nil), "404 vault_empty")
+	b.attendu("appareil gardé après l'oubli", b.demander("POST", "/api/logs", pc, nil), "422 invalid_log")
 	code, _ = b.entrer("un@exemple.test", "encore")
 	b.attendu("mot de passe réinitialisé", code, 201)
 }
@@ -383,7 +383,7 @@ func TestSuppression(t *testing.T) {
 	verifierVide := func(quoi string, jetons ...string) {
 		b.Helper()
 		for _, j := range jetons {
-			b.attendu(quoi+" : accès fermé", b.demander("GET", "/api/logs/1", j, nil), "401 jeton")
+			b.attendu(quoi+" : accès fermé", b.demander("GET", "/api/logs/1", j, nil), "401 invalid_token")
 		}
 		var n int
 		b.base.QueryRow(context.Background(), `SELECT (SELECT count(*) FROM comptes WHERE id <> $1 AND (courriel IS NOT NULL OR preuve IS NOT NULL OR coffre IS NOT NULL))
@@ -397,7 +397,7 @@ func TestSuppression(t *testing.T) {
 	b.demander("PUT", "/api/coffre", site, map[string]string{"coffre": coffreA})
 	b.demander("POST", "/api/oublis", "", map[string]string{"courriel": "un@exemple.test"})
 	b.dernier("un@exemple.test")
-	b.attendu("mauvais mot de passe", b.demander("POST", "/api/compte/suppression", site, map[string]string{"preuve": preuveDe("faux")}), "403 identifiants")
+	b.attendu("mauvais mot de passe", b.demander("POST", "/api/compte/suppression", site, map[string]string{"preuve": preuveDe("faux")}), "403 invalid_credentials")
 	b.attendu("suppression", b.demander("POST", "/api/compte/suppression", site, map[string]string{"preuve": preuveDe("mdp")}), 200)
 	verifierVide("suppression", site, pc)
 
@@ -492,15 +492,15 @@ func TestGuildePortee(t *testing.T) {
 	}
 	b.attendu("avant conversion", b.visibles(un, 12), "")
 	b.attendu("son log en attente", b.demander("GET", "/api/logs/1", un, nil), 200)
-	b.attendu("celui d'un autre", b.demander("GET", "/api/logs/8", un, nil), 404)
+	b.attendu("celui d'un autre", b.demander("GET", "/api/logs/8", un, nil), "404 log_not_found")
 	b.vider()
 	b.attendu("guilde A", b.visibles(un, 12), "9 7 6 5 4 3 2 1")
 	b.attendu("guilde C", b.visibles(deux, 12), "12 8")
 	b.attendu("les deux guildes", b.visibles(trois, 12), "12 9 8 7 6 5 4 3 2 1")
 	b.attendu("log d'un combat lisible", b.demander("GET", "/api/logs/9", un, nil), 200)
-	b.attendu("log d'un combat interdit", b.demander("GET", "/api/logs/8", un, nil), 404)
+	b.attendu("log d'un combat interdit", b.demander("GET", "/api/logs/8", un, nil), "404 log_not_found")
 	b.attendu("son log, combat à classer", b.demander("GET", "/api/logs/10", trois, nil), 200)
-	b.attendu("combat à classer, même pour lui", b.demander("GET", "/api/combats/10", trois, nil), "404 combat")
+	b.attendu("combat à classer, même pour lui", b.demander("GET", "/api/combats/10", trois, nil), "404 fight_not_found")
 	_, interdit := b.appel("GET", "/api/combats/8", un, nil)
 	_, inconnu := b.appel("GET", "/api/combats/99", un, nil)
 	b.attendu("interdit comme inconnu", interdit, inconnu)
@@ -511,7 +511,7 @@ func TestGuildePortee(t *testing.T) {
 	// Un log déjà attribué ne change plus.
 	b.prove("id-1", "Un.1111", guildeC)
 	b.envoi(pcUn, jour(4, append(tous, "Un.1111")...), "200 4 true")
-	b.attendu("attribution gardée", b.demander("GET", "/api/combats/4", deux, nil), "404 combat")
+	b.attendu("attribution gardée", b.demander("GET", "/api/combats/4", deux, nil), "404 fight_not_found")
 }
 
 func TestDoublonsEtDeparts(t *testing.T) {
@@ -556,14 +556,14 @@ func TestDoublonsEtDeparts(t *testing.T) {
 
 	// Une guilde retirée des réglages n'est plus lue par personne.
 	b.interne().config.Guildes = []string{guildeC}
-	b.attendu("guilde retirée", b.demander("GET", "/api/combats/3", quatre, nil), "403 guilde")
+	b.attendu("guilde retirée", b.demander("GET", "/api/combats/3", quatre, nil), "403 not_in_guild")
 	b.interne().config.Guildes = []string{guilde, guildeC}
 
 	b.sql("UPDATE comptes SET verifie_le = now() - interval '31 days'")
 	for _, chemin := range []string{"/api/combats", "/api/combats/3", "/api/combats/99"} {
-		b.attendu(chemin+" périmé", b.demander("GET", chemin, quatre, nil), "403 appartenance")
+		b.attendu(chemin+" périmé", b.demander("GET", chemin, quatre, nil), "403 membership_expired")
 	}
-	b.attendu("log d'un combat, périmé", b.demander("GET", "/api/logs/3", quatre, nil), 404)
+	b.attendu("log d'un combat, périmé", b.demander("GET", "/api/logs/3", quatre, nil), "404 log_not_found")
 }
 
 func (b *bancComptes) aClasser(jeton string) string {
@@ -595,7 +595,7 @@ func TestClassement(t *testing.T) {
 	}
 	b.envoi(pcDeux, jour(1, "Un.1111@"+ailleurs, "Deux.2222"), "200 1 true")
 	b.attendu("pas encore converti", b.aClasser(un), "0:")
-	b.attendu("choix avant conversion", choisir(un, guilde, 1), "409 classement")
+	b.attendu("choix avant conversion", choisir(un, guilde, 1), "409 not_assignable")
 	b.vider()
 	b.attendu("liste", b.aClasser(un), "6: 6(2) 5(2) 4(2) 3(2) 2(2) 1(2)")
 	b.attendu("chacun la sienne", b.aClasser(deux), "1: 1(3)")
@@ -604,17 +604,17 @@ func TestClassement(t *testing.T) {
 	c := v["combats"].([]any)[5].(map[string]any)
 	b.attendu("combat reconnaissable", fmt.Sprint(c["boss_nom"], c["resultat"], c["debut"], c["duree_ms"]), "Bossdown2026-01-01T20:00:00Z9000")
 
-	b.attendu("liste refusée", b.demander("GET", "/api/classements", pcUn, nil), "403 portee")
-	b.attendu("choix refusé", choisir(pcUn, guilde, 1), "403 portee")
-	b.attendu("guilde non candidate à l'envoi", choisir(un, guildeD, 1), "409 classement")
-	b.attendu("guilde non admise", choisir(un, ailleurs, 1), "409 classement")
-	b.attendu("log d'un autre", choisir(trois, guilde, 2), "409 classement")
-	b.attendu("un seul mauvais : rien n'est classé", choisir(un, guilde, 2, 3, 99), "409 classement")
-	b.attendu("liste vide", choisir(un, guilde), "400 requete")
+	b.attendu("liste refusée", b.demander("GET", "/api/classements", pcUn, nil), "403 insufficient_scope")
+	b.attendu("choix refusé", choisir(pcUn, guilde, 1), "403 insufficient_scope")
+	b.attendu("guilde non candidate à l'envoi", choisir(un, guildeD, 1), "409 not_assignable")
+	b.attendu("guilde non admise", choisir(un, ailleurs, 1), "409 not_assignable")
+	b.attendu("log d'un autre", choisir(trois, guilde, 2), "409 not_assignable")
+	b.attendu("un seul mauvais : rien n'est classé", choisir(un, guilde, 2, 3, 99), "409 not_assignable")
+	b.attendu("liste vide", choisir(un, guilde), "400 bad_request")
 	b.attendu("intacte", b.aClasser(un), "6: 6(2) 5(2) 4(2) 3(2) 2(2) 1(2)")
 
 	b.attendu("plusieurs combats", choisir(un, strings.ToLower(guilde), 2, 3, 3), 200)
-	b.attendu("une seule fois", choisir(un, guildeC, 3), "409 classement")
+	b.attendu("une seule fois", choisir(un, guildeC, 3), "409 not_assignable")
 	b.attendu("lisibles par la guilde", b.visibles(trois, 6), "3 2")
 	b.envoi(pcUn, jour(2, "Un.1111@"+ailleurs, "Deux.2222"), "200 2 true")
 	b.attendu("renvoyé, le choix reste", b.demander("GET", "/api/combats/2", trois, nil), 200)
@@ -634,12 +634,12 @@ func TestClassement(t *testing.T) {
 		})
 	}
 	g.Wait()
-	b.attendu("double choix", fmt.Sprint(codes), "map[200:1 409 classement:9]")
+	b.attendu("double choix", fmt.Sprint(codes), "map[200:1 409 not_assignable:9]")
 
 	// Preuve périmée, puis guilde quittée : il n'en reste qu'une, elle est choisie seule.
 	b.sql("UPDATE comptes SET verifie_le = now() - interval '31 days' WHERE nom = 'Un.1111'")
-	b.attendu("preuve périmée", choisir(un, guilde, 1), "403 appartenance")
-	b.attendu("liste périmée", b.demander("GET", "/api/classements", un, nil), "403 appartenance")
+	b.attendu("preuve périmée", choisir(un, guilde, 1), "403 membership_expired")
+	b.attendu("liste périmée", b.demander("GET", "/api/classements", un, nil), "403 membership_expired")
 	b.prove("id-1", "Un.1111", guilde, guildeD)
 	b.attendu("plus rien à classer", b.aClasser(un), "0:")
 	b.attendu("choix automatique", b.demander("GET", "/api/combats/6", trois, nil), 200)
@@ -648,8 +648,8 @@ func TestClassement(t *testing.T) {
 	b.envoi(pcDeux, jour(8, "x.1"), "202 7 false")
 	b.vider()
 	b.prove("id-2", "Deux.2222", "autre")
-	b.attendu("parti de tout", b.demander("GET", "/api/classements", deux, nil), "403 guilde")
-	b.attendu("combat sans guilde", b.demander("GET", "/api/combats/7", trois, nil), "404 combat")
+	b.attendu("parti de tout", b.demander("GET", "/api/classements", deux, nil), "403 not_in_guild")
+	b.attendu("combat sans guilde", b.demander("GET", "/api/combats/7", trois, nil), "404 fight_not_found")
 
 	// Guilde retirée des réglages : la liste règle ce qui n'a plus qu'une possibilité.
 	b.prove("id-2", "Deux.2222", guilde, guildeC)
@@ -703,10 +703,10 @@ func TestAppartenance(t *testing.T) {
 	site := b.joueur("id-1", "Un.1111", "un@exemple.test")
 	pc := b.associer(site, "PC")
 	b.sql("UPDATE comptes SET verifie_le = now() - interval '31 days'")
-	b.attendu("lecture périmée", b.demander("GET", "/api/combats", site, nil), "403 appartenance")
-	b.attendu("détails périmés", b.demander("GET", "/api/combats/1/details", site, nil), "403 appartenance")
-	b.attendu("détails avec un appareil", b.demander("GET", "/api/combats/1/details", pc, nil), "403 portee")
-	b.attendu("détails sans jeton", b.demander("GET", "/api/combats/1/details", "", nil), "401 jeton")
+	b.attendu("lecture périmée", b.demander("GET", "/api/combats", site, nil), "403 membership_expired")
+	b.attendu("détails périmés", b.demander("GET", "/api/combats/1/details", site, nil), "403 membership_expired")
+	b.attendu("détails avec un appareil", b.demander("GET", "/api/combats/1/details", pc, nil), "403 insufficient_scope")
+	b.attendu("détails sans jeton", b.demander("GET", "/api/combats/1/details", "", nil), "401 invalid_token")
 	code, v := b.appel("POST", "/api/logs", pc, []byte("EVTC1"))
 	b.attendu("envoi toujours permis", code, 202)
 	b.attendu("son log", b.demander("GET", fmt.Sprintf("/api/logs/%v", v["id"]), site, nil), 200)
@@ -716,8 +716,8 @@ func TestAppartenance(t *testing.T) {
 		return b.poster("/api/appartenance", site, map[string]string{"defi": defi, "sous_cle": b.sousCle(defi, fin, id, "Un.2222", guildes, nil)})
 	}
 	code, v = prouver("id-9", guilde)
-	b.attendu("clé d'un autre", fmt.Sprint(code, v["code"]), "409autre_compte")
-	b.attendu("toujours périmée", b.demander("GET", "/api/combats", site, nil), "403 appartenance")
+	b.attendu("clé d'un autre", fmt.Sprint(code, v["code"]), "409different_account")
+	b.attendu("toujours périmée", b.demander("GET", "/api/combats", site, nil), "403 membership_expired")
 	code, v = prouver("id-1", guilde)
 	b.attendu("preuve", fmt.Sprint(code, v["compte"], v["guildes"], v["connexion"]), "200Un.22221mot_de_passe")
 	b.attendu("lecture rendue", b.demander("GET", "/api/combats", site, nil), 200)
@@ -730,12 +730,12 @@ func TestAppartenance(t *testing.T) {
 	var long bool
 	b.base.QueryRow(context.Background(), "SELECT expire_le > now() + interval '47 hours' FROM jetons WHERE nom = 'PC'").Scan(&long)
 	b.attendu("appareil prolongé", long, true)
-	b.attendu("appareil expiré", b.demander("POST", "/api/logs", expire, nil), "401 jeton")
+	b.attendu("appareil expiré", b.demander("POST", "/api/logs", expire, nil), "401 invalid_token")
 
 	code, v = prouver("id-1", "autre")
 	b.attendu("départ", fmt.Sprint(code, v["guildes"]), "200 0")
-	b.attendu("lecture perdue", b.demander("GET", "/api/combats", site, nil), "403 guilde")
-	b.attendu("appareil perdu", b.demander("GET", "/api/logs/1", pc, nil), "401 jeton")
+	b.attendu("lecture perdue", b.demander("GET", "/api/combats", site, nil), "403 not_in_guild")
+	b.attendu("appareil perdu", b.demander("GET", "/api/logs/1", pc, nil), "401 invalid_token")
 }
 
 // Le droit d'envoyer est relu à chaque envoi, quelles que soient les portées du jeton.
@@ -749,9 +749,9 @@ func TestEnvoiNonVerifie(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.attendu("compte non vérifié", b.demander("POST", "/api/logs", pc, nil), "403 non_verifie")
+	b.attendu("compte non vérifié", b.demander("POST", "/api/logs", pc, nil), "403 account_not_verified")
 	b.sql("UPDATE comptes SET courriel = 'un@exemple.test', preuve = 'x' WHERE id = $1", compte)
-	b.attendu("compte vérifié", b.demander("POST", "/api/logs", pc, nil), 422)
+	b.attendu("compte vérifié", b.demander("POST", "/api/logs", pc, nil), "422 invalid_log")
 }
 
 func TestConcurrence(t *testing.T) {
@@ -778,7 +778,7 @@ func TestConcurrence(t *testing.T) {
 		g.Wait()
 		return fmt.Sprint(codes)
 	}
-	b.attendu("un lien", confirmer(liens), "map[201:1 403 lien:9]")
+	b.attendu("un lien", confirmer(liens), "map[201:1 403 invalid_link:9]")
 
 	// Une même adresse, confirmée par cinq comptes à la fois.
 	b.interne().limiteCourriels.nombre = 100
@@ -788,14 +788,14 @@ func TestConcurrence(t *testing.T) {
 		_, _, lien := b.dernier("partage@exemple.test")
 		liens = append(liens, lien)
 	}
-	b.attendu("une adresse", confirmer(liens), "map[201:1 409 courriel_pris:4]")
+	b.attendu("une adresse", confirmer(liens), "map[201:1 409 email_taken:4]")
 }
 
 func TestDebitDesMails(t *testing.T) {
 	b := monterComptes(t, nil)
 	b.interne().limiteConnexions.nombre = 2
 	for _, courriel := range []string{"personne@exemple.test", "autre@exemple.test"} {
-		for i, voulu := range []string{"202", "202", "202", "429 debit"} {
+		for i, voulu := range []string{"202", "202", "202", "429 rate_limited"} {
 			b.attendu(fmt.Sprint("oubli ", i), b.demander("POST", "/api/oublis", "", map[string]string{"courriel": courriel}), voulu)
 		}
 		for i, voulu := range []int{403, 403, 429} {
@@ -806,7 +806,7 @@ func TestDebitDesMails(t *testing.T) {
 	for i := range 6 {
 		voulu := "202 <nil>"
 		if i == 5 {
-			voulu = "429 debit"
+			voulu = "429 rate_limited"
 		}
 		code, v := b.request("id-1", "Un.1111", fmt.Sprintf("a%d@exemple.test", i), guilde)
 		b.attendu("adresses différentes, même compte", fmt.Sprintf("%d %v", code, v["code"]), voulu)
@@ -831,9 +831,9 @@ func TestPannesDeMail(t *testing.T) {
 
 	ferme := monterComptes(t, func(c *Config) { c.SMTP = ConfigSMTP{} })
 	code, v := ferme.request("id-1", "Un.1111", "un@exemple.test", guilde)
-	ferme.attendu("création fermée", fmt.Sprint(code, v["code"]), "503courriel_ferme")
+	ferme.attendu("création fermée", fmt.Sprint(code, v["code"]), "503email_disabled")
 	ferme.attendu("défi non consommé", ferme.scan("SELECT count(*)::text FROM defis"), "1")
-	ferme.attendu("oubli fermé", ferme.demander("POST", "/api/oublis", "", map[string]string{"courriel": "un@exemple.test"}), "503 courriel_ferme")
+	ferme.attendu("oubli fermé", ferme.demander("POST", "/api/oublis", "", map[string]string{"courriel": "un@exemple.test"}), "503 email_disabled")
 	ferme.attendu("le reste marche", ferme.demander("GET", "/api/combats", ferme.jeton, nil), 200)
 }
 
@@ -902,7 +902,7 @@ func TestMigrationDepuisV1(t *testing.T) {
 	}
 	b := monterComptes(t, func(conf *Config) { conf.BD, conf.Donnees = adresse, dossier })
 	for _, j := range []string{"admin", "site", "pc"} {
-		b.attendu("jeton révoqué "+j, b.demander("GET", "/api/logs/1", j, nil), "401 jeton")
+		b.attendu("jeton révoqué "+j, b.demander("GET", "/api/logs/1", j, nil), "401 invalid_token")
 	}
 	site := b.joueur("id-1", "Un.1111", "un@exemple.test")
 	_, v := b.appel("GET", "/api/compte", site, nil)
@@ -910,7 +910,7 @@ func TestMigrationDepuisV1(t *testing.T) {
 
 	b.vider()
 	// Le compte n'avait pas de guilde connue à l'envoi : renvoyer le log suffit.
-	b.attendu("ancien combat caché", b.demander("GET", "/api/combats/1", site, nil), "404 combat")
+	b.attendu("ancien combat caché", b.demander("GET", "/api/combats/1", site, nil), "404 fight_not_found")
 	b.envoi(site, strings.TrimPrefix(string(contenu), "EVTC"), "200 1 true")
 	b.attendu("ancien combat visible", b.demander("GET", "/api/combats/1", site, nil), 200)
 
@@ -1031,12 +1031,12 @@ func TestMigrationFromV4(t *testing.T) {
 		"cletrue mot_de_passeenvoi,gestionfalse appareilenvoifalse")
 	b.attendu("log kept", b.scan("SELECT jeton_id::text FROM logs"), "1")
 	for route, wanted := range map[string][3]string{ // key, password, device
-		"GET /api/combats":       {"401 jeton", "200", "403 portee"},
-		"GET /api/compte":        {"401 jeton", "200", "403 portee"},
-		"GET /api/jetons":        {"401 jeton", "200", "403 portee"},
-		"GET /api/coffre":        {"401 jeton", "404 coffre_vide", "403 portee"},
-		"POST /api/associations": {"401 jeton", "201", "403 portee"},
-		"POST /api/logs":         {"401 jeton", "422", "422"},
+		"GET /api/combats":       {"401 invalid_token", "200", "403 insufficient_scope"},
+		"GET /api/compte":        {"401 invalid_token", "200", "403 insufficient_scope"},
+		"GET /api/jetons":        {"401 invalid_token", "200", "403 insufficient_scope"},
+		"GET /api/coffre":        {"401 invalid_token", "404 vault_empty", "403 insufficient_scope"},
+		"POST /api/associations": {"401 invalid_token", "201", "403 insufficient_scope"},
+		"POST /api/logs":         {"401 invalid_token", "422 invalid_log", "422 invalid_log"},
 	} {
 		m, chemin, _ := strings.Cut(route, " ")
 		for i, jeton := range []string{"cle", "mot_de_passe", "appareil"} {

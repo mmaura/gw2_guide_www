@@ -26,7 +26,7 @@ func lireJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10))
 	d.DisallowUnknownFields()
 	if d.Decode(v) != nil {
-		erreurCode(w, http.StatusBadRequest, "requete", "JSON attendu illisible ou incomplet")
+		erreurCode(w, http.StatusBadRequest, "bad_request", "unreadable or incomplete JSON")
 		return false
 	}
 	return true
@@ -34,7 +34,7 @@ func lireJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 
 func (a *API) ouverte(w http.ResponseWriter) bool {
 	if len(a.config.Guildes) == 0 {
-		erreurCode(w, http.StatusForbidden, "fermee", "aucune guilde n'est admise sur ce serveur")
+		erreurCode(w, http.StatusForbidden, "no_guild_allowed", "no guild is allowed on this server")
 		return false
 	}
 	return true
@@ -75,7 +75,7 @@ type accountProof struct {
 func (a *API) prouver(w http.ResponseWriter, r *http.Request, q accountProof) (c compteGW2, ok bool) {
 	ctx := r.Context()
 	refuser := func() {
-		erreurCode(w, http.StatusForbidden, "sous_cle", "sous-clé refusée : elle doit répondre au défi, avec la seule permission account")
+		erreurCode(w, http.StatusForbidden, "invalid_subtoken", "subtoken refused: it must answer the challenge, with the account permission only")
 	}
 	if len(q.SousCle) > 4096 || !formatSousCle.MatchString(q.SousCle) {
 		refuser()
@@ -86,7 +86,7 @@ func (a *API) prouver(w http.ResponseWriter, r *http.Request, q accountProof) (c
 	var cree, expire time.Time
 	err := a.base.QueryRow(ctx, "DELETE FROM defis WHERE empreinte = $1 RETURNING cree_le, expire_le", empreinte(q.Defi)).Scan(&cree, &expire)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && time.Now().After(expire) {
-		erreurCode(w, http.StatusForbidden, "defi", "défi inconnu, expiré ou déjà utilisé")
+		erreurCode(w, http.StatusForbidden, "invalid_challenge", "unknown, expired or already used challenge")
 		return
 	} else if err != nil {
 		a.interne(w, r, err)
@@ -101,7 +101,7 @@ func (a *API) prouver(w http.ResponseWriter, r *http.Request, q accountProof) (c
 		refuser()
 	case errors.Is(err, errGW2):
 		slog.Warn("API GW2", "erreur", err)
-		erreurCode(w, http.StatusBadGateway, "gw2", errGW2.Error())
+		erreurCode(w, http.StatusBadGateway, "gw2_unavailable", "Guild Wars 2 API unavailable")
 	case err != nil:
 		a.interne(w, r, err)
 	}
@@ -152,7 +152,7 @@ func (a *API) revoquer(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		a.interne(w, r, err)
 	} else if res.RowsAffected() == 0 {
-		erreurCode(w, http.StatusNotFound, "inconnu", "appareil inconnu ou déjà révoqué")
+		erreurCode(w, http.StatusNotFound, "device_not_found", "unknown or already revoked device")
 	} else {
 		repondre(w, http.StatusOK, map[string]bool{"revoque": true})
 	}
@@ -178,7 +178,7 @@ func (a *API) associer(w http.ResponseWriter, r *http.Request) {
 }
 
 func codeRefuse(w http.ResponseWriter) {
-	erreurCode(w, http.StatusForbidden, "code", "code inconnu, expiré ou déjà utilisé")
+	erreurCode(w, http.StatusForbidden, "invalid_code", "unknown, expired or already used code")
 }
 
 // apercu dit à quel compte mène un code, sans le consommer.
@@ -214,7 +214,7 @@ func (a *API) echanger(w http.ResponseWriter, r *http.Request) {
 	}
 	q.Appareil = strings.TrimSpace(q.Appareil)
 	if n := utf8.RuneCountInString(q.Appareil); n < 1 || n > 60 || strings.ContainsFunc(q.Appareil, func(c rune) bool { return !unicode.IsPrint(c) }) {
-		erreurCode(w, http.StatusBadRequest, "appareil", "nom d'appareil attendu, 60 caractères au plus")
+		erreurCode(w, http.StatusBadRequest, "invalid_device_name", "device name expected, 60 characters at most")
 		return
 	}
 	ctx := r.Context()

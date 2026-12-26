@@ -5,7 +5,7 @@ export function creerServeur({ maintenant = Date.now, noms = {} } = {}) {
   const s = { comptes: new Map(), jetons: new Map(), liens: new Map(), defis: new Set(), mails: [], recus: [], prochain: 100, guildless: new Set(), mailClosed: false, mailWait: 0 };
   const dans = (ms) => new Date(maintenant() + ms).toISOString();
   const JOUR = 864e5;
-  const erreur = (statut, code) => [statut, { erreur: code, code }];
+  const erreur = (statut, code) => [statut, { code, message: code }];
   const compteDe = (nom) => {
     if (!s.comptes.has(nom)) s.comptes.set(nom, { id: s.prochain++, nom, courriel: null, preuve: null, coffre: null, guildes: 0, fin: null, envois: [] });
     return s.comptes.get(nom);
@@ -25,9 +25,9 @@ export function creerServeur({ maintenant = Date.now, noms = {} } = {}) {
   });
   // Rend { nom } ou { refus }. Le défi est consommé dès qu'il est lu, même si la sous-clé est ensuite refusée.
   const prouver = ({ defi, sous_cle }) => {
-    if (!sous_cle) return { refus: erreur(403, "sous_cle") };
-    if (!s.defis.delete(defi)) return { refus: erreur(403, "defi") };
-    return noms[sous_cle] ? { nom: noms[sous_cle] } : { refus: erreur(403, "sous_cle") };
+    if (!sous_cle) return { refus: erreur(403, "invalid_subtoken") };
+    if (!s.defis.delete(defi)) return { refus: erreur(403, "invalid_challenge") };
+    return noms[sous_cle] ? { nom: noms[sous_cle] } : { refus: erreur(403, "invalid_subtoken") };
   };
   const appartenir = (c) => { c.guildes = s.guildless.has(c.nom) ? 0 : 1; c.fin = dans(30 * JOUR); };
 
@@ -39,24 +39,24 @@ export function creerServeur({ maintenant = Date.now, noms = {} } = {}) {
     },
     // Même ordre de contrôles que le serveur : adresse, envoi de mails, preuve, compte, guilde, débit.
     "POST courriels": ({ courriel, ...corps }) => {
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(courriel ?? "")) return erreur(400, "courriel");
-      if (s.mailClosed) return erreur(503, "courriel_ferme");
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(courriel ?? "")) return erreur(400, "invalid_email");
+      if (s.mailClosed) return erreur(503, "email_disabled");
       const { nom, refus } = prouver(corps);
       if (refus) return refus;
-      if (s.comptes.get(nom)?.preuve) return erreur(409, "deja_verifie");
+      if (s.comptes.get(nom)?.preuve) return erreur(409, "already_verified");
       if (s.guildless.has(nom)) {
         if (s.comptes.has(nom)) appartenir(s.comptes.get(nom));
-        return erreur(403, "guilde");
+        return erreur(403, "not_in_guild");
       }
       const c = compteDe(nom);
       appartenir(c);
-      if (s.mailWait) return [...erreur(429, "debit"), { "Retry-After": String(s.mailWait) }];
+      if (s.mailWait) return [...erreur(429, "rate_limited"), { "Retry-After": String(s.mailWait) }];
       envoyer(c, courriel, parCourriel(courriel) ? "pris" : "creation");
       return [202, { demande: true }];
     },
     "POST sessions": ({ courriel, preuve }) => {
       const c = parCourriel(courriel);
-      return c?.preuve === preuve ? [201, ouvrir(c, "mot_de_passe")] : erreur(403, "identifiants");
+      return c?.preuve === preuve ? [201, ouvrir(c, "mot_de_passe")] : erreur(403, "invalid_credentials");
     },
     "POST oublis": ({ courriel }) => {
       const c = parCourriel(courriel);
@@ -65,13 +65,13 @@ export function creerServeur({ maintenant = Date.now, noms = {} } = {}) {
     },
     "POST courriels/apercu": ({ jeton }) => {
       const l = s.liens.get(jeton);
-      return l ? [200, { courriel: l.courriel, compte: l.c.nom, but: l.but }] : erreur(403, "lien");
+      return l ? [200, { courriel: l.courriel, compte: l.c.nom, but: l.but }] : erreur(403, "invalid_link");
     },
     "POST courriels/confirmer": ({ jeton, preuve }) => {
       const l = s.liens.get(jeton);
-      if (!l) return erreur(403, "lien");
+      if (!l) return erreur(403, "invalid_link");
       s.liens.delete(jeton);
-      if (l.but === "creation" && parCourriel(l.courriel)) return erreur(409, "courriel_pris");
+      if (l.but === "creation" && parCourriel(l.courriel)) return erreur(409, "email_taken");
       Object.assign(l.c, { courriel: l.courriel, preuve, coffre: null });
       fermer((j) => j.c === l.c && j.genre !== "appareil");
       return [201, ouvrir(l.c, "mot_de_passe")];
@@ -94,28 +94,28 @@ export function creerServeur({ maintenant = Date.now, noms = {} } = {}) {
     }],
     "DELETE jetons": (_, j, id) => {
       const x = [...s.jetons.values()].find((y) => y.id === Number(id) && y.c === j.c);
-      if (!x) return erreur(404, "inconnu");
+      if (!x) return erreur(404, "device_not_found");
       s.jetons.delete(x.jeton);
       return [200, {}];
     },
     "POST appartenance": (corps, j) => {
       const { nom, refus } = prouver(corps);
       if (refus) return refus;
-      if (nom !== j.c.nom) return erreur(409, "autre_compte");
+      if (nom !== j.c.nom) return erreur(409, "different_account");
       appartenir(j.c);
       return [200, profil(j.c, j)];
     },
     "PUT mot-de-passe": ({ preuve, nouvelle_preuve, coffre }, j) => {
-      if (preuve !== j.c.preuve) return erreur(403, "identifiants");
+      if (preuve !== j.c.preuve) return erreur(403, "invalid_credentials");
       Object.assign(j.c, { preuve: nouvelle_preuve, coffre });
       fermer((x) => x.c === j.c && x !== j && x.genre !== "appareil");
       return [200, {}];
     },
-    "GET coffre": (_, j) => (j.c.coffre ? [200, { coffre: j.c.coffre }] : erreur(404, "coffre_vide")),
+    "GET coffre": (_, j) => (j.c.coffre ? [200, { coffre: j.c.coffre }] : erreur(404, "vault_empty")),
     "PUT coffre": ({ coffre }, j) => { j.c.coffre = coffre; return [200, {}]; },
     "DELETE coffre": (_, j) => { j.c.coffre = null; return [200, {}]; },
     "POST compte/suppression": ({ preuve }, j) => {
-      if (preuve !== j.c.preuve) return erreur(403, "identifiants");
+      if (preuve !== j.c.preuve) return erreur(403, "invalid_credentials");
       Object.assign(j.c, { courriel: null, preuve: null, coffre: null, guildes: 0, fin: null });
       fermer((x) => x.c === j.c);
       return [200, {}];
@@ -126,7 +126,7 @@ export function creerServeur({ maintenant = Date.now, noms = {} } = {}) {
     },
     "POST classements": ({ logs, guilde }, j) => {
       const l = j.c.envois.filter((e) => logs.includes(e.log_id) && !e.guilde && e.guildes.includes(guilde));
-      if (l.length !== logs.length) return erreur(409, "classement");
+      if (l.length !== logs.length) return erreur(409, "not_assignable");
       for (const e of l) e.guilde = guilde;
       return [200, { classes: l.length }];
     },
@@ -140,9 +140,9 @@ export function creerServeur({ maintenant = Date.now, noms = {} } = {}) {
     const appel = `${methode} ${racine}`;
     if (publiques[appel]) return publiques[appel](corps);
     const j = s.jetons.get(jeton);
-    if (!j) return erreur(401, "jeton");
-    if (!gestion[appel]) return erreur(404, "inconnu");
-    return j.genre === "mot_de_passe" ? gestion[appel](corps, j, id) : erreur(403, "portee");
+    if (!j) return erreur(401, "invalid_token");
+    if (!gestion[appel]) return erreur(404, "device_not_found");
+    return j.genre === "mot_de_passe" ? gestion[appel](corps, j, id) : erreur(403, "insufficient_scope");
   };
   s.ajouterAppareil = (nom, appareil) => ouvrir(compteDe(nom), "appareil", appareil);
   s.ajouterAClasser = (nom, guildes, boss_nom = "Boss") => {

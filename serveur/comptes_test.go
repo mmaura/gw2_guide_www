@@ -186,9 +186,9 @@ func proofRefused(t *testing.T, route string, success int) {
 
 	defi, _ := b.defi()
 	appels := b.gw2.appels
-	refuser("clé principale", 403, "sous_cle", map[string]string{"defi": defi,
+	refuser("clé principale", 403, "invalid_subtoken", map[string]string{"defi": defi,
 		"sous_cle": "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAAAAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA"})
-	refuser("sans preuve", 403, "sous_cle", map[string]string{})
+	refuser("sans preuve", 403, "invalid_subtoken", map[string]string{})
 	b.attendu("clé principale jamais transmise", b.gw2.appels, appels)
 
 	for quoi, changer := range map[string]func(map[string]any){
@@ -202,28 +202,28 @@ func proofRefused(t *testing.T, route string, success int) {
 		"ancienne":           func(i map[string]any) { i["issued_at"] = time.Now().Add(-time.Hour).UTC().Format(time.RFC3339) },
 	} {
 		defi, fin := b.defi()
-		refuser(quoi, 403, "sous_cle", map[string]string{"defi": defi, "sous_cle": b.sousCle(defi, fin, "id-1", "Un.1111", ok, changer)})
+		refuser(quoi, 403, "invalid_subtoken", map[string]string{"defi": defi, "sous_cle": b.sousCle(defi, fin, "id-1", "Un.1111", ok, changer)})
 	}
 	defi, _ = b.defi()
-	refuser("sous-clé inconnue", 403, "sous_cle", map[string]string{"defi": defi, "sous_cle": "x.y.z"})
+	refuser("sous-clé inconnue", 403, "invalid_subtoken", map[string]string{"defi": defi, "sous_cle": "x.y.z"})
 
 	defi, fin := b.defi()
 	bonne := map[string]string{"defi": defi, "sous_cle": b.sousCle(defi, fin, "id-1", "Un.1111", ok, nil)}
 	code, _ := post(bonne)
 	b.attendu("bonne sous-clé", code, success)
-	refuser("rejeu", 403, "defi", bonne)
+	refuser("rejeu", 403, "invalid_challenge", bonne)
 	defi, fin = b.defi()
-	refuser("rejeu avec un autre défi", 403, "sous_cle", map[string]string{"defi": defi, "sous_cle": bonne["sous_cle"]})
+	refuser("rejeu avec un autre défi", 403, "invalid_subtoken", map[string]string{"defi": defi, "sous_cle": bonne["sous_cle"]})
 	defi, fin = b.defi()
 	b.sql("UPDATE defis SET expire_le = now() - interval '1 second'")
-	refuser("défi expiré", 403, "defi", map[string]string{"defi": defi, "sous_cle": b.sousCle(defi, fin, "id-1", "Un.1111", ok, nil)})
-	refuser("défi inventé", 403, "defi", map[string]string{"defi": "x", "sous_cle": "x.y.z"})
+	refuser("défi expiré", 403, "invalid_challenge", map[string]string{"defi": defi, "sous_cle": b.sousCle(defi, fin, "id-1", "Un.1111", ok, nil)})
+	refuser("défi inventé", 403, "invalid_challenge", map[string]string{"defi": "x", "sous_cle": "x.y.z"})
 	code, _ = b.appel("POST", route, session, []byte("{"))
 	b.attendu("JSON coupé", code, 400)
 
 	b.gw2.panne = 503
 	defi, fin = b.defi()
-	refuser("API en panne", 502, "gw2", map[string]string{"defi": defi, "sous_cle": b.sousCle(defi, fin, "id-1", "Un.1111", ok, nil)})
+	refuser("API en panne", 502, "gw2_unavailable", map[string]string{"defi": defi, "sous_cle": b.sousCle(defi, fin, "id-1", "Un.1111", ok, nil)})
 }
 
 func TestGuilde(t *testing.T) {
@@ -252,7 +252,7 @@ func TestGuilde(t *testing.T) {
 	for _, route := range []string{"GET /api/combats", "GET /api/combats/1", "POST /api/logs", "POST /api/associations"} {
 		m, chemin, _ := strings.Cut(route, " ")
 		code, v = b.appel(m, chemin, profil, []byte("EVTC1"))
-		b.attendu(route+" après le départ", fmt.Sprint(code, v["code"]), "403guilde")
+		b.attendu(route+" après le départ", fmt.Sprint(code, v["code"]), "403not_in_guild")
 	}
 	b.prove("id-1", "Un.1111", guilde)
 	code, _ = b.appel("GET", "/api/combats", profil, nil)
@@ -261,7 +261,7 @@ func TestGuilde(t *testing.T) {
 	ferme := monterComptes(t, func(c *Config) { c.Guildes = nil })
 	for _, route := range []string{"/api/defis", "/api/courriels"} {
 		code, v = ferme.poster(route, "", map[string]string{})
-		b.attendu("aucune guilde réglée "+route, fmt.Sprint(code, v["code"]), "403fermee")
+		b.attendu("aucune guilde réglée "+route, fmt.Sprint(code, v["code"]), "403no_guild_allowed")
 	}
 }
 
@@ -383,7 +383,7 @@ func TestLimiteParAdresse(t *testing.T) {
 	b.defi()
 	b.defi()
 	code, v := b.poster("/api/defis", "", nil)
-	b.attendu("3e demande", fmt.Sprint(code, v["code"]), "429debit")
+	b.attendu("3e demande", fmt.Sprint(code, v["code"]), "429rate_limited")
 
 	proxys := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
 	for _, cas := range []struct{ distant, transmis, voulu string }{

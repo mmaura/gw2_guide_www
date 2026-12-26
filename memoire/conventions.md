@@ -68,5 +68,6 @@ Les catalogues n'existent pas avant les lots 17. D'ici là, un nouveau texte fra
 ## État vérifié
 
 - Variables d'environnement et arguments d'image : tous en anglais, sans ancien nom accepté. Liste dans [serveur/LISEZMOI.md](../serveur/LISEZMOI.md). Les noms des secrets et du volume podman, et le dossier `/donnees` de l'image, restent : les changer couperait l'accès aux données existantes.
-- Aucun système de traduction. Textes en dur dans `src/`, `serveur/` et `gw2_arcdps_loader/src/`. Point de départ : `MESSAGES_HISTORIQUE` (`src/lib/historique.js`) associe déjà un code à un texte ; beaucoup d'erreurs du serveur n'ont encore qu'un texte, sans code (`erreur`, `serveur/api.go`).
+- Aucun système de traduction. Textes en dur dans `src/`, `serveur/` et `gw2_arcdps_loader/src/`. Point de départ : `MESSAGES_HISTORIQUE` (`src/lib/historique.js`) et `REFUSAL_MESSAGES` (`gw2_arcdps_loader/src/client.rs`) associent un code d'erreur du serveur à un texte, avec un texte général pour un code inconnu.
+- Toute erreur de l'API a un code de la liste fermée `errorCodes` (`serveur/error_codes_test.go`), contrôlée par un test : un nouveau code s'ajoute là, dans [correspondances.md](correspondances.md) et dans les textes du site ou du programme du PC.
 - `fr-FR` en dur dans une dizaine d'endroits de `src/`, `lang="fr"` dans `src/layouts/Base.astro`.

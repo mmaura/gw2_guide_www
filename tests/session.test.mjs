@@ -68,15 +68,15 @@ test("création du compte vérifié", async () => {
   assert.deepEqual(Object.keys(demande.corps).sort(), ["courriel", "defi", "sous_cle"]);
   assert.equal(demande.corps.sous_cle, "sous-A");
   assert.equal(demande.jeton, undefined);
-  await echoue(n.h.associer(), "jeton");
+  await echoue(n.h.associer(), "invalid_token");
   const { jeton } = s.mails[0];
   const apercu = await n.h.apercuLien(jeton);
   assert.deepEqual(apercu, { courriel: COURRIEL, compte: "Un.1111", but: "creation" });
-  await echoue(n.h.confirmerLien(jeton, apercu, "trop court"), "mot_de_passe");
+  await echoue(n.h.confirmerLien(jeton, apercu, "trop court"), "password_too_short");
   await n.h.confirmerLien(jeton, apercu, MOT);
   assert.equal(n.h.session().compte, "Un.1111");
   assert.equal(sessions(s), 1);
-  await echoue(n.h.confirmerLien(jeton, apercu, MOT), "lien");
+  await echoue(n.h.confirmerLien(jeton, apercu, MOT), "invalid_link");
   const u = new URL((await n.h.associer()).adresse);
   assert.equal(u.origin + u.pathname, "http://127.0.0.1:28787/associer");
   assert.deepEqual(Object.fromEntries(u.searchParams), { serveur: API, code: "c&=1" });
@@ -87,23 +87,23 @@ test("création refusée : chaque essai refait sa preuve", async () => {
   const s = nouveauServeur();
   const n = navigateur(s);
   const demandes = () => s.recus.filter((r) => r.appel === "POST courriels").map((r) => r.corps.defi);
-  await echoue(n.h.associerCourriel(COURRIEL), "invalide"); // aucune clé
+  await echoue(n.h.associerCourriel(COURRIEL), "key_rejected"); // aucune clé
   await n.compte.enregistrer(A);
-  await echoue(n.h.associerCourriel("pas une adresse"), "courriel");
+  await echoue(n.h.associerCourriel("pas une adresse"), "invalid_email");
   assert.deepEqual(demandes(), []);
 
   s.mailClosed = true;
-  await echoue(n.h.associerCourriel(COURRIEL), "courriel_ferme");
+  await echoue(n.h.associerCourriel(COURRIEL), "email_disabled");
   s.mailClosed = false;
   n.avant = (a) => { if (a === "POST courriels") s.defis.clear(); };
-  await echoue(n.h.associerCourriel(COURRIEL), "defi");
+  await echoue(n.h.associerCourriel(COURRIEL), "invalid_challenge");
   n.avant = null;
   s.guildless.add("Un.1111");
-  await echoue(n.h.associerCourriel(COURRIEL), "guilde");
+  await echoue(n.h.associerCourriel(COURRIEL), "not_in_guild");
   assert.equal(s.comptes.has("Un.1111"), false);
   s.guildless.clear();
   s.mailWait = 90;
-  await assert.rejects(n.h.associerCourriel(COURRIEL), (e) => e.code === "debit" && expliquer(e) === "Trop de demandes. Réessayer dans 2 minutes.");
+  await assert.rejects(n.h.associerCourriel(COURRIEL), (e) => e.code === "rate_limited" && expliquer(e) === "Trop de demandes. Réessayer dans 2 minutes.");
   s.mailWait = 0;
   assert.equal(s.mails.length, 0);
   await n.h.associerCourriel(COURRIEL);
@@ -117,7 +117,7 @@ test("création : compte déjà vérifié, adresse déjà prise", async () => {
   await verifie(s);
   const n = navigateur(s);
   await n.compte.enregistrer(A2);
-  await echoue(n.h.associerCourriel("autre@exemple.fr"), "deja_verifie");
+  await echoue(n.h.associerCourriel("autre@exemple.fr"), "already_verified");
   assert.equal(n.h.session(), null);
   await n.compte.enregistrer(B);
   assert.equal(await n.h.associerCourriel(COURRIEL), COURRIEL, "rien ne dit que l'adresse est prise");
@@ -136,11 +136,21 @@ test("clé changée ou effacée pendant la preuve : rien n'est demandé", async 
 });
 
 test("attente annoncée par le serveur", () => {
-  const texte = (retryAfter) => expliquer({ code: "debit", retryAfter });
+  const texte = (retryAfter) => expliquer({ code: "rate_limited", retryAfter });
   assert.equal(texte(5), "Trop de demandes. Réessayer dans 1 minute.");
   assert.equal(texte(60), "Trop de demandes. Réessayer dans 1 minute.");
   assert.equal(texte(61), "Trop de demandes. Réessayer dans 2 minutes.");
   assert.equal(texte(undefined), "Trop de demandes. Réessayer dans une minute.");
+});
+
+test("server errors: a text for each code, a general text for an unknown one", async () => {
+  const down = expliquer({ code: "server_unreachable" });
+  assert.match(down, /ne répond pas/);
+  for (const code of ["internal_error", "database_unavailable"]) assert.equal(expliquer({ code }), down);
+  assert.equal(expliquer(new TypeError("fetch")), down, "no code");
+  const unknown = expliquer({ code: "from_the_future" });
+  assert.match(unknown, /erreur inattendue/);
+  assert.equal(expliquer({ code: "constructor" }), unknown);
 });
 
 test("ancienne session par clé : effacée, la clé reste ; une session par mot de passe est gardée", async () => {
@@ -163,7 +173,7 @@ test("connexion par mot de passe : la clé du coffre revient, même API du jeu e
   assert.ok(!JSON.stringify([...s.comptes.values()]).includes(A));
   const n = navigateur(s);
   n.gw2 = false;
-  await echoue(n.h.connecterMotDePasse(COURRIEL, MOT2), "identifiants");
+  await echoue(n.h.connecterMotDePasse(COURRIEL, MOT2), "invalid_credentials");
   assert.equal(await n.h.connecterMotDePasse(COURRIEL.toUpperCase(), MOT), "reprise");
   assert.equal(enregistree(n), A);
   assert.ok(n.compte.etat().coffre);
@@ -204,7 +214,7 @@ test("deux comptes GW2 ne se mélangent jamais", async () => {
   const avant = sessions(s);
   const n = navigateur(s);
   await n.compte.enregistrer(B);
-  await echoue(n.h.connecterMotDePasse(COURRIEL, MOT), "autre_compte");
+  await echoue(n.h.connecterMotDePasse(COURRIEL, MOT), "different_account");
   assert.equal(n.h.session(), null);
   assert.equal(enregistree(n), B);
   assert.equal(sessions(s), avant, "la session refusée est fermée");
@@ -212,7 +222,7 @@ test("deux comptes GW2 ne se mélangent jamais", async () => {
   const m = navigateur(s);
   await m.h.connecterMotDePasse(COURRIEL, MOT);
   await m.compte.enregistrer(B);
-  assert.equal(m.compte.etat().erreur, "autre_compte");
+  assert.equal(m.compte.etat().erreur, "different_account");
   await m.compte.recevoir(B);
   assert.equal(m.compte.etat().proposition, null);
   assert.equal(enregistree(m), A);
@@ -221,14 +231,14 @@ test("deux comptes GW2 ne se mélangent jamais", async () => {
   // Lien du mail ouvert dans le navigateur d'un autre compte : refusé sans user le lien.
   await n.h.oublier(COURRIEL);
   const { jeton } = s.mails.at(-1);
-  await echoue(n.h.confirmerLien(jeton, await n.h.apercuLien(jeton), MOT2), "autre_compte");
+  await echoue(n.h.confirmerLien(jeton, await n.h.apercuLien(jeton), MOT2), "different_account");
   assert.ok(s.liens.has(jeton));
 });
 
 test("coffre : mot de passe vérifié avant usage, sans session en trop", async () => {
   const s = nouveauServeur();
   const n = await verifie(s);
-  await echoue(n.h.enregistrerCoffre(MOT2), "identifiants");
+  await echoue(n.h.enregistrerCoffre(MOT2), "invalid_credentials");
   assert.equal(s.comptes.get("Un.1111").coffre, null);
   assert.equal(await n.h.cleGardee(), false);
   await n.h.enregistrerCoffre(MOT);
@@ -247,13 +257,13 @@ test("changement de mot de passe : le coffre suit", async () => {
   const n = await verifie(s, { coffre: true });
   const autre = navigateur(s);
   await autre.h.connecterMotDePasse(COURRIEL, MOT);
-  await echoue(n.h.changerMotDePasse(MOT2, MOT2), "identifiants");
+  await echoue(n.h.changerMotDePasse(MOT2, MOT2), "invalid_credentials");
   assert.equal(await navigateur(s).h.connecterMotDePasse(COURRIEL, MOT), "reprise", "un refus ne change rien");
   assert.equal(await n.h.changerMotDePasse(MOT, MOT2), true);
   assert.ok(n.h.session());
-  await echoue(autre.h.profil(), "jeton");
+  await echoue(autre.h.profil(), "invalid_token");
   assert.equal(autre.h.session(), null);
-  await echoue(navigateur(s).h.connecterMotDePasse(COURRIEL, MOT), "identifiants");
+  await echoue(navigateur(s).h.connecterMotDePasse(COURRIEL, MOT), "invalid_credentials");
   const m = navigateur(s);
   assert.equal(await m.h.connecterMotDePasse(COURRIEL, MOT2), "reprise");
   assert.equal(enregistree(m), A);
@@ -278,7 +288,7 @@ test("oubli : le coffre est perdu, la clé du navigateur reste", async () => {
 test("suppression du compte", async () => {
   const s = nouveauServeur();
   const n = await verifie(s, { coffre: true });
-  await echoue(n.h.supprimer(MOT2), "identifiants");
+  await echoue(n.h.supprimer(MOT2), "invalid_credentials");
   await n.h.supprimer(MOT);
   assert.equal(n.h.session(), null);
   assert.equal(sessions(s), 0);
@@ -302,7 +312,7 @@ test("appartenance renouvelée seule, une fois par jour, si la clé est là", as
   assert.equal(Date.parse(p.appartenance_expire_le), horloge.t + 30 * 864e5);
   horloge.t += 2 * 864e5;
   n.gw2 = false;
-  assert.equal((await n.h.profil()).echec, "api", "une panne n'empêche pas de voir son profil");
+  assert.equal((await n.h.profil()).echec, "gw2_api_unreachable", "une panne n'empêche pas de voir son profil");
 });
 
 test("déconnexion : session fermée, stockages vides", async () => {
@@ -327,7 +337,7 @@ test("déconnexion pendant une connexion, dans cet onglet ou un autre", async ()
   for (const ailleurs of [false, true]) {
     const n = navigateur(s);
     n.avant = (a) => { if (a === "POST sessions") { n.clair.clear(); n.compte.effacer(ailleurs); } };
-    await echoue(n.h.connecterMotDePasse(COURRIEL, MOT), "jeton");
+    await echoue(n.h.connecterMotDePasse(COURRIEL, MOT), "invalid_token");
     assert.equal(n.clair.has(HISTORIQUE), false);
     assert.equal(sessions(s), avant);
   }
@@ -358,14 +368,14 @@ test("combats à classer : un choix pour plusieurs, une seule fois", async () =>
   const [a, b] = [1, 2].map(() => s.ajouterAClasser("Un.1111", ["G1", "G2"]));
   const autre = s.ajouterAClasser("Deux.2222", ["G1", "G2"]);
   assert.deepEqual((await n.h.aClasser()).combats.map((c) => c.log_id), [b, a]);
-  await echoue(n.h.classer([a], "G3"), "classement");
-  await echoue(n.h.classer([a, autre], "G1"), "classement");
+  await echoue(n.h.classer([a], "G3"), "not_assignable");
+  await echoue(n.h.classer([a, autre], "G1"), "not_assignable");
   assert.equal((await n.h.aClasser()).total, 2, "tout ou rien");
   await n.h.classer([String(a), String(b)], "G1");
   assert.equal((await n.h.aClasser()).total, 0);
-  await echoue(n.h.classer([a], "G2"), "classement");
+  await echoue(n.h.classer([a], "G2"), "not_assignable");
 
   const lecteur = navigateur(s);
   await lecteur.compte.enregistrer(A);
-  await echoue(lecteur.h.aClasser(), "jeton");
+  await echoue(lecteur.h.aClasser(), "invalid_token");
 });

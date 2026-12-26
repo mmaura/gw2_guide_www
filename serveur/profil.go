@@ -26,13 +26,13 @@ const (
 )
 
 var (
-	errIdentifiants = refus{http.StatusForbidden, "identifiants", "adresse ou mot de passe incorrect"}
-	errLien         = refus{http.StatusForbidden, "lien", "lien inconnu, expiré ou déjà utilisé"}
-	errDejaVerifie  = refus{http.StatusConflict, "deja_verifie", "ce compte est déjà vérifié"}
-	errAutreCompte  = refus{http.StatusConflict, "autre_compte", "cette clé est celle d'un autre compte Guild Wars 2"}
-	errCourrielPris = refus{http.StatusConflict, "courriel_pris", "cette adresse sert déjà à un autre compte"}
-	errCoffreVide   = refus{http.StatusNotFound, "coffre_vide", "aucune clé n'est gardée sur le serveur"}
-	errFerme        = refus{http.StatusServiceUnavailable, "courriel_ferme", "ce serveur n'envoie pas de mails"}
+	errIdentifiants = refus{http.StatusForbidden, "invalid_credentials", "wrong email address or password"}
+	errLien         = refus{http.StatusForbidden, "invalid_link", "unknown, expired or already used link"}
+	errDejaVerifie  = refus{http.StatusConflict, "already_verified", "this account is already verified"}
+	errAutreCompte  = refus{http.StatusConflict, "different_account", "this key belongs to another Guild Wars 2 account"}
+	errCourrielPris = refus{http.StatusConflict, "email_taken", "this email address is already used by another account"}
+	errCoffreVide   = refus{http.StatusNotFound, "vault_empty", "no key is stored on the server"}
+	errFerme        = refus{http.StatusServiceUnavailable, "email_disabled", "this server does not send emails"}
 )
 
 var (
@@ -50,7 +50,7 @@ func normaliser(courriel string) (string, bool) {
 func (a *API) lireCourriel(w http.ResponseWriter, texte string) (string, bool) {
 	courriel, ok := normaliser(texte)
 	if !ok {
-		erreurCode(w, http.StatusBadRequest, "courriel", "adresse mail invalide")
+		erreurCode(w, http.StatusBadRequest, "invalid_email", "invalid email address")
 	}
 	return courriel, ok
 }
@@ -58,7 +58,7 @@ func (a *API) lireCourriel(w http.ResponseWriter, texte string) (string, bool) {
 func exigerPreuve(w http.ResponseWriter, texte string) ([]byte, bool) {
 	p, ok := lirePreuve(texte)
 	if !ok {
-		erreurCode(w, http.StatusBadRequest, "requete", "preuve de mot de passe illisible")
+		erreurCode(w, http.StatusBadRequest, "bad_request", "unreadable password proof")
 	}
 	return p, ok
 }
@@ -349,7 +349,7 @@ func (a *API) expedier(w http.ResponseWriter, r *http.Request, compte, courriel 
 	})
 	if !pris {
 		w.Header().Set("Retry-After", "30")
-		erreurCode(w, http.StatusTooManyRequests, "debit", "trop de demandes, réessayer plus tard")
+		erreurCode(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
 		return
 	}
 	repondre(w, http.StatusAccepted, map[string]bool{"demande": true})
@@ -555,7 +555,7 @@ func (a *API) changerMotDePasse(w http.ResponseWriter, r *http.Request) {
 	// Le champ est obligatoire, même nul : un oubli effacerait la clé du joueur.
 	var coffre *string
 	if json.Unmarshal(q.Coffre, &coffre) != nil || coffre != nil && !formatCoffre.MatchString(*coffre) || len(bytes.TrimSpace(q.Coffre)) == 0 {
-		erreurCode(w, http.StatusBadRequest, "requete", "coffre attendu, ou null pour l'effacer")
+		erreurCode(w, http.StatusBadRequest, "bad_request", "vault expected, or null to erase it")
 		return
 	}
 	ctx := r.Context()
@@ -611,7 +611,7 @@ func (a *API) ecrireCoffre(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !formatCoffre.MatchString(q.Coffre) {
-		erreurCode(w, http.StatusBadRequest, "requete", "coffre illisible")
+		erreurCode(w, http.StatusBadRequest, "bad_request", "unreadable vault")
 		return
 	}
 	a.changerCoffre(w, r, &q.Coffre)

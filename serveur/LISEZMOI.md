@@ -37,7 +37,7 @@ Pour voir la page du site avec ce serveur : `npm run dev`, puis <http://localhos
 
 ## API
 
-Jeton dans `Authorization: Bearer <jeton>`, avec la portée indiquée. Erreur : `{"erreur": "…"}`, parfois avec un `code` fixe.
+Jeton dans `Authorization: Bearer <jeton>`, avec la portée indiquée. Erreur : `{"code", "message"}`, code fixe et message en anglais, pour le diagnostic.
 
 | Route | Portée | Effet |
 |---|---|---|
@@ -45,7 +45,7 @@ Jeton dans `Authorization: Bearer <jeton>`, avec la portée indiquée. Erreur : 
 | `GET /api/logs/{id}` | envoi | `etat` : `en_attente`, `en_cours`, `termine` ou `echec` ; `combat_id` une fois terminé ; un appareil ne voit que ses logs, une session du site ceux de son compte et des combats qu'elle peut lire |
 | `GET /api/combats` | gestion | combats des guildes du joueur, du plus récent au plus ancien ; `boss` (répétable), `resultat` (`down` ou `try`), `du` (inclus), `au` (exclu), `page`, `par_page` (25, 100 au plus) |
 | `GET /api/combats/{id}` | gestion | avec les joueurs et les logs rattachés |
-| `GET /api/combats/{id}/details` | gestion | dégâts et défiance par cible, boons, positions et mécaniques, tirés du JSON d'Elite Insights (format : `Details` dans `details.go`) ; mêmes droits que la route précédente ; 404 `details` si le JSON manque |
+| `GET /api/combats/{id}/details` | gestion | dégâts et défiance par cible, boons, positions et mécaniques, tirés du JSON d'Elite Insights (format : `Details` dans `details.go`) ; mêmes droits que la route précédente ; 404 `details_unavailable` si le JSON manque |
 | `GET /api/sante` | aucune | état du serveur et de la base |
 | `POST /api/defis` | aucune | défi pour fabriquer une sous-clé |
 | `POST /api/courriels` | aucune | `{courriel, defi, sous_cle}` ; prouve le compte GW2 et envoie le mail de création ; 202 |

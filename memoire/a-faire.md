@@ -5,7 +5,7 @@ Un lot = un agent neuf, environ 25 appels d'outils. Ne lire que la mémoire cit�
 Ordre, un seul lot à la fois (validé par le responsable le 26 décembre 2026) :
 
 1. Lot 15, choix de la méthode de traduction : **terminé**, résultat dans [conventions.md](conventions.md).
-2. Lot 16 : passage à l'anglais (16a, table des noms, **terminé** : [correspondances.md](correspondances.md) ; 16b, essai du cloud, **terminé** : [Contrôles du lot 16](#contrôles-du-lot-16)).
+2. Lot 16 : passage à l'anglais (16a, table des noms, **terminé** : [correspondances.md](correspondances.md) ; 16b, essai du cloud, **terminé** : [Contrôles du lot 16](#contrôles-du-lot-16) ; 16c, codes d'erreur, **terminé**).
 3. Lots 17a à 17k : traduction.
 4. Lots 2, 3, 4, puis 7 à 11, écrits directement en anglais et traduisibles. Leurs noms français de fichiers, routes et champs se lisent alors dans la table du lot 16a. Tout texte va dans les deux catalogues ; une page citée vaut pour ses deux langues, captures comprises. Le lot 10 attend une réponse, sans retenir les autres.
 
@@ -33,7 +33,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 - **Lire** : [compte-utilisateur.md](compte-utilisateur.md), « Lecture publique » et « Identité et sessions ».
 - **Fichiers** : `serveur/api.go:56-58` (routes), `:178` (`protege`), `:313` (`log`), `:354` (`combat`), `:394` (`combats`) ; `serveur/details.go:48` et `:380` (joueurs du détail), `:535` (`combatLisible`) ; `serveur/acces.go:38` (`combatVisible`), `:130` (`guildesLisibles`, encore utilisée par `classement.go:54` et `:98`).
 - **Jeton facultatif** : absent, périmé ou révoqué, il vaut « visiteur » et ne donne jamais 401 sur ces trois routes. Seule une session `mot_de_passe` voit les noms de compte.
-- **Combats publics** : garder `combatVisible`, avec les guildes admises (`a.config.Guildes`) au lieu de celles du joueur. Les combats « à classer » restent ainsi cachés : 404 `combat`.
+- **Combats publics** : garder `combatVisible`, avec les guildes admises (`a.config.Guildes`) au lieu de celles du joueur. Les combats « à classer » restent ainsi cachés : 404 `fight_not_found`.
 - **Masquage** : une seule fonction pour `/api/combats/{id}` et `/details`. Champ `compte` absent, pas vide ni remplacé.
 - **Ne devient pas public** : `GET /api/logs/{id}`. Aucune route ne donne le log d'origine : ne pas en ajouter.
 - **À retirer** : le filtre par guilde du joueur à la lecture, y compris dans `log` (`serveur/api.go:334`) : une session n'y suit plus que les logs de son compte.
@@ -83,7 +83,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 - **Fichiers** : `serveur/base.go:68-111` (liens entre tables), `:262-266` (chemins), `serveur/file.go:60` (exemple de nettoyage), `serveur/main.go:131` (tâches de fond ; plusieurs exemplaires du serveur possibles).
 - **À effacer** : log d'origine et JSON (`logs.chemin`, `logs.chemin_json`), puis `logs`, `combats`, `joueurs`, `envois`.
 - **Attention** : `logs.combat_id` n'a pas de suppression en cascade : effacer les logs avant le combat. Revérifier dans la transaction qu'aucun membre n'est revenu. Un arrêt entre base et fichiers ne doit laisser aucun fichier orphelin. Traiter aussi les logs sans combat (échec, en attente).
-- **Fini quand** : tests à 89 et 91 jours d'archivage, retour simultané d'un membre et arrêt au milieu ; plus aucune ligne ni aucun fichier après suppression, et le lien répond 404 `combat`.
+- **Fini quand** : tests à 89 et 91 jours d'archivage, retour simultané d'un membre et arrêt au milieu ; plus aucune ligne ni aucun fichier après suppression, et le lien répond 404 `fight_not_found`.
 
 ## Lot 9. Avertissement et invitation
 
@@ -147,7 +147,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 
 ## Lot 16. Code existant en anglais
 
-**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). Les lots 16c à 16q sont faits la nuit, par des tâches cloud planifiées. 16a et 16b sont terminés ; 16r à 16t se font en local, avec le responsable.
+**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). Les lots 16d à 16q sont faits la nuit, par des tâches cloud planifiées. 16a, 16b et 16c sont terminés ; 16r à 16t se font en local, avec le responsable.
 
 **Autorisation du responsable** (26 décembre 2026, inscrite dans `AGENTS.md`) : ces tâches cloud, et elles seules, peuvent faire des commits et les pousser sur la seule branche `lot-16-anglais`. Jamais sur `main` ni `dev`, sans fusion ni push forcé. Il relit avant toute fusion. Protection faite sur GitHub : suppression et push forcé interdits sur `main` et `dev`.
 
@@ -208,19 +208,10 @@ cargo test --locked
 
 **Contrôlable en local seulement** (lot 16t) : vrais logs et Elite Insights (`serveur/bout-en-bout.sh`), migration d'une copie de la vraie base, captures d'écran (Chrome refuse en principe de démarrer en `root` sans option que `scripts/captures.mjs` ne passe pas), programme Windows sous Wine, association d'un vrai PC, vraie clé API, vrais mails.
 
-### Lot 16c. Contrat : erreurs
-
-- **But** : toute erreur de l'API a un code anglais ; le site et le programme du PC choisissent leur texte.
-- **Dépend de** : lot 16b.
-- **Lire** : `memoire/correspondances.md`, « Codes d'erreur ».
-- **Fichiers** : `serveur/api.go` (`erreur`, `erreurCode`, `refus`), autres `refus{` de `serveur/` ; `src/lib/historique.js` (`MESSAGES_HISTORIQUE`), `src/lib/compte.js` (`MESSAGES`), `chiffrement.js` et codes comparés dans `src/` ; `gw2_arcdps_loader/src/client.rs` (`Erreur`, `lire_reponse`), `envoi.rs`, `association.rs` ; tests des trois parties, `tests/serveur-simule.mjs` ; `serveur/bout-en-bout.sh`.
-- **Attention** : le programme du PC affiche aujourd'hui le texte reçu (`erreur`). Il lui faut un texte français par code, et un texte général pour un code inconnu.
-- **Fini quand** : un test du serveur vérifie que toute réponse d'erreur a un code de la liste ; un code inconnu reste lisible sur le site et le PC ; S, W, P et `N 16c` passent.
-
 ### Lot 16d. Contrat : comptes, sessions et appareils
 
 - **But** : routes, champs et valeurs de ces fonctions en anglais, dans les trois parties à la fois.
-- **Dépend de** : lot 16c.
+- **Dépend de** : lot 16c, terminé.
 - **Lire** : `memoire/correspondances.md`, routes et valeurs ; [compte-utilisateur.md](compte-utilisateur.md), « API ».
 - **Fichiers** : `serveur/api.go` (routes), `comptes.go`, `profil.go`, `jetons.go`, `acces.go`, `initial_account.go`, leurs tests ; `src/lib/historique.js`, `src/components/`, `src/pages/compte/index.astro`, `src/lib/compte.js`, `tests/` ; `gw2_arcdps_loader/src/association.rs`, `porte.rs` (adresse locale), `tests.rs` ; `serveur/bout-en-bout.sh`.
 - **Attention** : une migration change les valeurs exposées (`genre`, `portees`, `but`) et leurs contraintes, sans toucher aux noms de colonnes. Le site garde la réponse de connexion telle quelle dans `gw2-historique` : relire une session aux anciens champs et la réécrire, avec un test, sinon le joueur est déconnecté. L'adresse locale change à la fois dans le site et le programme. Le lien des mails, `/compte/#lien=`, ne change pas.

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { deriver, fermerCoffre, normaliserCourriel, ouvrirCoffre } from "../src/lib/chiffrement.js";
 
-const illisible = (p) => assert.rejects(p, { code: "coffre_illisible" });
+const illisible = (p) => assert.rejects(p, { code: "vault_unreadable" });
 const MOT = "Épée légendaire 42";
 const joueur = await deriver("joueur@exemple.fr", MOT);
 
@@ -50,7 +50,7 @@ test("coffre refusé : mauvais mot de passe, autre compte, contenu modifié", as
 test("adresse et longueur du mot de passe", async () => {
   assert.equal(normaliserCourriel(" A.B+c@Exemple.fr "), "a.b+c@exemple.fr");
   // « K » (signe kelvin) deviendrait un k ASCII une fois en minuscules.
-  for (const a of ["", "a", "a@", "@b", "a b@c.fr", "é@c.fr", "\u212A@c.fr", "a@b@c", `${"a".repeat(250)}@b.fr`]) assert.throws(() => normaliserCourriel(a), { code: "courriel" });
-  await assert.rejects(deriver("a@b.fr", "onze caract"), { code: "mot_de_passe" });
-  await assert.rejects(deriver("a@b.fr", "e\u0301".repeat(11)), { code: "mot_de_passe" }, "comptés une fois composés");
+  for (const a of ["", "a", "a@", "@b", "a b@c.fr", "é@c.fr", "\u212A@c.fr", "a@b@c", `${"a".repeat(250)}@b.fr`]) assert.throws(() => normaliserCourriel(a), { code: "invalid_email" });
+  await assert.rejects(deriver("a@b.fr", "onze caract"), { code: "password_too_short" });
+  await assert.rejects(deriver("a@b.fr", "e\u0301".repeat(11)), { code: "password_too_short" }, "comptés une fois composés");
 });

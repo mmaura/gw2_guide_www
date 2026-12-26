@@ -49,7 +49,7 @@ Réalisation : lots 17a à 17k de [a-faire.md](a-faire.md).
 - **Ligne de commande** : première variable non vide parmi `LC_ALL`, `LC_MESSAGES` et `LANG` ; `en…` → anglais, tout le reste, `C` et absence compris → français. Un conteneur ne reçoit pas la locale du PC : `serveur/local.sh` doit la transmettre à `podman exec` ; sur K3S, l'écrire dans la commande (`env LANG=en_US.UTF-8 …`).
 - **Programme du PC** : langue du système, avec un réglage « Système, Français, English » dans la fenêtre. Fenêtre, icône, notifications et pages du port local dans la même langue. `etat.json` garde des codes, pas des phrases, pour suivre un changement de langue.
 
-**Recommandé, à valider** (suites de la décision sur les guides) :
+**Validé** (26 décembre 2026, suites de la décision sur les guides) :
 
 - **Recherche anglaise** : `/en/search.json` ne contient que les pages anglaises, dont `/en/guides/`. Sous les résultats, et surtout s'il n'y en a pas, une ligne « Search the French guides » ouvre `/guides/?q=…` avec la même saisie : `?q=` lance déjà la recherche sur toute page.
 - **Combat affiché en anglais** : nom anglais du boss (`nom_en` de la fiche, sinon celui d'Elite Insights), et lien direct vers la fiche, « Boss guide (in French) ».

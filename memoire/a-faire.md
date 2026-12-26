@@ -21,8 +21,6 @@ Contrôles communs :
 
 ## À trancher avec le responsable
 
-- Avant le lot 17c : recherche anglaise, combats en anglais et textes autour des guides, « Recommandé, à valider » dans [conventions.md](conventions.md).
-
 Rencontres PVE : « À trancher » dans [rencontres.md](rencontres.md).
 
 Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilisateur.md) s'appliquent en attendant.
@@ -154,15 +152,15 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 ### Calendrier des tâches cloud
 
 - **Décidé** (26 décembre 2026) : lots 16 **et 17** faits par des tâches cloud pendant les vacances du responsable, du 30 décembre 2026 au 2 janvier 2027, à toute heure, en évitant de saturer ses sessions Claude. Pas avant. L'autorisation de commit et de push vaut aussi pour le lot 17, sur la seule branche `lot-17-traduction`.
-- **Avant le 30 décembre** : essai réel du programme du PC par le responsable (27 au soir), réponses du lot 17c, tâches planifiées avec son accord. 16b est terminé.
-- **À confirmer par le responsable** : environnement cloud sans secret, `gw2_guides` en lecture seulement. « Sans connecteur » est vérifié pour la tâche d'essai.
+- **Avant le 30 décembre** : essai réel du programme du PC par le responsable, sur `dev` ; tâches planifiées avec son accord.
+- **Confirmé par le responsable** (26 décembre 2026) : environnement cloud sans secret, `gw2_guides` en lecture seulement. « Sans connecteur » est vérifié pour la tâche d'essai.
 - **Validé** (26 décembre 2026) : le lot 17 commence dès la fin du 16q, avant la relecture du lot 16. Les lots 16r à 16t et 17k demandent le responsable ou son PC : les faire à son retour ; partir de `Lot 16q terminé` pour créer `lot-17-traduction` et commencer 17a, sans attendre la fusion. Les contrôles locaux des lots 17 (captures, Mailpit, fenêtre) se font alors aussi au retour. Un lot à la fois, à intervalle régulier. Les règles ci-dessous valent aussi pour le lot 17, avec sa branche et ses contrôles ; « Renommage seulement » et « Commandes » ne concernent que le lot 16.
 
 ### Règles des lots de nuit
 
 - **Autonome** : clone neuf, sans conversation, `.env.local`, `source/` ni vrai log, et personne pour répondre. Tout nom vient de la table du lot 16a. Un nom absent : prendre l'équivalent anglais évident pour un nom interne, l'ajouter à la table et le signaler ; pour un nom du contrat (route, JSON, code, base), s'arrêter. L'agent fait lui-même le travail, sans déléguer.
 - **Départ** : `git fetch origin lot-16-anglais && git switch lot-16-anglais`. Le clone part sinon de la branche par défaut, `main`. Relire ensuite `AGENTS.md` : celui de `main`, chargé au départ, peut ne pas contenir l'autorisation de commit.
-- **Suite, sans parallèle** : chaque lot part du précédent. Le dernier commit doit être celui du lot précédent, `Lot 16x terminé`, et les contrôles doivent passer **avant** toute modification. Sinon : s'arrêter, sans rien modifier ni pousser, et dire pourquoi.
+- **Suite, sans parallèle** : chaque lot part du précédent. Le dernier commit `Lot … terminé` doit être celui du lot précédent (`Lot 16x terminé`) ; seuls des commits de documentation peuvent le suivre. Les contrôles doivent passer **avant** toute modification. Sinon : s'arrêter, sans rien modifier ni pousser, et dire pourquoi.
 - **Fin** : contrôles du lot passés, lot retiré d'ici, puis un seul commit `Lot 16x terminé`, contrôles et réserves dans le message, et push sur `lot-16-anglais`. En échec ou incomplet : ni commit ni push, donc les nuits suivantes s'arrêtent d'elles-mêmes.
 - **Renommage seulement** : même comportement, textes affichés inchangés. Exceptions : les journaux du serveur (16i) et du programme du PC (16o à 16q), et les anomalies à signaler, sans les corriger. Les textes affichés restent en français jusqu'aux lots 17.
 - **Commentaires** : traduits en anglais, sans en ajouter ni en perdre, par le lot qui traite le fichier (16g à 16r). Les lots 16c à 16f n'écrivent en anglais que ceux qu'ils ajoutent ou modifient. Les libellés des tests (noms de cas, messages d'échec) comptent comme des commentaires. Garder les renvois vers `memoire/`.
@@ -347,7 +345,7 @@ Règles communes : textes français inchangés, sauf une phrase assemblée par m
 ### Lot 17c. Site : page anglaise des guides et recherche
 
 - **But** : `/en/guides/` et `/en/search.json`.
-- **Dépend de** : lot 17b ; réponse du responsable sur les recommandations de [conventions.md](conventions.md).
+- **Dépend de** : lot 17b. Choix validés dans [conventions.md](conventions.md).
 - **Lire aussi** : [guides.md](guides.md), « Source des guides ».
 - **Page** : guides pas encore disponibles en anglais, invitation à les écrire avec un lien vers <https://github.com/mmaura/gw2_guides>, puis en dessous un lien vers `/guides/`, annoncé en français (`hreflang="fr"` sur ce lien). Aucune copie ni liste de guides.
 - **Fichiers** : nouvelle page sous `src/pages/en/`, `src/pages/recherche.json.js` et son équivalent anglais, `src/components/Recherche.astro` (adresse de l'index et ligne « Search the French guides »), choix de langue sur `src/pages/guides/`, `scripts/verifier.mjs` (son compte de guides ne doit pas changer).

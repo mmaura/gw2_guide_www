@@ -6,6 +6,7 @@
 #   sh serveur/local.sh psql                   (console PostgreSQL)
 #   MAILS=essai sh serveur/local.sh lancer     (avec un faux serveur de mails, Mailpit)
 #   Vrai serveur de mails : variables SMTP_*, voir LISEZMOI.md
+#   Compte initial : GW2_API_KEY et FIRST_MAIL dans .env.local, voir LISEZMOI.md
 # PostgreSQL n'a aucun port ouvert sur le PC. Son mot de passe, tiré au hasard,
 # reste dans les secrets de podman : aucun fichier dans le dépôt.
 set -eu
@@ -18,6 +19,8 @@ nom=${CONTENEUR:-gw2-historique}
 donnees=${DONNEES_PC:-$ici/donnees}
 bd=$nom-bd
 mails=$nom-mails
+env_file=${ENV_FILE:-$ici/../.env.local}
+initial_secret=$nom-initial-account
 
 reseau() { podman network exists "$nom" || podman network create "$nom" >/dev/null; }
 attendre_bd() {
@@ -43,6 +46,35 @@ lancer_bd() {
 			--secret "$bd-mdp,uid=999,gid=999,mode=0400" -e "POSTGRES_PASSWORD_FILE=/run/secrets/$bd-mdp" \
 			-e POSTGRES_USER=historique -v "$bd:/var/lib/postgresql" "$postgres" >/dev/null
 	attendre_bd "$bd"
+}
+# Value of one variable of the settings file, which is read but never executed.
+env_value() {
+	sed -n "s/^[[:space:]]*\(export[[:space:]]\{1,\}\)\{0,1\}$1[[:space:]]*=[[:space:]]*//p" "$env_file" | tail -n 1 | tr -d '\r' |
+		sed -e 's/[[:space:]]\{1,\}#.*$//' -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"
+}
+# Temporary sub-key: account permission, two addresses, five minutes. The key goes
+# through standard input, hidden from the process list, to ArenaNet only: another
+# address (API_GW2) is accepted only with another settings file (ENV_FILE).
+make_subtoken() {
+	url=https://api.guildwars2.com
+	[ -z "${ENV_FILE:-}" ] || url=${API_GW2:-$url}
+	case "$1" in *[!A-Za-z0-9-]*) return 1 ;; esac
+	expire=$(date -u -d "@$(($(date +%s) + 300))" +%Y-%m-%dT%H:%M:%SZ) || return 1
+	printf 'Authorization: Bearer %s\n' "$1" |
+		curl -fsS --max-time 15 -H @- "$url/v2/createsubtoken?permissions=account&urls=%2Fv2%2Ftokeninfo%2C%2Fv2%2Faccount&expire=$expire" 2>/dev/null |
+		tr -d '\n' | sed -n 's/.*"subtoken"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_-]*\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*\)".*/\1/p'
+}
+# Gives the address and the sub-key to the server through a podman secret.
+# Fails if nothing is configured.
+prepare_initial_account() {
+	[ -r "$env_file" ] || return 1
+	gw2_key=$(env_value GW2_API_KEY)
+	first_mail=$(env_value FIRST_MAIL)
+	[ -n "$gw2_key" ] && [ -n "$first_mail" ] || return 1
+	subtoken=$(make_subtoken "$gw2_key") || subtoken=
+	[ -n "$subtoken" ] || echo "Attention : pas de sous-clé de l'API Guild Wars 2 (panne ou clé refusée). Un compte initial absent ne sera pas créé." >&2
+	printf '%s\n%s\n' "$first_mail" "$subtoken" | podman secret create --replace "$initial_secret" - >/dev/null
+	unset gw2_key first_mail subtoken
 }
 
 case "${1:-}" in
@@ -85,19 +117,33 @@ lancer)
 	set --
 	[ -z "${SMTP_MDP_FICHIER:-}${SMTP_MDP:-}" ] ||
 		set -- --secret "$mails-mdp,uid=1654,gid=1654,mode=0400" -e "SMTP_MDP_FICHIER=/run/secrets/$mails-mdp"
+	initial=
+	if prepare_initial_account; then
+		initial=yes
+		# The log holds the initial password: kept with the container and removed
+		# with it, instead of staying in the journal of the system.
+		set -- "$@" --secret "$initial_secret,uid=1654,gid=1654,mode=0400" -e "INITIAL_ACCOUNT_FILE=/run/secrets/$initial_secret" \
+			--log-driver k8s-file --log-opt max-size=10mb
+	fi
+	[ -z "${ENV_FILE:-}" ] || set -- "$@" -e API_GW2
+	code=0
 	# keep-id : les données restent la propriété de l'utilisateur du PC.
 	podman run -d --name "$nom" --replace --init --network "$nom" --userns=keep-id:uid=1654,gid=1654 \
 		--read-only --tmpfs /tmp --tmpfs /home/app/.local/share:mode=1777 --tmpfs /home/app/.config:mode=1777 \
 		--cap-drop=all --security-opt=no-new-privileges --memory=2g --pids-limit=512 \
 		--secret "$bd-adresse,uid=1654,gid=1654,mode=0400" -e "BD_FICHIER=/run/secrets/$bd-adresse" \
 		-e GUILDES -e ORIGINES -e SITE -e SMTP_HOTE -e SMTP_PORT -e SMTP_EXPEDITEUR -e SMTP_UTILISATEUR -e SMTP_SANS_TLS \
-		-p "127.0.0.1:${PORT_SERVEUR:-8787}:8787" -v "$donnees:/donnees:Z" "$@" "$image" >/dev/null
+		-p "127.0.0.1:${PORT_SERVEUR:-8787}:8787" -v "$donnees:/donnees:Z" "$@" "$image" >/dev/null || code=$?
+	# The container has its own copy, which also serves its restarts.
+	[ -z "$initial" ] || podman secret rm "$initial_secret" >/dev/null
+	[ "$code" = 0 ] || exit "$code"
+	[ -z "$initial" ] || echo "Compte initial : résultat, et mot de passe tant qu'il n'est pas changé, avec « sh serveur/local.sh journal »."
 	echo "http://127.0.0.1:${PORT_SERVEUR:-8787}/api/sante"
-	[ -n "${GUILDES:-}" ] || echo "Connexion par le site fermée : la variable GUILDES n'est pas réglée."
+	[ -n "${GUILDES:-}" ] || echo "Création de compte et preuve du compte GW2 fermées : la variable GUILDES n'est pas réglée."
 	;;
 arreter) podman stop "$nom" "$bd" >/dev/null && podman rm "$nom" "$bd" >/dev/null && podman rm -f --ignore "$mails" >/dev/null ;;
 journal) podman logs "$nom" ;;
 jeton | log | compte) podman exec "$nom" historique "$@" ;;
 psql) shift; podman exec -i $([ -t 0 ] && echo -t) "$bd" psql -U historique "$@" ;;
-*) sed -n '2,10p' "$0"; exit 1 ;;
+*) sed -n '2,11p' "$0"; exit 1 ;;
 esac

@@ -121,7 +121,7 @@ func fermerSessions(ctx context.Context, tx pgx.Tx, compte, sauf int64) error {
 // detacher refait d'un compte un compte non vérifié, sans aucun accès.
 func detacher(ctx context.Context, tx pgx.Tx, id int64) error {
 	for _, requete := range []string{
-		"UPDATE comptes SET courriel = NULL, preuve = NULL, coffre = NULL WHERE id = $1",
+		"UPDATE comptes SET courriel = NULL, preuve = NULL, coffre = NULL, initial_password = false WHERE id = $1",
 		"DELETE FROM liens WHERE compte_id = $1",
 		"DELETE FROM compte_guildes WHERE compte_id = $1",
 		"UPDATE jetons SET revoque_le = now() WHERE compte_id = $1 AND revoque_le IS NULL",
@@ -433,7 +433,7 @@ func (a *API) confirmer(w http.ResponseWriter, r *http.Request) {
 			_, err = tx.Exec(ctx, "UPDATE comptes SET courriel = $2, preuve = $3 WHERE id = $1", id, courriel, nouvelle)
 		case but == reinitialisation && c.Courriel != nil && *c.Courriel == courriel:
 			// L'ancienne clé de chiffrement est perdue : le coffre ne sert plus.
-			if _, err = tx.Exec(ctx, "UPDATE comptes SET preuve = $2, coffre = NULL WHERE id = $1", id, nouvelle); err == nil {
+			if _, err = tx.Exec(ctx, "UPDATE comptes SET preuve = $2, coffre = NULL, initial_password = false WHERE id = $1", id, nouvelle); err == nil {
 				err = fermerSessions(ctx, tx, id, 0)
 			}
 		default:
@@ -564,7 +564,9 @@ func (a *API) changerMotDePasse(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "UPDATE comptes SET preuve = $2, coffre = $3 WHERE id = $1", c.ID, empreinte, coffre); err != nil {
+		// Sending the initial password again does not make it a chosen one.
+		if _, err := tx.Exec(ctx, "UPDATE comptes SET preuve = $2, coffre = $3, initial_password = initial_password AND $4 WHERE id = $1",
+			c.ID, empreinte, coffre, q.Nouvelle == q.Preuve); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, "DELETE FROM liens WHERE compte_id = $1", c.ID); err != nil {

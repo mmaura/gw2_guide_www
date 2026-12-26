@@ -8,7 +8,9 @@ set -eu
 [ $# -gt 0 ] || { sed -n '2,7p' "$0"; exit 1; }
 ici=$(cd "$(dirname "$0")" && pwd)
 # Les réglages du vrai serveur, s'ils sont dans l'environnement, ne servent pas ici.
-unset GUILDES ORIGINES SITE MAILS SMTP_HOTE SMTP_PORT SMTP_EXPEDITEUR SMTP_UTILISATEUR SMTP_MDP SMTP_MDP_FICHIER SMTP_SANS_TLS
+unset GUILDES ORIGINES SITE MAILS SMTP_HOTE SMTP_PORT SMTP_EXPEDITEUR SMTP_UTILISATEUR SMTP_MDP SMTP_MDP_FICHIER SMTP_SANS_TLS API_GW2
+# Never the settings file of the developer: it holds a real API key.
+export ENV_FILE=/dev/null
 export CONTENEUR=gw2-historique-essai PORT_SERVEUR="${PORT_SERVEUR:-8799}" PORT_MAILS="${PORT_MAILS:-8798}"
 tmp=$(mktemp -d)
 api=http://127.0.0.1:$PORT_SERVEUR/api

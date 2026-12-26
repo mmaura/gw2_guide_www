@@ -16,10 +16,10 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
         <div id="historique" data-guides={JSON.stringify(guides)} data-reperes={JSON.stringify(reperes)} hidden>
           <p class="compte-message" id="h-message" role="status"></p>
           <div id="h-deconnecte" hidden>
-            <p>L'historique est réservé aux membres des guildes admises. Connectez-vous avec votre clé API ou votre adresse mail.</p>
+            <p>L'historique est réservé aux membres des guildes admises. Connectez-vous avec votre adresse mail et votre mot de passe.</p>
             <p class="compte-boutons">
-              <button type="button" class="primary" id="h-connecter">Se connecter avec ma clé</button>
-              <a class="bouton" href="/compte/">Autres moyens de se connecter</a>
+              <a class="bouton" href="/compte/#connexion">Se connecter</a>
+              <a class="bouton" href="/compte/#profil">Créer un compte</a>
             </p>
           </div>
           <div id="h-connecte" hidden>
@@ -44,7 +44,6 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
   const racine = document.getElementById("historique");
   if (racine && historique) {
     const $ = (id: string) => document.getElementById(id)!;
-    const bouton = $("h-connecter") as HTMLButtonElement;
     const adresse = lireAdresse(location.search);
     const guides = JSON.parse(racine.dataset.guides!);
     let verifiee: number | null = null; // session dont le profil a été lu
@@ -58,7 +57,6 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
       const s = historique!.session();
       $("h-deconnecte").hidden = !!s;
       $("h-connecte").hidden = !s;
-      bouton.hidden = !compte.etat().nom;
       $("h-compte").textContent = s?.compte ?? "";
       $("h-fin").textContent = s ? s.expire.toLocaleDateString("fr-FR", { dateStyle: "long" }) : "";
       if ((s?.id ?? null) === verifiee) return;
@@ -85,7 +83,6 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
       }
     }
     async function rappeler() {
-      if (historique!.session()?.connexion !== "mot_de_passe") return;
       const { total } = await historique!.aClasser().catch(() => ({ total: 0 }));
       $("h-classer").querySelector("span")!.textContent = total > 1 ? `${total} combats attendent d'être classés.` : "Un combat attend d'être classé.";
       $("h-classer").hidden = !total;
@@ -147,18 +144,6 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
       dire();
       arreter = rendreCombat($("h-details"), d, JSON.parse(racine!.dataset.reperes!), magasin);
     }
-
-    bouton.addEventListener("click", async () => {
-      bouton.disabled = true;
-      dire("Vérification du compte…");
-      try {
-        await historique!.connecter();
-      } catch (e) {
-        dire(expliquer(e), true);
-      }
-      bouton.disabled = false;
-      afficher();
-    });
 
     racine.hidden = false;
     compte.abonner(afficher);

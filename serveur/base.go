@@ -172,6 +172,11 @@ UPDATE jetons SET revoque_le = now() WHERE genre = 'admin' AND revoque_le IS NUL
 -- Rows stay, since logs.jeton_id refers to them.
 UPDATE jetons SET revoque_le = now() WHERE genre = 'cle' AND revoque_le IS NULL;
 UPDATE jetons SET portees = array_remove(portees, 'lecture') WHERE 'lecture' = ANY (portees);
+`, `
+-- True while the password is the random one written to the server log.
+ALTER TABLE comptes
+	ADD initial_password boolean NOT NULL DEFAULT false,
+	ADD CHECK (NOT initial_password OR preuve IS NOT NULL);
 `}
 
 type Base struct {

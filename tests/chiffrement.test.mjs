@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { deriver, fermerCoffre, normaliserCourriel, ouvrirCoffre } from "../src/lib/chiffrement.js";
 
@@ -15,6 +16,13 @@ test("vecteurs fixes", async () => {
   assert.equal(joueur.preuve, PREUVE);
   assert.equal(await ouvrirCoffre(joueur.cleCoffre, "42", COFFRE), "cle de test");
   assert.equal(joueur.cleCoffre.extractable, false);
+});
+
+// Same file as TestPasswordProof in serveur/: the server computes the proof of an initial password itself.
+test("vecteurs communs avec le serveur", async () => {
+  const vectors = JSON.parse(readFileSync(new URL("../serveur/testdata/password-proof.json", import.meta.url)));
+  assert.equal(vectors.length, 2);
+  for (const { email, password, proof } of vectors) assert.equal((await deriver(email, password)).preuve, proof);
 });
 
 test("même mot de passe : majuscules et espaces de l'adresse, accents décomposés", async () => {

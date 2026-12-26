@@ -1,7 +1,8 @@
 // Serveur des comptes en mémoire, d'après memoire/compte-utilisateur.md : sert aux tests, sans réseau.
-// Il reste naïf : une seule personne à la fois, ni limite de débit, ni lien expiré.
+// Il reste naïf : une seule personne à la fois, ni lien expiré. Réglages des tests : « guildless », joueurs
+// sans guilde admise ; « mailClosed », envoi de mails non réglé ; « mailWait », secondes d'attente imposées.
 export function creerServeur({ maintenant = Date.now, noms = {} } = {}) {
-  const s = { comptes: new Map(), jetons: new Map(), liens: new Map(), defis: new Set(), mails: [], recus: [], prochain: 100 };
+  const s = { comptes: new Map(), jetons: new Map(), liens: new Map(), defis: new Set(), mails: [], recus: [], prochain: 100, guildless: new Set(), mailClosed: false, mailWait: 0 };
   const dans = (ms) => new Date(maintenant() + ms).toISOString();
   const JOUR = 864e5;
   const erreur = (statut, code) => [statut, { erreur: code, code }];
@@ -13,33 +14,45 @@ export function creerServeur({ maintenant = Date.now, noms = {} } = {}) {
     const id = s.prochain++;
     const j = { jeton: `gw2h_${id}`, id, c, genre, nom, cree_le: dans(0), expire_le: dans(30 * JOUR) };
     s.jetons.set(j.jeton, j);
-    const portees = { cle: ["lecture"], mot_de_passe: ["lecture", "envoi", "gestion"], appareil: ["envoi"] }[genre];
+    const portees = { mot_de_passe: ["envoi", "gestion"], appareil: ["envoi"] }[genre];
     return { jeton: j.jeton, id, compte: c.nom, compte_id: String(c.id), verifie: !!c.preuve, portees, expire_le: j.expire_le };
   };
   const fermer = (garder) => { for (const [k, j] of s.jetons) if (garder(j)) s.jetons.delete(k); };
   const parCourriel = (courriel) => [...s.comptes.values()].find((c) => c.preuve && c.courriel === courriel);
   const profil = (c, j) => ({
-    compte_id: String(c.id), compte: c.nom, verifie: !!c.preuve, courriel: j.genre === "cle" ? null : c.courriel, coffre: !!c.coffre,
+    compte_id: String(c.id), compte: c.nom, verifie: !!c.preuve, courriel: c.courriel, coffre: !!c.coffre,
     connexion: j.genre, guildes: c.guildes, appartenance_expire_le: c.fin,
   });
+  // Rend { nom } ou { refus }. Le défi est consommé dès qu'il est lu, même si la sous-clé est ensuite refusée.
   const prouver = ({ defi, sous_cle }) => {
-    if (!s.defis.delete(defi)) return null;
-    return noms[sous_cle] ?? null;
+    if (!sous_cle) return { refus: erreur(403, "sous_cle") };
+    if (!s.defis.delete(defi)) return { refus: erreur(403, "defi") };
+    return noms[sous_cle] ? { nom: noms[sous_cle] } : { refus: erreur(403, "sous_cle") };
   };
-  const appartenir = (c) => { c.guildes = 1; c.fin = dans(30 * JOUR); };
+  const appartenir = (c) => { c.guildes = s.guildless.has(c.nom) ? 0 : 1; c.fin = dans(30 * JOUR); };
 
   const publiques = {
     "POST defis": () => {
       const defi = `d${s.prochain++}`;
       s.defis.add(defi);
-      return [201, { defi, permissions: ["account"], urls: ["/v2/tokeninfo", "/v2/account", `/v2/account/historique-${defi}`], expire_le: dans(300e3) }];
+      return [200, { defi, permissions: ["account"], urls: ["/v2/tokeninfo", "/v2/account", `/v2/account/historique-${defi}`], expire_le: dans(300e3) }];
     },
-    "POST connexions": (corps) => {
-      const nom = prouver(corps);
-      if (!nom) return erreur(403, "sous_cle");
+    // Même ordre de contrôles que le serveur : adresse, envoi de mails, preuve, compte, guilde, débit.
+    "POST courriels": ({ courriel, ...corps }) => {
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(courriel ?? "")) return erreur(400, "courriel");
+      if (s.mailClosed) return erreur(503, "courriel_ferme");
+      const { nom, refus } = prouver(corps);
+      if (refus) return refus;
+      if (s.comptes.get(nom)?.preuve) return erreur(409, "deja_verifie");
+      if (s.guildless.has(nom)) {
+        if (s.comptes.has(nom)) appartenir(s.comptes.get(nom));
+        return erreur(403, "guilde");
+      }
       const c = compteDe(nom);
       appartenir(c);
-      return [201, ouvrir(c, "cle")];
+      if (s.mailWait) return [...erreur(429, "debit"), { "Retry-After": String(s.mailWait) }];
+      envoyer(c, courriel, parCourriel(courriel) ? "pris" : "creation");
+      return [202, { demande: true }];
     },
     "POST sessions": ({ courriel, preuve }) => {
       const c = parCourriel(courriel);
@@ -48,15 +61,15 @@ export function creerServeur({ maintenant = Date.now, noms = {} } = {}) {
     "POST oublis": ({ courriel }) => {
       const c = parCourriel(courriel);
       if (c) envoyer(c, courriel, "reinitialisation");
-      return [202, {}];
+      return [202, { demande: true }];
     },
     "POST courriels/apercu": ({ jeton }) => {
       const l = s.liens.get(jeton);
-      return l ? [200, { courriel: l.courriel, compte: l.c.nom, but: l.but }] : erreur(400, "lien");
+      return l ? [200, { courriel: l.courriel, compte: l.c.nom, but: l.but }] : erreur(403, "lien");
     },
     "POST courriels/confirmer": ({ jeton, preuve }) => {
       const l = s.liens.get(jeton);
-      if (!l) return erreur(400, "lien");
+      if (!l) return erreur(403, "lien");
       s.liens.delete(jeton);
       if (l.but === "creation" && parCourriel(l.courriel)) return erreur(409, "courriel_pris");
       Object.assign(l.c, { courriel: l.courriel, preuve, coffre: null });
@@ -64,35 +77,30 @@ export function creerServeur({ maintenant = Date.now, noms = {} } = {}) {
       return [201, ouvrir(l.c, "mot_de_passe")];
     },
   };
+  // Une adresse déjà prise reçoit un mail sans lien ; l'ancien lien du compte est annulé quand même.
   const envoyer = (c, courriel, but) => {
     for (const [k, l] of s.liens) if (l.c === c) s.liens.delete(k);
+    if (but === "pris") return s.mails.push({ courriel, but });
     const jeton = `lien${s.prochain++}`;
     s.liens.set(jeton, { c, courriel, but });
     s.mails.push({ courriel, but, jeton });
   };
-  const privees = {
+  // Routes d'une session du site ; un appareil ne peut qu'envoyer des logs.
+  const gestion = {
     "GET compte": (_, j) => [200, profil(j.c, j)],
     "GET jetons": (_, j) => [200, {
-      jetons: [...s.jetons.values()].filter((x) => x === j || (j.genre !== "cle" && x.c === j.c))
+      jetons: [...s.jetons.values()].filter((x) => x.c === j.c)
         .map((x) => ({ id: x.id, genre: x.genre === "appareil" ? "appareil" : "site", nom: x.nom, cree_le: x.cree_le, expire_le: x.expire_le, vu_le: null, actuel: x === j })),
     }],
     "DELETE jetons": (_, j, id) => {
       const x = [...s.jetons.values()].find((y) => y.id === Number(id) && y.c === j.c);
       if (!x) return erreur(404, "inconnu");
-      if (j.genre === "cle" && x !== j) return erreur(403, "portee");
       s.jetons.delete(x.jeton);
       return [200, {}];
     },
-    "POST courriels": ({ courriel }, j) => {
-      if (j.c.preuve) return erreur(409, "deja_verifie");
-      if (!parCourriel(courriel)) envoyer(j.c, courriel, "creation");
-      return [202, {}];
-    },
-  };
-  const gestion = {
     "POST appartenance": (corps, j) => {
-      const nom = prouver(corps);
-      if (!nom) return erreur(403, "sous_cle");
+      const { nom, refus } = prouver(corps);
+      if (refus) return refus;
       if (nom !== j.c.nom) return erreur(409, "autre_compte");
       appartenir(j.c);
       return [200, profil(j.c, j)];
@@ -125,7 +133,7 @@ export function creerServeur({ maintenant = Date.now, noms = {} } = {}) {
     "POST associations": () => [201, { code: "c&=1", expire_le: dans(120e3) }],
   };
 
-  // Rend [statut, corps]. « chemin » est donné sans « /api/ ».
+  // Rend [statut, corps, en-têtes]. « chemin » est donné sans « /api/ ».
   s.traiter = (methode, chemin, corps = {}, jeton) => {
     s.recus.push({ appel: `${methode} ${chemin}`, corps, jeton });
     const [, racine, id] = /^(jetons)\/(\d+)$/.exec(chemin) ?? [null, chemin];
@@ -133,8 +141,8 @@ export function creerServeur({ maintenant = Date.now, noms = {} } = {}) {
     if (publiques[appel]) return publiques[appel](corps);
     const j = s.jetons.get(jeton);
     if (!j) return erreur(401, "jeton");
-    if (gestion[appel]) return j.genre === "mot_de_passe" ? gestion[appel](corps, j) : erreur(403, "portee");
-    return privees[appel]?.(corps, j, id) ?? erreur(404, "inconnu");
+    if (!gestion[appel]) return erreur(404, "inconnu");
+    return j.genre === "mot_de_passe" ? gestion[appel](corps, j, id) : erreur(403, "portee");
   };
   s.ajouterAppareil = (nom, appareil) => ouvrir(compteDe(nom), "appareil", appareil);
   s.ajouterAClasser = (nom, guildes, boss_nom = "Boss") => {

@@ -20,7 +20,8 @@ export const MESSAGES = {
   autre_compte: "Cette clé et la session ouverte ici sont celles de deux comptes Guild Wars 2 différents. Se déconnecter, puis recommencer.",
 };
 export class Echec extends Error {
-  constructor(code) { super(code); this.code = code; }
+  // "retryAfter": seconds to wait before a new attempt, when the server gives them.
+  constructor(code, retryAfter) { super(code); this.code = code; this.retryAfter = retryAfter; }
 }
 
 // Le stockage peut être bloqué, surtout dans une iframe : les données restent alors en mémoire.

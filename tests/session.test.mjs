@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { creerCompte, HISTORIQUE, ouvrir } from "../src/lib/compte.js";
-import { creerHistorique } from "../src/lib/historique.js";
+import { creerHistorique, expliquer } from "../src/lib/historique.js";
 import { creerServeur } from "./serveur-simule.mjs";
 
 const cle = (c) => `${c.repeat(8)}-${`${c.repeat(4)}-`.repeat(3)}${c.repeat(20)}-${`${c.repeat(4)}-`.repeat(3)}${c.repeat(12)}`;
@@ -20,7 +20,7 @@ const nouveauServeur = () => creerServeur({ maintenant, noms: { "sous-A": "Un.11
 function navigateur(serveur, { clair = new Map(), deSession = new Map() } = {}) {
   const n = { clair, deSession, avant: null, gw2: true };
   const stockage = (m) => () => ({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k), clear: () => m.clear() });
-  const json = (v, status = 200) => new Response(JSON.stringify(v), { status });
+  const json = (v, status = 200, headers = {}) => new Response(JSON.stringify(v), { status, headers });
   const fetch = async (url, options = {}) => {
     const u = new URL(url);
     if (u.hostname === "api.guildwars2.com") {
@@ -34,8 +34,8 @@ function navigateur(serveur, { clair = new Map(), deSession = new Map() } = {}) 
     for (const secret of [A, A2, B, MOT, MOT2]) assert.ok(!envoi.includes(secret), "ni clé ni mot de passe ne part vers le serveur");
     const appel = `${options.method} ${u.pathname.slice(5)}`;
     await n.avant?.(appel);
-    const [statut, corps] = serveur.traiter(options.method, u.pathname.slice(5), options.body && JSON.parse(options.body), options.headers.Authorization?.slice(7));
-    return json(corps, statut);
+    const [statut, corps, entetes] = serveur.traiter(options.method, u.pathname.slice(5), options.body && JSON.parse(options.body), options.headers.Authorization?.slice(7));
+    return json(corps, statut, entetes);
   };
   const magasin = ouvrir(stockage(clair), stockage(deSession));
   n.compte = creerCompte({ fetch, magasin, maintenant });
@@ -62,20 +62,99 @@ test("création du compte vérifié", async () => {
   const n = navigateur(s);
   await n.compte.enregistrer(A);
   await n.h.associerCourriel(COURRIEL);
-  assert.equal(n.h.session().connexion, "cle", "la session par clé s'ouvre au besoin");
+  assert.equal(n.h.session(), null, "la preuve n'ouvre pas de session");
+  assert.equal(sessions(s), 0);
+  const demande = s.recus.find((r) => r.appel === "POST courriels");
+  assert.deepEqual(Object.keys(demande.corps).sort(), ["courriel", "defi", "sous_cle"]);
+  assert.equal(demande.corps.sous_cle, "sous-A");
+  assert.equal(demande.jeton, undefined);
   await echoue(n.h.associer(), "jeton");
   const { jeton } = s.mails[0];
   const apercu = await n.h.apercuLien(jeton);
   assert.deepEqual(apercu, { courriel: COURRIEL, compte: "Un.1111", but: "creation" });
   await echoue(n.h.confirmerLien(jeton, apercu, "trop court"), "mot_de_passe");
   await n.h.confirmerLien(jeton, apercu, MOT);
-  assert.equal(n.h.session().connexion, "mot_de_passe");
-  assert.equal(sessions(s), 1, "la session par clé est fermée");
+  assert.equal(n.h.session().compte, "Un.1111");
+  assert.equal(sessions(s), 1);
   await echoue(n.h.confirmerLien(jeton, apercu, MOT), "lien");
   const u = new URL((await n.h.associer()).adresse);
   assert.equal(u.origin + u.pathname, "http://127.0.0.1:28787/associer");
   assert.deepEqual(Object.fromEntries(u.searchParams), { serveur: API, code: "c&=1" });
   n.controler();
+});
+
+test("création refusée : chaque essai refait sa preuve", async () => {
+  const s = nouveauServeur();
+  const n = navigateur(s);
+  const demandes = () => s.recus.filter((r) => r.appel === "POST courriels").map((r) => r.corps.defi);
+  await echoue(n.h.associerCourriel(COURRIEL), "invalide"); // aucune clé
+  await n.compte.enregistrer(A);
+  await echoue(n.h.associerCourriel("pas une adresse"), "courriel");
+  assert.deepEqual(demandes(), []);
+
+  s.mailClosed = true;
+  await echoue(n.h.associerCourriel(COURRIEL), "courriel_ferme");
+  s.mailClosed = false;
+  n.avant = (a) => { if (a === "POST courriels") s.defis.clear(); };
+  await echoue(n.h.associerCourriel(COURRIEL), "defi");
+  n.avant = null;
+  s.guildless.add("Un.1111");
+  await echoue(n.h.associerCourriel(COURRIEL), "guilde");
+  assert.equal(s.comptes.has("Un.1111"), false);
+  s.guildless.clear();
+  s.mailWait = 90;
+  await assert.rejects(n.h.associerCourriel(COURRIEL), (e) => e.code === "debit" && expliquer(e) === "Trop de demandes. Réessayer dans 2 minutes.");
+  s.mailWait = 0;
+  assert.equal(s.mails.length, 0);
+  await n.h.associerCourriel(COURRIEL);
+  assert.equal(s.mails.length, 1);
+  assert.equal(new Set(demandes()).size, 5, "un défi neuf à chaque essai");
+  assert.equal(enregistree(n), A);
+});
+
+test("création : compte déjà vérifié, adresse déjà prise", async () => {
+  const s = nouveauServeur();
+  await verifie(s);
+  const n = navigateur(s);
+  await n.compte.enregistrer(A2);
+  await echoue(n.h.associerCourriel("autre@exemple.fr"), "deja_verifie");
+  assert.equal(n.h.session(), null);
+  await n.compte.enregistrer(B);
+  assert.equal(await n.h.associerCourriel(COURRIEL), COURRIEL, "rien ne dit que l'adresse est prise");
+  assert.equal(s.mails.at(-1).but, "pris");
+});
+
+test("clé changée ou effacée pendant la preuve : rien n'est demandé", async () => {
+  const s = nouveauServeur();
+  for (const agir of [(n) => n.compte.enregistrer(B), (n) => n.compte.effacer()]) {
+    const n = navigateur(s);
+    await n.compte.enregistrer(A);
+    n.avant = async (a) => { if (a === "POST defis") await agir(n); };
+    await assert.rejects(n.h.associerCourriel(COURRIEL));
+  }
+  assert.equal(s.recus.some((r) => r.appel === "POST courriels"), false);
+});
+
+test("attente annoncée par le serveur", () => {
+  const texte = (retryAfter) => expliquer({ code: "debit", retryAfter });
+  assert.equal(texte(5), "Trop de demandes. Réessayer dans 1 minute.");
+  assert.equal(texte(60), "Trop de demandes. Réessayer dans 1 minute.");
+  assert.equal(texte(61), "Trop de demandes. Réessayer dans 2 minutes.");
+  assert.equal(texte(undefined), "Trop de demandes. Réessayer dans une minute.");
+});
+
+test("ancienne session par clé : effacée, la clé reste ; une session par mot de passe est gardée", async () => {
+  const s = nouveauServeur();
+  const n = await verifie(s);
+  const gardee = JSON.parse(n.clair.get(HISTORIQUE));
+  n.clair.set(HISTORIQUE, JSON.stringify({ ...gardee, portees: ["lecture", "envoi", "gestion"] }));
+  assert.equal(navigateur(s, { clair: n.clair }).h.session().id, gardee.id);
+  n.clair.set(HISTORIQUE, JSON.stringify({ ...gardee, connexion: "cle" }));
+  const m = navigateur(s, { clair: n.clair });
+  assert.equal(m.h.session(), null);
+  assert.equal(n.clair.has(HISTORIQUE), false);
+  assert.equal(enregistree(m), A);
+  assert.ok(m.compte.etat().succes, "les succès restent affichés");
 });
 
 test("connexion par mot de passe : la clé du coffre revient, même API du jeu en panne", async () => {
@@ -263,17 +342,13 @@ test("un autre onglet qui suit une déconnexion n'efface pas ce qui a été écr
   assert.equal(n.deSession.size, 0);
 });
 
-test("session par clé : elle suit la clé", async () => {
+test("se reconnecter ferme l'ancienne session ; une autre clé du même compte la garde", async () => {
   const s = nouveauServeur();
-  const n = navigateur(s);
-  await n.compte.enregistrer(A);
-  await n.h.connecter();
-  await n.h.connecter();
+  const n = await verifie(s);
+  await n.h.connecterMotDePasse(COURRIEL, MOT);
   assert.equal(sessions(s), 1, "l'ancienne est fermée avec son propre jeton");
   await n.compte.enregistrer(A2);
   assert.ok(n.h.session());
-  await n.compte.enregistrer(B);
-  assert.equal(n.h.session(), null);
 });
 
 test("combats à classer : un choix pour plusieurs, une seule fois", async () => {
@@ -292,6 +367,5 @@ test("combats à classer : un choix pour plusieurs, une seule fois", async () =>
 
   const lecteur = navigateur(s);
   await lecteur.compte.enregistrer(A);
-  await lecteur.h.connecter();
   await echoue(lecteur.h.aClasser(), "jeton");
 });

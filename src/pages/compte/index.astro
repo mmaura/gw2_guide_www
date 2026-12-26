@@ -11,7 +11,7 @@ const possibilites = [
   ["Lire les guides, chercher, enregistrer en PDF", OUI, OUI, OUI],
   ["Voir ses succès et points de maîtrise dans les guides", NON, OUI, "Oui, avec sa clé"],
   ...(serveur ? [
-    ["Consulter les combats de ses guildes admises sur ce site", NON, "Bientôt", "Bientôt"],
+    ["Consulter les combats de ses guildes admises sur ce site", NON, NON, OUI],
     ["Garder sa clé sur le serveur, chiffrée, pour la retrouver sur un autre appareil", NON, NON, OUI],
     ["Envoyer ses combats depuis son PC", NON, NON, OUI],
   ] : []),
@@ -50,10 +50,9 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
       {serveur ? (
         <Fragment>
           <p data-si="mdp">Connecté avec <strong data-texte="courriel">votre adresse mail</strong>, compte Guild Wars 2 <strong data-texte="compte"></strong>, jusqu'au <span data-texte="fin"></span>.</p>
-          <p data-si="lecture">Connecté avec la clé API de <strong data-texte="compte"></strong>, jusqu'au <span data-texte="fin"></span>. Cette connexion permet seulement de consulter.</p>
-          <p class="discret" data-si="session profil" data-texte="guildes"></p>
+          <p class="discret" data-si="mdp profil" data-texte="guildes"></p>
           <div data-si="!mdp">
-            <h3>Se connecter avec son adresse mail</h3>
+            <h3>Se connecter</h3>
             <form data-form="connexion">
               <div class="champ">
                 <label for="connexion-courriel">Adresse mail</label>
@@ -73,13 +72,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
               </div>
               <button type="submit">Recevoir le lien</button>
             </form>
-            <p class="discret">Pas encore de compte ? Il se crée plus bas, dans <a href="#profil">Mon profil</a>. Il n'est pas obligatoire.</p>
-          </div>
-          <div data-si="!session">
-            <h3>Ou avec sa clé API, pour consulter</h3>
-            <p data-si="cle">Notre serveur vérifie que <strong data-texte="nom"></strong> est bien votre compte. Il ne reçoit pas votre clé, seulement une clé temporaire.</p>
-            <button type="button" data-action="connecter" data-si="cle">Se connecter avec ma clé</button>
-            <p data-si="!cle">Enregistrez d'abord votre clé, juste en dessous.</p>
+            <p class="discret">Pas encore de compte ? <a href="#profil">Créer un compte</a>. Il n'est pas obligatoire : votre clé API suffit pour voir vos succès dans les guides.</p>
           </div>
         </Fragment>
       ) : (
@@ -133,11 +126,10 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
         <section class="card" id="profil">
           <h2>Mon profil</h2>
           <p class="compte-message" role="status" tabindex="-1"></p>
-          <div data-si="!mdp verifie">
-            <p>Votre compte est vérifié. Pour gérer votre profil, <a href="#connexion">connectez-vous</a> avec votre adresse mail et votre mot de passe.</p>
-          </div>
-          <div data-si="!mdp !verifie">
-            <p>Un compte vérifié sert à envoyer vos combats et à retrouver votre clé API sur tous vos appareils. Il est réservé aux membres des guildes admises sur ce site.</p>
+          <p data-si="already-verified"><a class="bouton" href="#connexion">Se connecter</a></p>
+          <div data-si="!mdp">
+            <h3>Créer un compte</h3>
+            <p>Un compte vérifié sert à consulter et à envoyer vos combats, et à retrouver votre clé API sur tous vos appareils. Il est réservé aux membres des guildes admises sur ce site. Vous en avez déjà un ? <a href="#connexion">Connectez-vous</a>.</p>
             <ol>
               <li>Enregistrez votre <a href="#cle-api">clé API</a> : elle montre quel compte Guild Wars 2 est le vôtre.</li>
               <li>Donnez votre adresse mail ici.</li>
@@ -146,7 +138,8 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
             <form data-form="courriel" data-si="cle">
               <div class="champ">
                 <label for="profil-courriel">Adresse mail, pour le compte <strong data-texte="nom"></strong></label>
-                <input type="email" id="profil-courriel" name="courriel" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" required>
+                <input type="email" id="profil-courriel" name="courriel" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" aria-describedby="profil-courriel-aide" required>
+                <p class="discret" id="profil-courriel-aide">Notre serveur vérifie que ce compte Guild Wars 2 est bien le vôtre. Il ne reçoit pas votre clé, seulement une clé temporaire.</p>
               </div>
               <button type="submit" class="primary">Recevoir le lien</button>
             </form>
@@ -211,7 +204,6 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
         <tbody>{possibilites.map(([quoi, ...cas]) => <tr><th scope="row">{quoi}</th>{cas.map((c) => <td class:list={{ non: c === NON }}>{c}</td>)}</tr>)}</tbody>
       </table>
     </div>
-    {serveur && <p class="discret">Bientôt : la connexion fonctionne, mais l'affichage des combats n'est pas encore prêt. Les combats envoyés sont déjà conservés.</p>}
   </section>
 
   {serveur && (
@@ -319,6 +311,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
   let changer = false; // le champ de la clé est rouvert pour en changer
   let lien: any = null; // lien du mail : { jeton, courriel, compte, but }, en mémoire seulement
   let finLien = 0;
+  let verifiedName: string | null = null; // GW2 account the server refused to register twice
 
   const dire = (carte: Element, texte = "", erreur = false) => {
     const m = carte.querySelector<HTMLElement>(".compte-message")!;
@@ -358,13 +351,14 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
   function afficher() {
     const c = compte.etat();
     const s = historique?.session();
-    const mdp = s?.connexion === "mot_de_passe";
+    const mdp = !!s;
     if (!occupe && charge !== cleProfil()) agir($("connexion"), charger, null);
     const lieu = choixLieu();
     const etats: Record<string, boolean> = {
-      session: !!s, mdp, lecture: !!s && !mdp, profil: !!profil, verifie: !!profil?.verifie, coffre: !!profil?.coffre,
+      mdp, profil: !!profil, coffre: !!profil?.coffre,
       "a-classer": !!classement?.combats.length,
       cle: !!c.nom, changer, saisie: !c.nom || changer,
+      "already-verified": !mdp && !!c.nom && c.nom === verifiedName,
       "lien-autre": !!lien && historique!.autreCompte(lien.compte),
       ranger: mdp && lieu === "serveur", retirer: mdp && !!profil?.coffre && lieu === "navigateur",
     };
@@ -407,7 +401,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
     if (!charge) return;
     profil = await historique!.profil();
     cocherLieu();
-    if (historique!.session()?.connexion !== "mot_de_passe") return;
+    if (!historique!.session()) return;
     await Promise.all([lister(), listerAClasser()]);
   }
   // Un formulaire par choix de guildes possible, presque toujours un seul : un même choix vaut pour
@@ -548,7 +542,12 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
       return "Clé effacée du serveur. Elle reste dans ce navigateur.";
     },
     async courriel(_, v) {
-      const courriel = await historique!.associerCourriel(v("courriel"));
+      const { nom } = compte.etat();
+      verifiedName = null;
+      const courriel = await historique!.associerCourriel(v("courriel")).catch((e: any) => {
+        if (e.code === "deja_verifie") verifiedName = nom;
+        throw e;
+      });
       const iframe = window.self !== window.top ? " Ce lien s'ouvre dans un autre onglet : une fois le mot de passe choisi, revenez ici et connectez-vous." : "";
       return `Un mail est parti à ${courriel}. Ouvrez son lien dans les 24 heures pour choisir un mot de passe. Pensez à regarder dans les courriers indésirables.${iframe}`;
     },
@@ -609,7 +608,6 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
       b.textContent = tout ? "Tout décocher" : "Tout cocher";
     },
     changer() { changer = true; afficher(); $("page-cle").focus({ preventScroll: true }); },
-    connecter: () => agir($("connexion"), async () => { await historique!.connecter(); await charger().catch(() => {}); return "Connecté."; }, ATTENTE),
     associer: () => agir($("appareils"), async () => {
       cacherProgramme();
       const { adresse, expire } = await historique!.associer();
@@ -632,7 +630,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
   page.addEventListener("change", (e) => { if ((e.target as HTMLInputElement).name === "lieu") afficher(); });
   // De retour sur l'onglet, un PC a pu être ajouté.
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && historique?.session()?.connexion === "mot_de_passe" && !occupe) lister().catch(() => {});
+    if (!document.hidden && historique?.session() && !occupe) lister().catch(() => {});
   });
 
   // Lien du mail, retiré de l'adresse par le script d'en-tête de Base.astro. Rien n'est fait sans

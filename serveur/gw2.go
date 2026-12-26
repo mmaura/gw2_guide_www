@@ -81,8 +81,9 @@ type compteGW2 struct {
 	Guildes *[]string `json:"guilds"`
 }
 
-// verifier contrôle que la sous-clé répond au défi, puis lit le compte.
-func (g *clientGW2) verifier(ctx context.Context, sousCle, defi string, creeLe, expireLe time.Time) (c compteGW2, err error) {
+// verifier contrôle que la sous-clé est limitée à ces adresses (urlsDefi pour
+// répondre à un défi) et à ces dates, puis lit le compte.
+func (g *clientGW2) verifier(ctx context.Context, sousCle string, urls []string, creeLe, expireLe time.Time) (c compteGW2, err error) {
 	var t struct {
 		Type        string    `json:"type"`
 		Permissions []string  `json:"permissions"`
@@ -93,7 +94,7 @@ func (g *clientGW2) verifier(ctx context.Context, sousCle, defi string, creeLe, 
 	if err = g.lire(ctx, "/v2/tokeninfo", sousCle, &t); err != nil {
 		return
 	}
-	voulues := urlsDefi(defi)
+	voulues := slices.Clone(urls)
 	slices.Sort(voulues)
 	slices.Sort(t.URLs)
 	switch {

@@ -34,6 +34,8 @@ type Config struct {
 	DemandesParIP int
 	Proxys        []netip.Prefix
 	SMTP          ConfigSMTP
+
+	InitialAccount *InitialAccount // nil unless configured, see initial_account.go
 }
 
 // liste lit des valeurs séparées par des virgules.
@@ -102,6 +104,13 @@ func lireConfig() (Config, error) {
 			return c, fmt.Errorf("BD_FICHIER : %w", err)
 		}
 		c.BD = strings.TrimSpace(string(contenu))
+	}
+	if f := os.Getenv("INITIAL_ACCOUNT_FILE"); f != "" {
+		content, err := os.ReadFile(f)
+		if err != nil {
+			return c, fmt.Errorf("INITIAL_ACCOUNT_FILE : %w", err)
+		}
+		c.InitialAccount = parseInitialAccount(string(content))
 	}
 	var errSMTP error
 	c.SMTP, errSMTP = lireConfigSMTP(entier("SMTP_PORT", 587))

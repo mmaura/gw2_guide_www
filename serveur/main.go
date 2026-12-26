@@ -121,6 +121,7 @@ func servir(config Config, base *Base) error {
 	attente.Go(func() { file.Tourner(ctx) })
 
 	api := nouvelleAPI(base, config, file)
+	attente.Go(func() { api.ensureInitialAccount(ctx) })
 	serveur := &http.Server{
 		Addr:              config.Ecoute,
 		Handler:           api,

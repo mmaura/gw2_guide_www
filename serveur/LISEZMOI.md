@@ -18,9 +18,18 @@ sh serveur/bout-en-bout.sh <log.zevtc>...  # contrôle l'image avec de vrais log
 
 Contrôler le détail des combats sur de vraies conversions : `TestDetailsReels` compare les tranches aux totaux d'Elite Insights, si `DETAILS_JSON` désigne des fichiers `.json.gz`.
 
-Les logs et les JSON sont dans `serveur/donnees/`, la base dans le volume podman `gw2-historique-bd`. PostgreSQL n'a aucun port ouvert ; son mot de passe, tiré au hasard au premier lancement, est dans les secrets de podman. Sans `GUILDES`, la connexion par le site est fermée.
+Les logs et les JSON sont dans `serveur/donnees/`, la base dans le volume podman `gw2-historique-bd`. PostgreSQL n'a aucun port ouvert ; son mot de passe, tiré au hasard au premier lancement, est dans les secrets de podman. Sans `GUILDES`, aucun compte ne peut être créé.
 
 **Mise à jour** : la base migre au démarrage. La version 2 ferme les sessions du site et les appareils. La version 3 reconvertit tous les logs, pour lire la guilde représentée en jeu ; les combats réapparaissent aux joueurs au fur et à mesure. La version 4 révoque les anciens jetons créés en ligne de commande ; leurs logs restent en base, sans guilde, donc invisibles tant qu'un membre ne les envoie pas aussi.
+
+**Compte initial** : si `.env.local`, à la racine du dépôt, contient `GW2_API_KEY` (permission `account`) et `FIRST_MAIL`, `lancer` crée ce compte, sans mail. Il faut aussi `GUILDES`, avec une guilde du joueur.
+
+```bash
+GUILDES=<id> sh serveur/local.sh lancer
+sh serveur/local.sh journal | grep 'initial account'   # password=…
+```
+
+Se connecter sur le site avec cette adresse et ce mot de passe, puis en choisir un autre. D'ici là, chaque démarrage en affiche un nouveau et annule l'ancien ; ensuite, plus rien n'est tiré ni affiché. C'est la seule exception à la règle « aucun secret dans un journal » : dans ce cas, le journal est supprimé avec le conteneur au lieu d'aller dans celui du système. La clé ne va qu'à `api.guildwars2.com`. Si l'API est en panne, le serveur démarre quand même : relancer plus tard. Détails : [memoire/compte-utilisateur.md](../memoire/compte-utilisateur.md).
 
 **Essayer les mails** : `MAILS=essai GUILDES=<id> sh serveur/local.sh lancer` ajoute [Mailpit](https://mailpit.axllent.org), un faux serveur de mails. Rien ne sort du PC, les mails se lisent sur <http://127.0.0.1:8025>.
 
@@ -63,6 +72,7 @@ curl -H "Authorization: Bearer $JETON" --data-binary @combat.zevtc http://127.0.
 | `BD_ADRESSE` | | la même adresse, en clair dans l'environnement |
 | `DONNEES` | `donnees` (`/donnees` dans l'image) | logs et JSON |
 | `GUILDES` | aucune | identifiants des guildes admises, séparés par des virgules ; vide, aucun compte GW2 ne peut être prouvé, donc aucun compte créé |
+| `INITIAL_ACCOUNT_FILE` | | serveur local seulement, écrit par `local.sh` : adresse mail, puis sous-clé, une par ligne ; refusé si une des `ORIGINES` n'est pas ce PC |
 | `JETON_SITE_JOURS` | 30 | durée d'une session du site |
 | `JETON_APPAREIL_JOURS` | 30 | durée d'un appareil, prolongée quand le joueur prouve son appartenance à la guilde sur le site |
 | `DEMANDES_PAR_MIN` | 20 | demandes par minute et par adresse IP, pour les routes sans jeton et les codes d'association |
@@ -85,7 +95,7 @@ curl -H "Authorization: Bearer $JETON" --data-binary @combat.zevtc http://127.0.
 | `LOG_ENVOIS_PAR_MIN` | 60 | envois par minute et par jeton |
 | `COMBAT_TOLERANCE_S` | 10 | écart de début accepté entre deux logs du même combat |
 
-`local.sh` lit `GUILDES`, `ORIGINES` (défaut `http://localhost:4321`), et pour le PC seulement `PORT_SERVEUR` (8787), `DONNEES_PC` (dossier des logs et des JSON), `CONTENEUR` (nom), `IMAGE_SERVEUR`, `MAILS` et `PORT_MAILS`. Il transmet `SITE` (défaut : la première origine) et les `SMTP_*` ; le mot de passe passe par un secret de podman.
+`local.sh` lit `GUILDES`, `ORIGINES` (défaut `http://localhost:4321`), et pour le PC seulement `PORT_SERVEUR` (8787), `DONNEES_PC` (dossier des logs et des JSON), `CONTENEUR` (nom), `IMAGE_SERVEUR`, `MAILS`, `PORT_MAILS` et `ENV_FILE` (autre fichier que `.env.local`, pour les essais ; `API_GW2` n'est lu qu'avec lui). Il transmet `SITE` (défaut : la première origine) et les `SMTP_*` ; le mot de passe passe par un secret de podman.
 
 Exemple complet, avec des valeurs fictives. Le fichier du mot de passe reste hors du dépôt :
 

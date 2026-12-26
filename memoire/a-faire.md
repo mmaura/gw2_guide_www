@@ -5,10 +5,9 @@ Un lot = un agent neuf, environ 25 appels d'outils. Ne lire que la mémoire cit�
 Ordre, un seul lot à la fois (validé par le responsable le 26 décembre 2026) :
 
 1. Lot 15, choix de la méthode de traduction : **terminé**, résultat dans [conventions.md](conventions.md).
-2. Lot 6 : fin des suppressions (lot 5, côté serveur, **terminé**), pour ne pas renommer du code qui va disparaître. Puis lot 18 : compte local créé depuis `.env.local` (place à confirmer).
-3. Lots 14 puis 16 : passage à l'anglais.
-4. Lots 17a à 17k : traduction.
-5. Lots 2, 3, 4, puis 7 à 11, écrits directement en anglais et traduisibles. Leurs noms français de fichiers, routes et champs se lisent alors dans la table du lot 16a. Tout texte va dans les deux catalogues ; une page citée vaut pour ses deux langues, captures comprises. Le lot 10 attend une réponse, sans retenir les autres.
+2. Lots 14 puis 16 : passage à l'anglais.
+3. Lots 17a à 17k : traduction.
+4. Lots 2, 3, 4, puis 7 à 11, écrits directement en anglais et traduisibles. Leurs noms français de fichiers, routes et champs se lisent alors dans la table du lot 16a. Tout texte va dans les deux catalogues ; une page citée vaut pour ses deux langues, captures comprises. Le lot 10 attend une réponse, sans retenir les autres.
 
 Les lots 12 et 13 sont indépendants, mais pas pendant les nuits du lot 16.
 
@@ -58,34 +57,11 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 - **But** : page Historique ouverte à tous, sans écran de connexion ; noms de compte pour un visiteur connecté à son compte.
 - **Dépend de** : lots 2 et 3.
 - **Lire** : [rendu-combats.md](rendu-combats.md), « Demandé » ; [compte-utilisateur.md](compte-utilisateur.md), « Lecture publique ».
-- **Fichiers** : `src/pages/historique/index.astro:18-30` (écran de connexion), `:57` (`afficher`), `:75` (`verifier`), `:87` (`rappeler`, à garder pour un visiteur connecté), `:155` (connexion par clé, à retirer) ; `src/lib/historique.js:267-269` (envoyer le jeton s'il existe, sinon rien), `:9`, `:18` et `:29` (messages) ; `src/lib/rendu-combat.js:77` et `:155` (compte absent : personnage seul, sinon « Joueur » et son numéro) ; `tests/session.test.mjs`, `tests/serveur-simule.mjs`.
-- **Connexion** : remplacer « Se connecter avec ma clé » (`:21`) par un lien discret vers `/compte/`, pour se connecter ou créer un compte et voir les noms de compte. À la connexion ou à la déconnexion, relire le combat ; aucun nom de compte ne doit rester affiché après la déconnexion.
+- **Fichiers** : `src/pages/historique/index.astro:18-30` (écran de connexion), `:57` (`afficher`), `:75` (`verifier`), `:87` (`rappeler`, à garder pour un visiteur connecté) ; `src/lib/historique.js:267-269` (envoyer le jeton s'il existe, sinon rien), `:9`, `:18` et `:29` (messages) ; `src/lib/rendu-combat.js:77` et `:155` (compte absent : personnage seul, sinon « Joueur » et son numéro) ; `tests/session.test.mjs`, `tests/serveur-simule.mjs`.
+- **Connexion** : remplacer les deux boutons « Se connecter » et « Créer un compte » par un lien discret vers `/compte/`, pour se connecter ou créer un compte et voir les noms de compte. À la connexion ou à la déconnexion, relire le combat ; aucun nom de compte ne doit rester affiché après la déconnexion.
 - **Attention** : la visite de cette page renouvelait la preuve d'appartenance (`profil()`, `src/lib/historique.js:183`). Le garder en arrière-plan pour un joueur connecté : l'accès de son PC et l'activité de sa guilde en dépendent. Son échec n'empêche pas de lire.
 - **Textes** : `src/pages/compte/index.astro:14`, `:185`, `:195`, `:214`, `:254`, `:281` ; `src/fonctions.js:24` ; `README.md:25`. Dire avant l'envoi que les combats sont publics avec les noms de personnage, et que les noms de compte sont réservés aux visiteurs connectés à leur compte.
 - **Fini quand** : liste et combat s'affichent dans un navigateur vide, seuls et en iframe, sans nom de compte ; les noms de compte s'affichent après connexion par mot de passe ; contrôles du site et captures sans anomalie.
-
-## Lot 6. Retrait de la connexion par clé : site
-
-- **But** : une seule connexion, par adresse mail et mot de passe. Succès des guides inchangés.
-- **État** : le serveur est prêt et n'accepte plus que ce contrat ; jusqu'à ce lot, le site actuel ne peut plus ni créer de compte, ni se connecter par clé.
-- **Lire** : [compte-utilisateur.md](compte-utilisateur.md), « API » et « Créer un compte » ; [compte-api.md](compte-api.md), « En place ».
-- **Fichiers** : `src/lib/historique.js:59` (`session`), `:133` (`connecter`, à retirer), `:194` (`associerCourriel` : envoyer la preuve avec l'adresse) ; `src/pages/compte/index.astro:53`, `:80-81`, `:136-146`, `:361-365` (états `lecture` et `!mdp`), `:612` ; `tests/serveur-simule.mjs:16`, `:37`, `tests/historique.test.mjs`, `tests/session.test.mjs`.
-- **Avant le lot 4** : retirer aussi la connexion par clé de `src/pages/historique/index.astro:21` et `:155`, au profit d'un lien vers `/compte/`.
-- **Portées** : une session rend `[envoi, gestion]`, sans `lecture` ; une session `mot_de_passe` déjà gardée par le navigateur reste valable, avec son ancienne liste. Jusqu'au lot 2, lire les combats demande `gestion`.
-- **Attention** : sans session, le site ne sait pas si le compte est déjà vérifié : proposer « se connecter » et « créer un compte », et traiter 409 `deja_verifie`. Une session `cle` restée dans le navigateur est effacée, sans toucher à la clé API.
-- **Fini quand** : tests de la création sans session et d'une ancienne session `cle` ; aucun texte ne parle de se connecter avec sa clé ; succès affichés avec la clé seule ; contrôles du site et captures de `/compte/` sans anomalie.
-
-## Lot 18. Compte local créé depuis `.env.local`
-
-- **Demandé** (26 décembre 2026) : créer systématiquement un compte à partir des variables de `.env.local`, qui contient `GW2_API_KEY` et `FIRST_MAIL`.
-- **Dépend de** : lot 6.
-- **Décidé** (26 décembre 2026) : mot de passe tiré au hasard, visible dans le journal du serveur jusqu'à son changement par l'utilisateur. Seule exception à la règle « aucun secret dans un journal ».
-- **Recommandé, à valider** :
-  - Ne pas garder ce mot de passe en clair en base. Tant qu'il n'est pas changé, chaque démarrage en tire un nouveau et l'affiche : `lancer` recrée le conteneur, donc son journal. Une fois changé, plus rien n'est tiré ni affiché.
-  - Un compte `FIRST_MAIL` déjà vérifié avec un mot de passe choisi n'est jamais modifié.
-  - Le compte GW2 reste prouvé par une sous-clé, fabriquée sur le PC avant le lancement. Le serveur calcule la même preuve de mot de passe que le navigateur.
-- **À trancher** : serveur local seulement (supposé), ou aussi serveur déployé, dont les journaux peuvent être conservés ailleurs.
-- **Attention** : la clé ne va qu'à `api.guildwars2.com`, pour fabriquer la sous-clé ; notre serveur ne reçoit que celle-ci. Aucune valeur de `.env.local` affichée, journalisée ou passée en ligne de commande. Le mot de passe affiché reste dans l'ancien journal après son changement : il ne doit alors plus rien ouvrir.
 
 ## Lot 7. Archivage et restauration
 

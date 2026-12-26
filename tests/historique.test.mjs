@@ -6,6 +6,8 @@ import { creerHistorique } from "../src/lib/historique.js";
 const CLE = `${"A".repeat(8)}-${"AAAA-".repeat(3)}${"A".repeat(20)}-${"AAAA-".repeat(3)}${"A".repeat(12)}`;
 const CLE2 = CLE.replaceAll("A", "B");
 const API = "https://historique.example";
+const COURRIEL = "joueur@exemple.fr";
+const MOT = "mot de passe un";
 const T0 = Date.parse("2026-01-01T00:00:00Z");
 const dans = (ms) => new Date(T0 + ms).toISOString();
 
@@ -29,7 +31,9 @@ async function banc({ defi, serveur } = {}) {
     const r = await b.serveur?.(appel, options);
     if (r) return json(...r);
     if (appel === "POST /api/defis") return json({ defi: "d", permissions: ["account"], urls: ["/v2/account", "/v2/account/historique-d"], expire_le: dans(300e3), ...defi });
-    if (appel === "POST /api/connexions") return json({ jeton: `gw2h_${++b.n}`, id: b.n, compte: "Un.1111", compte_id: "7", verifie: false, portees: ["lecture"], expire_le: dans(30 * 864e5) }, 201);
+    if (appel === "POST /api/sessions") return json({ jeton: `gw2h_${++b.n}`, id: b.n, compte: "Un.1111", compte_id: "7", verifie: true, portees: ["envoi", "gestion"], expire_le: dans(30 * 864e5) }, 201);
+    if (appel === "POST /api/courriels") return json({ demande: true }, 202);
+    if (appel === "GET /api/coffre") return json({ code: "coffre_vide" }, 404);
     if (appel === "POST /api/associations") return json({ code: "c&=1", expire_le: dans(120e3) }, 201);
     return json({ jetons: [] });
   };
@@ -39,19 +43,27 @@ async function banc({ defi, serveur } = {}) {
   b.compte = creerCompte({ fetch, magasin, maintenant });
   await b.compte.enregistrer(CLE);
   b.h = creerHistorique({ api: API, fetch, magasin, compte: b.compte, portProgramme: 28787, maintenant });
+  b.entrer = () => b.h.connecterMotDePasse(COURRIEL, MOT);
   return b;
 }
 const echoue = (p, code) => assert.rejects(p, (e) => e.code === code && !e.message.includes(CLE));
 
-test("connexion : seule une sous-clé limitée part vers le serveur", async () => {
+test("création du compte : seule une sous-clé limitée part vers le serveur", async () => {
+  const b = await banc();
+  await b.h.associerCourriel(COURRIEL);
+  assert.deepEqual(b.appels, ["POST /api/defis", "POST /api/courriels"]);
+  assert.deepEqual(b.sousCle, { access_token: CLE, permissions: "account", urls: "/v2/account,/v2/account/historique-d", expire: dans(300e3) });
+  assert.equal(b.h.session(), null);
+});
+
+test("session : remplacée, puis expirée", async () => {
   const b = await banc();
   assert.equal(b.h.session(), null);
-  await b.h.connecter();
-  assert.deepEqual(b.sousCle, { access_token: CLE, permissions: "account", urls: "/v2/account,/v2/account/historique-d", expire: dans(300e3) });
+  await b.entrer();
   assert.equal(b.h.session().compte, "Un.1111");
   assert.ok(!JSON.stringify(b.h.session()).includes("gw2h_"), "le jeton ne sort pas de la session");
-  await b.h.connecter();
-  assert.equal(b.appels.at(-1), "DELETE /api/jetons/1", "l'ancienne session est révoquée");
+  await b.entrer();
+  assert.ok(b.appels.includes("DELETE /api/jetons/1"), "l'ancienne session est révoquée");
   assert.equal(b.h.session().id, 2);
   b.temps += 31 * 864e5;
   assert.equal(b.h.session(), null, "session expirée");
@@ -60,41 +72,42 @@ test("connexion : seule une sous-clé limitée part vers le serveur", async () =
 for (const [nom, defi] of [["trop de droits", { permissions: ["account", "wallet"] }], ["sans limite d'adresses", { urls: [] }], ["trop longue", { expire_le: dans(48 * 3600e3) }]])
   test(`serveur trop curieux : ${nom}`, async () => {
     const b = await banc({ defi });
-    await echoue(b.h.connecter(), "api");
+    await echoue(b.h.associerCourriel(COURRIEL), "api");
+    assert.equal(b.appels.includes("POST /api/courriels"), false);
     assert.equal(b.sousCle, undefined);
   });
 
 test("la session suit la clé", async () => {
   const b = await banc();
-  await b.h.connecter();
+  await b.entrer();
   await b.compte.enregistrer(CLE);
   assert.ok(b.h.session(), "même compte : gardée");
   await b.compte.enregistrer(CLE2);
-  assert.equal(b.magasin.has(HISTORIQUE), false, "autre compte : effacée");
-  await b.compte.enregistrer(CLE);
-  await b.h.connecter();
+  assert.equal(b.compte.etat().erreur, "autre_compte", "autre compte : clé refusée");
+  assert.equal(b.compte.etat().nom, "Un.1111");
+  assert.ok(b.h.session());
   b.compte.effacer();
   assert.equal(b.magasin.size, 0);
 });
 
 test("clé effacée pendant la connexion", async () => {
   const b = await banc();
-  b.serveur = (appel) => { if (appel === "POST /api/connexions") b.compte.effacer(); };
-  await echoue(b.h.connecter(), "sous_cle");
+  b.serveur = (appel) => { if (appel === "POST /api/sessions") b.compte.effacer(); };
+  await echoue(b.entrer(), "jeton");
   assert.equal(b.appels.at(-1), "DELETE /api/jetons/1");
   assert.equal(b.magasin.size, 0);
 });
 
 test("refus et serveur absent", async () => {
   const b = await banc();
-  b.serveur = (a) => a === "POST /api/connexions" && [{ code: "guilde" }, 403];
-  await echoue(b.h.connecter(), "guilde");
+  b.serveur = (a) => a === "POST /api/courriels" && [{ code: "guilde" }, 403];
+  await echoue(b.h.associerCourriel(COURRIEL), "guilde");
   b.serveur = () => { throw new TypeError("Failed to fetch"); };
-  await echoue(b.h.connecter(), "absent");
+  await echoue(b.h.associerCourriel(COURRIEL), "absent");
   b.serveur = () => ["Bad gateway", 502];
-  await echoue(b.h.connecter(), "absent");
+  await echoue(b.h.associerCourriel(COURRIEL), "absent");
   b.serveur = null;
-  await b.h.connecter();
+  await b.entrer();
   b.serveur = () => { throw new TypeError("Failed to fetch"); };
   await echoue(b.h.appareils(), "absent");
   assert.ok(b.h.session(), "une panne ne déconnecte pas");

@@ -95,7 +95,7 @@ func (a *API) prouver(w http.ResponseWriter, r *http.Request, q accountProof) (c
 	if !a.permis(w, &a.limiteGW2, "") {
 		return
 	}
-	c, err = a.gw2.verifier(ctx, q.SousCle, q.Defi, cree, expire)
+	c, err = a.gw2.verifier(ctx, q.SousCle, urlsDefi(q.Defi), cree, expire)
 	switch {
 	case errors.Is(err, errSousCle):
 		refuser()

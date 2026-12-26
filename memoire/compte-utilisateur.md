@@ -1,6 +1,6 @@
 # Compte utilisateur : contrat entre le site et le serveur
 
-**Ce fichier décrit la cible.** Comptes vérifiés, coffre et appareils sont en place, mais le code garde encore la lecture réservée à la guilde ; il n'archive et ne masque rien. La connexion par clé est retirée du serveur, pas encore du site, à adapter au lot 6. Lots 2 à 4 et 6 à 11 de [a-faire.md](a-faire.md).
+**Ce fichier décrit la cible.** Comptes vérifiés, coffre et appareils sont en place, mais le code garde encore la lecture réservée à la guilde ; il n'archive et ne masque rien. Lots 2 à 4 et 7 à 11 de [a-faire.md](a-faire.md).
 
 Clé API dans le navigateur et preuve par sous-clé : [compte-api.md](compte-api.md), [historique.md](historique.md).
 
@@ -145,7 +145,20 @@ Règles :
 - Réinitialiser efface le coffre et ferme toutes les sessions du site. Changer de mot de passe remplace le coffre dans la même transaction (`coffre` nul : effacé) et ferme les autres sessions.
 - Supprimer le compte efface adresse, empreinte, coffre et guildes, et ferme tous les accès. Les combats restent, dans la limite de « Conservation des historiques ». La ligne `comptes` redevient un compte non vérifié.
 - Débit limité par IP, et par adresse mail pour les connexions et les mails.
-- Ni adresse mail, ni preuve, ni coffre, ni lien dans un journal.
+- Ni adresse mail, ni preuve, ni coffre, ni lien dans un journal. Seule exception : le mot de passe d'un compte initial, ci-dessous.
+
+### Compte initial du serveur local
+
+**Demandé et décidé** (26 décembre 2026) : un compte est créé systématiquement depuis `GW2_API_KEY` et `FIRST_MAIL` de `.env.local`, avec un mot de passe aléatoire lisible dans le journal du serveur jusqu'à son changement. Serveur local seulement. Usage : [serveur/LISEZMOI.md](../serveur/LISEZMOI.md). Code : `serveur/initial_account.go`.
+
+- `local.sh lancer` fabrique une sous-clé de 5 minutes (permission `account`, limitée à `/v2/tokeninfo` et `/v2/account`). Le serveur reçoit l'adresse et la sous-clé par un fichier (`INITIAL_ACCOUNT_FILE`), jamais la clé. Aucune route HTTP.
+- Compte GW2 et guildes admises vérifiés comme pour toute création, mais sans mail : l'adresse n'est pas confirmée.
+- `comptes.initial_password` dit que le mot de passe est encore celui du journal. Il n'est pas gardé en clair : chaque démarrage en tire un autre, même sans sous-clé valable, efface le coffre et ferme les sessions du site, comme une réinitialisation. Les appareils restent.
+- Changement, réinitialisation, détachement et suppression retirent l'indicateur. Changer pour le même mot de passe ne le retire pas.
+- Un mot de passe choisi n'est jamais remplacé, que le compte soit trouvé par l'adresse ou par le compte GW2. Tant qu'il est initial, une nouvelle valeur de `FIRST_MAIL` corrige l'adresse.
+- **Choisi par nous, à valider** : un compte supprimé par son joueur est recréé au `lancer` suivant ; pour l'éviter, retirer les variables de `.env.local`.
+- Inactif sans `INITIAL_ACCOUNT_FILE`, et refusé si une des `ORIGINES` n'est pas `localhost`, `127.0.0.1` ou `::1` : un serveur déployé ne l'active pas par accident.
+- Le serveur calcule la preuve comme `deriver` (`src/lib/chiffrement.js`). `serveur/testdata/password-proof.json`, calculé par le code du site, est contrôlé par les tests des deux côtés.
 
 ## Risques connus
 

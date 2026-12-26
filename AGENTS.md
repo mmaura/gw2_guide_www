@@ -20,6 +20,7 @@ Ne lire que le fichier utile, sans l'importer ici.
 |---|---|
 | Récupérer, convertir ou publier les guides | [memoire/guides.md](memoire/guides.md) |
 | Routes, paramètres, nouvelle fonction, iframe | [memoire/architecture.md](memoire/architecture.md) |
+| Compte utilisateur, mot de passe, chiffrement, droits de lecture et d'envoi | [memoire/compte-utilisateur.md](memoire/compte-utilisateur.md) |
 | Clé API, succès, tableau de bord | [memoire/compte-api.md](memoire/compte-api.md) |
 | Historique des combats, serveur de logs, gw2_arcdps_loader (programme du PC), Elite Insights | [memoire/historique.md](memoire/historique.md) |
 | Identifiants attendus dans les fiches (`donnees.json`) | [memoire/donnees-fiches.md](memoire/donnees-fiches.md) |
@@ -39,15 +40,17 @@ Ne lire que le fichier utile, sans l'importer ici.
 - Ne jamais modifier `source/` ni copier les guides dans ce dépôt.
 - Ne pas coder en dur la liste des boss. Un lien interne ou une image introuvable fait échouer la génération, et rien n'est alors publié.
 - Site non commercial : attribution, licence et mention ArenaNet affichées.
-- Une clé API de joueur ne va ni dans le dépôt, ni dans un journal, ni ailleurs qu'à `api.guildwars2.com`. Clé de test : `.env.local`, jamais affichée. Seule exception, **à valider** : une sous-clé temporaire va à notre serveur d'historique (`memoire/historique.md`).
-- Ce dépôt peut devenir public : aucune donnée personnelle, aucun mot de passe, aucun chemin propre à un ordinateur.
+- Une clé API de joueur ne va ni dans le dépôt, ni dans un journal, ni ailleurs qu'à `api.guildwars2.com`. Clé de test : `.env.local`, jamais affichée. Deux exceptions, vers notre serveur seulement : une sous-clé temporaire (**à valider**, `memoire/historique.md`), et la clé chiffrée dans le navigateur, si le joueur le choisit (`memoire/compte-utilisateur.md`).
+- Ce dépôt est public : aucune donnée personnelle, aucun mot de passe, aucun chemin propre à un ordinateur.
 - Ne pas faire de commit ni de push sans demande du responsable du projet.
 - Un log de combat contient les noms de compte de tout le groupe : ni log, ni extrait, ni base dans le dépôt.
+- Variables d'environnement : globales au projet, sans préfixe par fonction (`GUILDES`, `SITE`, `SMTP_HOTE`…).
 - Noter ici ou dans `memoire/` les décisions durables et les commandes du projet dès qu'elles existent.
 
-## Décidé (25 décembre 2026)
+## Décidé (25 et 26 décembre 2026)
 
-- Historique (**en pause**) : hébergé par nous avec Elite Insights, sans `dps.report`, base PostgreSQL. Programme du PC : `gw2_arcdps_loader`, en Rust, avec icône de notification et ses propres fenêtres. Voir `memoire/historique.md`.
+- Historique : hébergé par nous avec Elite Insights, sans `dps.report`, base PostgreSQL. Programme du PC : `gw2_arcdps_loader`, en Rust, avec icône de notification et ses propres fenêtres. Affichage des combats et déploiement à faire. Voir `memoire/historique.md`.
+- Comptes utilisateur : lecture avec la seule clé API, envoi de logs avec un compte vérifié (mail et mot de passe). Un log appartient à la guilde représentée en jeu par son expéditeur. Voir `memoire/compte-utilisateur.md`.
 - Clé API : succès et points de maîtrise affichés dans les guides. Tableau de bord à faire.
 - Killproofs : non inclus, sans intérêt pour ce projet. Ne pas les reproposer.
 - Les pages `statut.md` ne sont pas publiées et leurs liens sont retirés.

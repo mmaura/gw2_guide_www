@@ -1,19 +1,22 @@
 #!/bin/sh
 # Test de bout en bout avec la vraie image et de vrais logs, à refaire quand
 # la version d'Elite Insights change. Données, conteneurs et volume jetables.
+# IMAGE_SERVEUR choisit une autre image que celle de « local.sh construire ».
 #   sh serveur/bout-en-bout.sh <log.zevtc>...
 # N'affiche ni nom de joueur ni jeton.
 set -eu
-[ $# -gt 0 ] || { sed -n '2,6p' "$0"; exit 1; }
+[ $# -gt 0 ] || { sed -n '2,7p' "$0"; exit 1; }
 ici=$(cd "$(dirname "$0")" && pwd)
-export NOM=gw2-historique-essai PORT="${PORT:-8799}"
+# Les réglages du vrai serveur, s'ils sont dans l'environnement, ne servent pas ici.
+unset GUILDES ORIGINES SITE MAILS SMTP_HOTE SMTP_PORT SMTP_EXPEDITEUR SMTP_UTILISATEUR SMTP_MDP SMTP_MDP_FICHIER SMTP_SANS_TLS
+export CONTENEUR=gw2-historique-essai PORT_SERVEUR="${PORT_SERVEUR:-8799}" PORT_MAILS="${PORT_MAILS:-8798}"
 tmp=$(mktemp -d)
-api=http://127.0.0.1:$PORT/api
+api=http://127.0.0.1:$PORT_SERVEUR/api
 effacer() { # tout ce qui porte le nom d'essai, rien d'autre
-	podman rm -f "$NOM" "$NOM-bd" >/dev/null 2>&1 || true
-	podman volume rm "$NOM-bd" >/dev/null 2>&1 || true
-	podman secret rm "$NOM-bd-mdp" "$NOM-bd-adresse" >/dev/null 2>&1 || true
-	podman network rm "$NOM" >/dev/null 2>&1 || true
+	podman rm -f "$CONTENEUR" "$CONTENEUR-bd" "$CONTENEUR-mails" >/dev/null 2>&1 || true
+	podman volume rm "$CONTENEUR-bd" >/dev/null 2>&1 || true
+	podman secret rm "$CONTENEUR-bd-mdp" "$CONTENEUR-bd-adresse" "$CONTENEUR-mails-mdp" >/dev/null 2>&1 || true
+	podman network rm "$CONTENEUR" >/dev/null 2>&1 || true
 }
 fin() { effacer; rm -rf "$tmp"; }
 trap fin EXIT
@@ -24,11 +27,11 @@ controle() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "ECHEC $1 : obt
 api() { curl -sS -H "@$tmp/entete" "$@"; }
 code() { curl -sS -o /dev/null -w '%{http_code}' "$@"; }
 demarrer() {
-	export DONNEES="$tmp/$1"
+	export DONNEES_PC="$tmp/$1"
 	local_ lancer >/dev/null
 	i=0
 	until curl -fsS "$api/sante" >/dev/null 2>&1; do
-		i=$((i + 1)); [ $i -lt 50 ] || { podman logs "$NOM"; exit 1; }; sleep 0.2
+		i=$((i + 1)); [ $i -lt 50 ] || { podman logs "$CONTENEUR"; exit 1; }; sleep 0.2
 	done
 }
 nouveau_jeton() { printf 'Authorization: Bearer %s\n' "$(local_ jeton creer Essai 2>/dev/null)" >"$tmp/entete"; }
@@ -68,22 +71,49 @@ envoyer "$tmp/faux" >/dev/null
 attendre $((n + 1))
 controle "faux log refusé par Elite Insights" "$(api "$api/logs/$((n + 1))" | jq -r .etat)" echec
 api "$api/logs/$((n + 1))" | jq -r '"      \(.erreur), \(.essais) essai(s)"'
-controle "adresse d'instance absente des JSON" "$(find "$DONNEES/json" -name '*.gz' -exec zcat {} + | grep -c instanceIP || true)" 0
-controle "jeton et mot de passe absents du journal" "$(podman logs "$NOM" 2>&1 | grep -cE 'gw2h_|postgres://' || true)" 0
-controle "mot de passe absent des variables du conteneur" "$(podman inspect "$NOM" "$NOM-bd" | grep -c 'postgres://historique' || true)" 0
-controle "PostgreSQL sans port ouvert" "$(podman port "$NOM-bd" | wc -l)" 0
+controle "adresse d'instance absente des JSON" "$(find "$DONNEES_PC/json" -name '*.gz' -exec zcat {} + | grep -c instanceIP || true)" 0
+controle "jeton et mot de passe absents du journal" "$(podman logs "$CONTENEUR" 2>&1 | grep -cE 'gw2h_|postgres://' || true)" 0
+controle "mot de passe absent des variables du conteneur" "$(podman inspect "$CONTENEUR" "$CONTENEUR-bd" | grep -c 'postgres://historique' || true)" 0
+controle "PostgreSQL sans port ouvert" "$(podman port "$CONTENEUR-bd" | wc -l)" 0
 controle "connexion par le site fermée sans guilde" "$(code -X POST "$api/defis")" 403
-podman exec "$NOM" sh -c 'cat /sys/fs/cgroup/memory.peak' 2>/dev/null | awk '{printf "      mémoire maximale du conteneur : %d Mo\n", $1/1048576}'
+podman exec "$CONTENEUR" sh -c 'cat /sys/fs/cgroup/memory.peak' 2>/dev/null | awk '{printf "      mémoire maximale du conteneur : %d Mo\n", $1/1048576}'
 local_ jeton revoquer 1
 controle "jeton révoqué" "$(api -o /dev/null -w '%{http_code}' "$api/combats")" 401
 
 effacer
-demarrer b
+# Vrai serveur de mails, avec des valeurs fictives : réglages transmis, mot de passe caché.
+mdp=essai-$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')
+(
+	export SITE=https://exemple.test SMTP_HOTE=smtp.exemple.test SMTP_PORT=465 \
+		SMTP_EXPEDITEUR='Portail <robot@exemple.test>' SMTP_UTILISATEUR=robot SMTP_MDP="$mdp"
+	demarrer smtp
+)
+controle "réglages SMTP transmis" "$(podman exec "$CONTENEUR" printenv SITE SMTP_HOTE SMTP_PORT SMTP_UTILISATEUR | tr '\n' ' ')" "https://exemple.test smtp.exemple.test 465 robot "
+controle "mot de passe SMTP lisible par le serveur seul" "$(podman exec "$CONTENEUR" cat "/run/secrets/$CONTENEUR-mails-mdp")" "$mdp"
+controle "mot de passe SMTP absent du conteneur et du journal" "$( (podman inspect "$CONTENEUR"; podman logs "$CONTENEUR") 2>&1 | grep -cF "$mdp" || true)" 0
+
+effacer
+MAILS=essai demarrer b
 nouveau_jeton
+# Mot de passe oublié, par un vrai serveur de mails.
+sql "INSERT INTO comptes (gw2_id, nom, verifie_le, courriel, preuve) VALUES ('ESSAI', 'Essai.1234', now(), 'essai@exemple.test', 'x')"
+poster() { curl -sS -H 'Content-Type: application/json' -d "$2" "$api/$1"; }
+controle "oubli demandé" "$(poster oublis '{"courriel":"essai@exemple.test"}' | jq -r .demande)" true
+i=0
+until lien=$(curl -fsS "http://127.0.0.1:$PORT_MAILS/api/v1/message/latest" 2>/dev/null | jq -r .Text | sed -n 's/^.*#lien=\([A-Za-z0-9_-]*\).*$/\1/p') && [ -n "$lien" ]; do
+	i=$((i + 1)); [ $i -lt 50 ] || { echo "ECHEC aucun mail reçu"; podman logs "$CONTENEUR"; exit 1; }; sleep 0.2
+done
+controle "lien du mail" "$(poster courriels/apercu "{\"jeton\":\"$lien\"}" | jq -r .but)" reinitialisation
+preuve=$(head -c 32 /dev/zero | base64 | tr '+/' '-_' | tr -d '=')
+controle "nouveau mot de passe" "$(poster courriels/confirmer "{\"jeton\":\"$lien\",\"preuve\":\"$preuve\"}" | jq -r .verifie)" true
+controle "connexion" "$(poster sessions "{\"courriel\":\"essai@exemple.test\",\"preuve\":\"$preuve\"}" | jq -r .verifie)" true
+local_ compte detacher Essai.1234 >/dev/null
+controle "compte détaché" "$(poster sessions "{\"courriel\":\"essai@exemple.test\",\"preuve\":\"$preuve\"}" | jq -r .code)" identifiants
+controle "adresse, preuve et lien absents des journaux" "$( (podman logs "$CONTENEUR"; podman logs "$CONTENEUR-bd") 2>&1 | grep -cF -e exemple.test -e "$preuve" -e "$lien" || true)" 0
 for f in "$@"; do envoyer "$f" >/dev/null; done
 i=0
 until [ "$(sql "SELECT count(*) FROM logs WHERE etat = 'en_cours'")" = 1 ] || [ $i -gt 100 ]; do i=$((i + 1)); done
-podman kill "$NOM" >/dev/null
+podman kill "$CONTENEUR" >/dev/null
 reste=$(sql "SELECT count(*) FROM logs WHERE etat IN ('en_attente', 'en_cours')")
 echo "      arrêt brutal avec $reste log(s) non convertis, dont $(sql "SELECT count(*) FROM logs WHERE etat = 'en_cours'") en cours"
 [ "$reste" -gt 0 ] || { echo "ECHEC rien à reprendre"; exit 1; }

@@ -200,7 +200,7 @@ impl App {
         i.etat.expire.clear();
         i.liaison.clear();
         i.oublier_suivis();
-        i.alerte = "PC dissocié. Pour fermer aussi son accès sur le serveur, le révoquer dans « Mes appareils », sur la page Historique du site.".into();
+        i.alerte = "PC dissocié. Pour fermer aussi son accès sur le serveur, le révoquer dans « Mes appareils », sur la page « Mon compte » du site.".into();
         self.enregistrer(i);
         journal!("dissocié");
     }

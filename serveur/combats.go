@@ -25,12 +25,19 @@ func (b *Base) enregistrerCombat(ctx context.Context, t travail, r Resume, toler
 		if err != nil {
 			return err
 		}
+		portees, err := json.Marshal(r.Portees)
+		if err != nil {
+			return err
+		}
 		res, err := tx.Exec(ctx, `UPDATE logs SET etat = $1, erreur = '', version_ei = $2, combat_id = $3, chemin_json = $4,
-			bail = NULL, bail_fin = NULL WHERE id = $5 AND bail = $6`, termine, r.VersionEI, id, cheminJSON(t.sha), t.id, t.bail)
+			bail = NULL, bail_fin = NULL, portees = $7 WHERE id = $5 AND bail = $6`, termine, r.VersionEI, id, cheminJSON(t.sha), t.id, t.bail, string(portees))
 		if err == nil && res.RowsAffected() == 0 {
 			err = errBailPerdu
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		return etiqueter(ctx, tx, t.id)
 	})
 }
 

@@ -1,0 +1,583 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// Compte vérifié : adresse mail, mot de passe, clé API chiffrée.
+// Contrat : memoire/compte-utilisateur.md.
+
+const (
+	creation         = "creation"
+	reinitialisation = "reinitialisation"
+	dureeCreation    = 24 * time.Hour
+	dureeReinit      = time.Hour
+)
+
+var (
+	errIdentifiants = refus{http.StatusForbidden, "identifiants", "adresse ou mot de passe incorrect"}
+	errLien         = refus{http.StatusForbidden, "lien", "lien inconnu, expiré ou déjà utilisé"}
+	errDejaVerifie  = refus{http.StatusConflict, "deja_verifie", "ce compte est déjà vérifié"}
+	errAutreCompte  = refus{http.StatusConflict, "autre_compte", "cette clé est celle d'un autre compte Guild Wars 2"}
+	errCourrielPris = refus{http.StatusConflict, "courriel_pris", "cette adresse sert déjà à un autre compte"}
+	errCoffreVide   = refus{http.StatusNotFound, "coffre_vide", "aucune clé n'est gardée sur le serveur"}
+	errFerme        = refus{http.StatusServiceUnavailable, "courriel_ferme", "ce serveur n'envoie pas de mails"}
+)
+
+var (
+	// Plus strict que la norme : ni guillemets, ni espace, ni saut de ligne.
+	formatCourriel = regexp.MustCompile("^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+	// 12 octets d'IV, puis au moins l'étiquette de 16 octets.
+	formatCoffre = regexp.MustCompile(`^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,400}$`)
+)
+
+func normaliser(courriel string) (string, bool) {
+	courriel = strings.ToLower(strings.TrimSpace(courriel))
+	return courriel, len(courriel) <= 254 && formatCourriel.MatchString(courriel)
+}
+
+func (a *API) lireCourriel(w http.ResponseWriter, texte string) (string, bool) {
+	courriel, ok := normaliser(texte)
+	if !ok {
+		erreurCode(w, http.StatusBadRequest, "courriel", "adresse mail invalide")
+	}
+	return courriel, ok
+}
+
+func exigerPreuve(w http.ResponseWriter, texte string) ([]byte, bool) {
+	p, ok := lirePreuve(texte)
+	if !ok {
+		erreurCode(w, http.StatusBadRequest, "requete", "preuve de mot de passe illisible")
+	}
+	return p, ok
+}
+
+// compte est une ligne de la table comptes, verrouillée.
+type compte struct {
+	ID                            int64
+	GW2ID                         string
+	Nom, Courriel, Preuve, Coffre *string
+}
+
+// verrouiller passe avant toute écriture sur un compte : deux demandes sur le
+// même compte se suivent, et prennent leurs verrous dans le même ordre.
+func verrouiller(ctx context.Context, tx pgx.Tx, id int64) (c compte, err error) {
+	err = tx.QueryRow(ctx, "SELECT id, gw2_id, nom, courriel, preuve, coffre FROM comptes WHERE id = $1 FOR UPDATE", id).
+		Scan(&c.ID, &c.GW2ID, &c.Nom, &c.Courriel, &c.Preuve, &c.Coffre)
+	return
+}
+
+// avecCompte verrouille le compte d'une session, puis relit celle-ci : fermée
+// entre-temps par une autre demande, elle ne change plus rien.
+func (a *API) avecCompte(ctx context.Context, j Jeton, faire func(pgx.Tx, compte) error) error {
+	return pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
+		c, err := verrouiller(ctx, tx, *j.Compte)
+		if err != nil {
+			return err
+		}
+		var active bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM jetons WHERE id = $1 AND "+jetonActif+")", j.ID).Scan(&active); err != nil {
+			return err
+		}
+		if !active {
+			return errJeton
+		}
+		return faire(tx, c)
+	})
+}
+
+type sessionOuverte struct {
+	Jeton    string   `json:"jeton"`
+	ID       int64    `json:"id"`
+	Compte   *string  `json:"compte"`
+	CompteID string   `json:"compte_id"`
+	Verifie  bool     `json:"verifie"`
+	Portees  []string `json:"portees"`
+	ExpireLe *string  `json:"expire_le"`
+}
+
+func (a *API) ouvrirSession(ctx context.Context, tx pgx.Tx, genre string, c compte) (sessionOuverte, error) {
+	nom := map[string]string{"cle": "Site, avec la clé API", "mot_de_passe": "Site, avec le mot de passe"}[genre]
+	j, clair, err := creerJeton(ctx, tx, genre, &c.ID, nom, a.config.DureeSite)
+	return sessionOuverte{clair, j.ID, c.Nom, strconv.FormatInt(c.ID, 10), c.Preuve != nil, j.Portees, dateOuNul(j.ExpireLe)}, err
+}
+
+// fermerSessions ferme les sessions du site, sauf une. Les appareils restent.
+func fermerSessions(ctx context.Context, tx pgx.Tx, compte, sauf int64) error {
+	_, err := tx.Exec(ctx, "UPDATE jetons SET revoque_le = now() WHERE compte_id = $1 AND id <> $2 AND genre IN ('cle', 'mot_de_passe') AND revoque_le IS NULL", compte, sauf)
+	return err
+}
+
+// detacher refait d'un compte un compte non vérifié, sans aucun accès.
+func detacher(ctx context.Context, tx pgx.Tx, id int64) error {
+	for _, requete := range []string{
+		"UPDATE comptes SET courriel = NULL, preuve = NULL, coffre = NULL WHERE id = $1",
+		"DELETE FROM liens WHERE compte_id = $1",
+		"DELETE FROM compte_guildes WHERE compte_id = $1",
+		"UPDATE jetons SET revoque_le = now() WHERE compte_id = $1 AND revoque_le IS NULL",
+	} {
+		if _, err := tx.Exec(ctx, requete, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (b *Base) detacherNom(ctx context.Context, nom string) error {
+	return pgx.BeginFunc(ctx, b, func(tx pgx.Tx) error {
+		var id int64
+		err := tx.QueryRow(ctx, "SELECT id FROM comptes WHERE nom = $1 FOR UPDATE", nom).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errors.New("aucun compte de ce nom (attendu : Nom.1234)")
+		} else if err != nil {
+			return err
+		}
+		return detacher(ctx, tx, id)
+	})
+}
+
+func (a *API) profil(w http.ResponseWriter, r *http.Request) {
+	j := jetonDe(r)
+	p := struct {
+		CompteID  string  `json:"compte_id"`
+		Compte    *string `json:"compte"`
+		Verifie   bool    `json:"verifie"`
+		Courriel  *string `json:"courriel"`
+		Coffre    bool    `json:"coffre"`
+		Connexion string  `json:"connexion"`
+		Guildes   int     `json:"guildes"`
+		ExpireLe  string  `json:"appartenance_expire_le"`
+	}{CompteID: strconv.FormatInt(*j.Compte, 10), Connexion: j.Genre}
+	err := a.base.QueryRow(r.Context(), "SELECT nom, preuve IS NOT NULL, courriel, coffre IS NOT NULL FROM comptes WHERE id = $1", *j.Compte).
+		Scan(&p.Compte, &p.Verifie, &p.Courriel, &p.Coffre)
+	guildes, prouveesLe, errGuildes := a.guildesDe(r.Context(), *j.Compte)
+	if err := errors.Join(err, errGuildes); err != nil {
+		a.interne(w, r, err)
+		return
+	}
+	if !j.permet(gestion) {
+		p.Courriel = nil // une clé volée ne donne pas l'adresse
+	}
+	p.Guildes, p.ExpireLe = len(guildes), date(prouveesLe.Add(dureeAppartenance))
+	repondre(w, http.StatusOK, p)
+}
+
+// appartenance prouve de nouveau les guildes d'une session par mot de passe.
+func (a *API) appartenance(w http.ResponseWriter, r *http.Request) {
+	g, ok := a.prouver(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	err := a.avecCompte(ctx, jetonDe(r), func(tx pgx.Tx, c compte) error {
+		if c.GW2ID != g.ID {
+			return errAutreCompte
+		}
+		if _, err := enregistrerCompte(ctx, tx, g); err != nil {
+			return err
+		}
+		return a.enregistrerGuildes(ctx, tx, c.ID, a.admises(*g.Guildes))
+	})
+	if err != nil {
+		a.echec(w, r, err)
+		return
+	}
+	a.profil(w, r)
+}
+
+// demanderCompte envoie le lien qui vérifie une adresse. La réponse part avant
+// toute recherche de l'adresse : ni son contenu ni sa durée ne disent si elle
+// est connue. Seule sa boîte aux lettres l'apprend.
+func (a *API) demanderCompte(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Courriel string `json:"courriel"`
+	}
+	if !lireJSON(w, r, &q) {
+		return
+	}
+	j := jetonDe(r)
+	if j.Verifie {
+		a.echec(w, r, errDejaVerifie)
+		return
+	}
+	courriel, ok := a.lireCourriel(w, q.Courriel)
+	if !ok {
+		return
+	}
+	a.expedier(w, r, strconv.FormatInt(*j.Compte, 10), courriel, func(ctx context.Context) (m message, err error) {
+		lien := secret("")
+		err = a.avecCompte(ctx, j, func(tx pgx.Tx, c compte) error {
+			if c.Preuve != nil {
+				return errDejaVerifie
+			}
+			// Dans les deux cas : sinon, un ancien lien encore valable dirait
+			// que la nouvelle adresse est connue.
+			if _, err := tx.Exec(ctx, "DELETE FROM liens WHERE compte_id = $1", c.ID); err != nil {
+				return err
+			}
+			var prise bool
+			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM comptes WHERE courriel = $1)", courriel).Scan(&prise); err != nil {
+				return err
+			}
+			if prise {
+				m = messagePris(a.config.SMTP.Site)
+				return nil
+			}
+			m = messageCreation(a.lien(lien), c.Nom)
+			return creerLien(ctx, tx, c.ID, creation, courriel, lien, dureeCreation)
+		})
+		return
+	})
+}
+
+// oublier envoie le lien de réinitialisation, avec les mêmes précautions.
+func (a *API) oublier(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Courriel string `json:"courriel"`
+	}
+	if !lireJSON(w, r, &q) {
+		return
+	}
+	courriel, ok := a.lireCourriel(w, q.Courriel)
+	if !ok {
+		return
+	}
+	a.expedier(w, r, "", courriel, func(ctx context.Context) (m message, err error) {
+		lien := secret("")
+		err = pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
+			var id int64
+			var nom *string
+			err := tx.QueryRow(ctx, "SELECT id, nom FROM comptes WHERE courriel = $1 FOR UPDATE", courriel).Scan(&id, &nom)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil // adresse inconnue : aucun mail
+			} else if err != nil {
+				return err
+			}
+			m = messageOubli(a.lien(lien), nom)
+			return creerLien(ctx, tx, id, reinitialisation, courriel, lien, dureeReinit)
+		})
+		return
+	})
+}
+
+func (a *API) lien(jeton string) string { return a.config.SMTP.Site + "/compte/#lien=" + jeton }
+
+// creerLien annule le lien précédent du même compte.
+func creerLien(ctx context.Context, tx pgx.Tx, compte int64, but, courriel, lien string, duree time.Duration) error {
+	_, err := tx.Exec(ctx, `INSERT INTO liens (compte_id, empreinte, but, courriel, expire_le) VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (compte_id) DO UPDATE SET empreinte = excluded.empreinte, but = excluded.but,
+			courriel = excluded.courriel, expire_le = excluded.expire_le`,
+		compte, empreinte(lien), but, courriel, time.Now().Add(duree))
+	return err
+}
+
+// expedier répond 202, puis prépare et envoie le mail en arrière-plan.
+func (a *API) expedier(w http.ResponseWriter, r *http.Request, compte, courriel string, preparer func(context.Context) (message, error)) {
+	if !a.facteur.ouvert() {
+		a.echec(w, r, errFerme)
+		return
+	}
+	if compte != "" && !a.permis(w, &a.limiteCourrielsCompte, compte) || !a.permis(w, &a.limiteCourriels, courriel) {
+		return
+	}
+	pris := a.facteur.confier(func(ctx context.Context) {
+		m, err := preparer(ctx)
+		if err == nil && m.sujet != "" {
+			err = a.facteur.envoyer(ctx, courriel, m)
+		}
+		if err != nil && !errors.As(err, new(refus)) {
+			slog.Error("mail non envoyé", "erreur", err) // jamais l'adresse
+		}
+	})
+	if !pris {
+		w.Header().Set("Retry-After", "30")
+		erreurCode(w, http.StatusTooManyRequests, "debit", "trop de demandes, réessayer plus tard")
+		return
+	}
+	repondre(w, http.StatusAccepted, map[string]bool{"demande": true})
+}
+
+// apercuLien dit ce que fera un lien, sans le consommer.
+func (a *API) apercuLien(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Jeton string `json:"jeton"`
+	}
+	if !lireJSON(w, r, &q) {
+		return
+	}
+	var courriel, but string
+	var nom *string
+	err := a.base.QueryRow(r.Context(), `SELECT l.courriel, c.nom, l.but FROM liens l JOIN comptes c ON c.id = l.compte_id
+		WHERE l.empreinte = $1 AND l.expire_le > now()`, empreinte(q.Jeton)).Scan(&courriel, &nom, &but)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = errLien
+	}
+	if err != nil {
+		a.echec(w, r, err)
+		return
+	}
+	repondre(w, http.StatusOK, map[string]any{"courriel": courriel, "compte": nom, "but": but})
+}
+
+// confirmer consomme un lien et enregistre le mot de passe.
+func (a *API) confirmer(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Jeton  string `json:"jeton"`
+		Preuve string `json:"preuve"`
+	}
+	if !lireJSON(w, r, &q) {
+		return
+	}
+	preuve, ok := exigerPreuve(w, q.Preuve)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	// Lu d'abord : un lien inventé ne coûte pas de calcul, et le compte peut
+	// être verrouillé avant le lien, comme partout ailleurs.
+	var id int64
+	err := a.base.QueryRow(ctx, "SELECT compte_id FROM liens WHERE empreinte = $1 AND expire_le > now()", empreinte(q.Jeton)).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = errLien
+	}
+	var nouvelle string
+	if err == nil {
+		nouvelle, err = a.preuves.empreindre(ctx, preuve)
+	}
+	if err != nil {
+		a.echec(w, r, err)
+		return
+	}
+	var s sessionOuverte
+	pris := false
+	err = pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
+		c, err := verrouiller(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		var but, courriel string
+		err = tx.QueryRow(ctx, "DELETE FROM liens WHERE empreinte = $1 AND expire_le > now() RETURNING but, courriel", empreinte(q.Jeton)).Scan(&but, &courriel)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errLien
+		} else if err != nil {
+			return err
+		}
+		switch {
+		case but == creation && c.Preuve == nil:
+			// Un verrou par adresse plutôt qu'une erreur d'unicité : PostgreSQL
+			// écrirait l'adresse dans son propre journal.
+			if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1, hashtext($2))", verrouCourriels, courriel); err != nil {
+				return err
+			}
+			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM comptes WHERE courriel = $1)", courriel).Scan(&pris); err != nil || pris {
+				return err // pris : le lien est consommé quand même
+			}
+			_, err = tx.Exec(ctx, "UPDATE comptes SET courriel = $2, preuve = $3 WHERE id = $1", id, courriel, nouvelle)
+		case but == reinitialisation && c.Courriel != nil && *c.Courriel == courriel:
+			// L'ancienne clé de chiffrement est perdue : le coffre ne sert plus.
+			if _, err = tx.Exec(ctx, "UPDATE comptes SET preuve = $2, coffre = NULL WHERE id = $1", id, nouvelle); err == nil {
+				err = fermerSessions(ctx, tx, id, 0)
+			}
+		default:
+			return errLien
+		}
+		if err != nil {
+			return err
+		}
+		c.Preuve = &nouvelle
+		s, err = a.ouvrirSession(ctx, tx, "mot_de_passe", c)
+		return err
+	})
+	if err == nil && pris {
+		err = errCourrielPris
+	}
+	if err != nil {
+		a.echec(w, r, err)
+		return
+	}
+	repondre(w, http.StatusCreated, s)
+}
+
+// entrer ouvre une session avec l'adresse et la preuve du mot de passe.
+func (a *API) entrer(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Courriel string `json:"courriel"`
+		Preuve   string `json:"preuve"`
+	}
+	if !lireJSON(w, r, &q) {
+		return
+	}
+	courriel, ok := a.lireCourriel(w, q.Courriel)
+	if !ok {
+		return
+	}
+	preuve, ok := exigerPreuve(w, q.Preuve)
+	if !ok || !a.permis(w, &a.limiteConnexions, courriel) {
+		return
+	}
+	ctx := r.Context()
+	var id int64
+	var connue string
+	err := a.base.QueryRow(ctx, "SELECT id, preuve FROM comptes WHERE courriel = $1", courriel).Scan(&id, &connue)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		a.interne(w, r, err)
+		return
+	}
+	bonne, err := a.preuves.verifier(ctx, preuve, connue)
+	if err == nil && !bonne {
+		err = errIdentifiants
+	}
+	var s sessionOuverte
+	if err == nil {
+		err = pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
+			c, err := verrouiller(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			if c.Preuve == nil || *c.Preuve != connue { // changé pendant le calcul
+				return errIdentifiants
+			}
+			s, err = a.ouvrirSession(ctx, tx, "mot_de_passe", c)
+			return err
+		})
+	}
+	if err != nil {
+		a.echec(w, r, err)
+		return
+	}
+	repondre(w, http.StatusCreated, s)
+}
+
+// apresPreuve redemande le mot de passe avant une action grave.
+func (a *API) apresPreuve(w http.ResponseWriter, r *http.Request, texte string, faire func(pgx.Tx, compte) error) bool {
+	j := jetonDe(r)
+	preuve, ok := exigerPreuve(w, texte)
+	if !ok || !a.permis(w, &a.limiteConnexions, "compte "+strconv.FormatInt(*j.Compte, 10)) {
+		return false
+	}
+	ctx := r.Context()
+	var connue *string
+	err := a.base.QueryRow(ctx, "SELECT preuve FROM comptes WHERE id = $1", *j.Compte).Scan(&connue)
+	if err == nil && connue == nil {
+		err = errJeton // compte supprimé entre-temps
+	}
+	if err == nil {
+		var bonne bool
+		if bonne, err = a.preuves.verifier(ctx, preuve, *connue); err == nil && !bonne {
+			err = errIdentifiants
+		}
+	}
+	if err == nil {
+		err = a.avecCompte(ctx, j, func(tx pgx.Tx, c compte) error {
+			if c.Preuve == nil || *c.Preuve != *connue {
+				return errIdentifiants
+			}
+			return faire(tx, c)
+		})
+	}
+	if err != nil {
+		a.echec(w, r, err)
+	}
+	return err == nil
+}
+
+func (a *API) changerMotDePasse(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Preuve   string          `json:"preuve"`
+		Nouvelle string          `json:"nouvelle_preuve"`
+		Coffre   json.RawMessage `json:"coffre"`
+	}
+	if !lireJSON(w, r, &q) {
+		return
+	}
+	nouvelle, ok := exigerPreuve(w, q.Nouvelle)
+	if !ok {
+		return
+	}
+	// Le champ est obligatoire, même nul : un oubli effacerait la clé du joueur.
+	var coffre *string
+	if json.Unmarshal(q.Coffre, &coffre) != nil || coffre != nil && !formatCoffre.MatchString(*coffre) || len(bytes.TrimSpace(q.Coffre)) == 0 {
+		erreurCode(w, http.StatusBadRequest, "requete", "coffre attendu, ou null pour l'effacer")
+		return
+	}
+	ctx := r.Context()
+	if a.apresPreuve(w, r, q.Preuve, func(tx pgx.Tx, c compte) error {
+		empreinte, err := a.preuves.empreindre(ctx, nouvelle)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "UPDATE comptes SET preuve = $2, coffre = $3 WHERE id = $1", c.ID, empreinte, coffre); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM liens WHERE compte_id = $1", c.ID); err != nil {
+			return err
+		}
+		return fermerSessions(ctx, tx, c.ID, jetonDe(r).ID)
+	}) {
+		repondre(w, http.StatusOK, map[string]bool{"change": true})
+	}
+}
+
+func (a *API) supprimer(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Preuve string `json:"preuve"`
+	}
+	if !lireJSON(w, r, &q) {
+		return
+	}
+	if a.apresPreuve(w, r, q.Preuve, func(tx pgx.Tx, c compte) error { return detacher(r.Context(), tx, c.ID) }) {
+		repondre(w, http.StatusOK, map[string]bool{"supprime": true})
+	}
+}
+
+func (a *API) lireCoffre(w http.ResponseWriter, r *http.Request) {
+	var coffre *string
+	err := a.base.QueryRow(r.Context(), "SELECT coffre FROM comptes WHERE id = $1", *jetonDe(r).Compte).Scan(&coffre)
+	if err == nil && coffre == nil {
+		err = errCoffreVide
+	}
+	if err != nil {
+		a.echec(w, r, err)
+		return
+	}
+	repondre(w, http.StatusOK, map[string]string{"coffre": *coffre})
+}
+
+func (a *API) ecrireCoffre(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Coffre string `json:"coffre"`
+	}
+	if !lireJSON(w, r, &q) {
+		return
+	}
+	if !formatCoffre.MatchString(q.Coffre) {
+		erreurCode(w, http.StatusBadRequest, "requete", "coffre illisible")
+		return
+	}
+	a.changerCoffre(w, r, &q.Coffre)
+}
+
+func (a *API) effacerCoffre(w http.ResponseWriter, r *http.Request) { a.changerCoffre(w, r, nil) }
+
+func (a *API) changerCoffre(w http.ResponseWriter, r *http.Request, coffre *string) {
+	err := a.avecCompte(r.Context(), jetonDe(r), func(tx pgx.Tx, c compte) error {
+		_, err := tx.Exec(r.Context(), "UPDATE comptes SET coffre = $2 WHERE id = $1", c.ID, coffre)
+		return err
+	})
+	if err != nil {
+		a.echec(w, r, err)
+		return
+	}
+	repondre(w, http.StatusOK, map[string]bool{"garde": coffre != nil})
+}

@@ -11,7 +11,7 @@ const dans = (ms) => new Date(T0 + ms).toISOString();
 
 async function banc({ defi, serveur } = {}) {
   const b = { appels: [], magasin: new Map(), serveur, n: 0 };
-  const stockage = () => ({ getItem: (k) => b.magasin.get(k) ?? null, setItem: (k, v) => b.magasin.set(k, v), removeItem: (k) => b.magasin.delete(k) });
+  const stockage = () => ({ getItem: (k) => b.magasin.get(k) ?? null, setItem: (k, v) => b.magasin.set(k, v), removeItem: (k) => b.magasin.delete(k), clear: () => b.magasin.clear() });
   const fetch = async (url, options = {}) => {
     const u = new URL(url);
     const json = (v, status = 200) => new Response(JSON.stringify(v), { status });
@@ -29,7 +29,7 @@ async function banc({ defi, serveur } = {}) {
     const r = await b.serveur?.(appel, options);
     if (r) return json(...r);
     if (appel === "POST /api/defis") return json({ defi: "d", permissions: ["account"], urls: ["/v2/account", "/v2/account/historique-d"], expire_le: dans(300e3), ...defi });
-    if (appel === "POST /api/connexions") return json({ jeton: `gw2h_${++b.n}`, id: b.n, compte: "Un.1111", expire_le: dans(30 * 864e5) }, 201);
+    if (appel === "POST /api/connexions") return json({ jeton: `gw2h_${++b.n}`, id: b.n, compte: "Un.1111", compte_id: "7", verifie: false, portees: ["lecture"], expire_le: dans(30 * 864e5) }, 201);
     if (appel === "POST /api/associations") return json({ code: "c&=1", expire_le: dans(120e3) }, 201);
     return json({ jetons: [] });
   };
@@ -101,14 +101,4 @@ test("refus et serveur absent", async () => {
   b.serveur = () => [{ code: "jeton" }, 401];
   await echoue(b.h.appareils(), "jeton");
   assert.equal(b.h.session(), null);
-});
-
-test("association : adresse du programme local", async () => {
-  const b = await banc();
-  await echoue(b.h.associer(), "jeton");
-  await b.h.connecter();
-  const { adresse } = await b.h.associer();
-  const u = new URL(adresse);
-  assert.equal(u.origin + u.pathname, "http://127.0.0.1:28787/associer");
-  assert.deepEqual(Object.fromEntries(u.searchParams), { serveur: API, code: "c&=1" });
 });

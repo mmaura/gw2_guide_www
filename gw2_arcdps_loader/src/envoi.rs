@@ -102,7 +102,7 @@ impl App {
         if let Err(e) = self.oublier_jeton() {
             journal!("effacement du jeton : {e}");
         }
-        i.a_notifier.push_back("Le serveur n'accepte plus ce PC : les envois sont arrêtés. L'associer de nouveau depuis la page Historique du site.".into());
+        i.a_notifier.push_back("Le serveur n'accepte plus ce PC : les envois sont arrêtés. L'associer de nouveau depuis la page « Mon compte » du site.".into());
         journal!("association refusée par le serveur");
     }
 

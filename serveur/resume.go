@@ -37,6 +37,7 @@ type Resume struct {
 	VieRestante  *float64
 	Cibles       []Cible
 	Joueurs      []Joueur
+	Portees      map[string]string // guilde représentée par chaque compte, brute
 	VersionEI    string
 }
 
@@ -72,6 +73,7 @@ type jsonEI struct {
 		Name        string `json:"name"`
 		Profession  string `json:"profession"`
 		Group       int    `json:"group"`
+		GuildID     string `json:"guildID"` // au format de l'API de Guild Wars 2, ou absent
 		IsFake      bool   `json:"isFake"`
 		FriendlyNPC bool   `json:"friendlyNPC"`
 	} `json:"players"`
@@ -99,7 +101,7 @@ func resumer(brut []byte) (Resume, []byte, error) {
 		BossID: e.TriggerID, BossNom: e.FightName, Down: e.Success,
 		CM: e.IsCM, CMLegendaire: e.IsLegendaryCM, Echelle: e.FractalScale,
 		Debut: debut.UTC(), DureeMS: e.DurationMS, VersionEI: e.Version,
-		Cibles: []Cible{},
+		Cibles: []Cible{}, Portees: map[string]string{},
 	}
 	if r.BossNom == "" {
 		r.BossNom = e.Name
@@ -136,6 +138,9 @@ func resumer(brut []byte) (Resume, []byte, error) {
 	for _, j := range e.Players {
 		if !j.IsFake && !j.FriendlyNPC {
 			r.Joueurs = append(r.Joueurs, Joueur{j.Account, j.Name, j.Profession, j.Group})
+			if r.Portees[j.Account] == "" { // un compte peut y être avec deux personnages
+				r.Portees[j.Account] = j.GuildID
+			}
 		}
 	}
 	if len(r.Joueurs) == 0 {

@@ -536,9 +536,8 @@ impl Fenetre {
     }
 }
 
-const ASSOCIER: &str = "PC non associé : rien n'est envoyé. Sur la page Historique du site, se connecter, cliquer sur « Associer ce PC », puis sur « Continuer dans gw2_arcdps_loader ». Cette fenêtre demandera alors une confirmation. Le code vaut 2 minutes.";
-const REASSOCIER: &str =
-    "Le serveur n'accepte plus ce PC : l'accès a expiré ou a été révoqué. L'associer de nouveau depuis la page Historique du site. Les logs en attente partiront ensuite.";
+const ASSOCIER: &str = "PC non associé : rien n'est envoyé. Il faut un compte vérifié sur le site (adresse mail et mot de passe). Sur la page « Mon compte » du site, se connecter avec ce mot de passe, cliquer sur « Associer ce PC », puis sur « Continuer dans gw2_arcdps_loader ». Cette fenêtre demandera alors une confirmation. Le code vaut 2 minutes.";
+const REASSOCIER: &str = "Le serveur n'accepte plus ce PC : l'accès a expiré ou a été révoqué. L'associer de nouveau depuis la page « Mon compte » du site, avec un compte vérifié. Les logs en attente partiront ensuite.";
 
 fn log(ui: &mut Ui, l: &Ligne) {
     ui.separator();

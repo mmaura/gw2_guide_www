@@ -2,13 +2,13 @@
 
 Commandes, API et réglages du serveur : [serveur/LISEZMOI.md](../serveur/LISEZMOI.md). Programme du PC : [gw2_arcdps_loader/LISEZMOI.md](../gw2_arcdps_loader/LISEZMOI.md).
 
-## État : en pause (25 décembre 2026)
+## État (26 décembre 2026)
 
-Le serveur, la connexion par le site et `gw2_arcdps_loader` fonctionnent en local. Rien n'est déployé. À la reprise :
+Le serveur, les comptes utilisateur, la page `/compte/` et `gw2_arcdps_loader` fonctionnent en local. Rien n'est déployé ; la base locale est une base de test, sans sauvegarde nécessaire. À faire :
 
 1. Page Historique, **proposition non encore validée** : sessions ; bilan par boss (tries avant le down, meilleur temps, meilleur try) ; détail d'un combat avec lien vers le guide.
 2. Valider les points de la liste « À valider ».
-3. Installation sur K3S.
+3. Installation sur K3S, avec un vrai serveur de mails (`SMTP_*`).
 
 ## Demandé
 
@@ -16,7 +16,7 @@ Le serveur, la connexion par le site et `gw2_arcdps_loader` fonctionnent en loca
 - Ne dépendre d'aucun navigateur : la surveillance est donc faite par un programme sur le PC, pas par une page.
 - Héberger nous-mêmes la conversion, avec Elite Insights au lieu de `dps.report`.
 - Base **PostgreSQL**, à cause du volume de données attendu.
-- Jetons créés en ligne de commande, et aussi **par le site** : la clé API GW2 du joueur donne son compte, identifiant unique.
+- Jetons créés en ligne de commande, et aussi **par le site** : la clé API GW2 du joueur donne son compte. L'identifiant unique est interne : [compte-utilisateur.md](compte-utilisateur.md).
 - Le programme du PC reçoit du site, par le navigateur, l'adresse du serveur et de quoi obtenir son jeton, sur un port ouvert sur `localhost`.
 - Programme du PC : **`gw2_arcdps_loader`, en Rust**, dans la zone de notification, avec ses propres fenêtres plutôt que le navigateur.
 - Joueurs sous Windows et sous Linux. Pour le moment, seulement des logs de fractales.
@@ -33,9 +33,9 @@ Annoncé au responsable du projet avant de commencer :
 - Go pour le serveur. Le contrôle des logs y est écrit une fois (`serveur/evtc`), et une autre dans le programme du PC (`src/archive.rs`) : garder les mêmes règles.
 - Logs d'origine et JSON sur disque, la base ne garde que les résumés et des chemins relatifs. Une conversion à la fois par exemplaire du serveur.
 - Plusieurs exemplaires possibles s'ils partagent la base **et** le dossier de données (volume partagé sur K3S). Un log est pris avec un bail d'une minute, renouvelé pendant la conversion : après un arrêt brutal, il est repris une minute plus tard au plus.
-- Accès par le site réservé à une liste de guildes. Session du site : 30 jours. Appareil : 180 jours, prolongés à chaque connexion du joueur par le site.
-- Un joueur dont la connexion montre qu'il a quitté la guilde perd tous ses accès, appareils compris. S'il ne se reconnecte pas, ils durent jusqu'à leur fin.
-- Une troisième portée, `gestion`, en plus d'envoi et lecture : seule la session du site l'a.
+- Accès par le site réservé à une liste de guildes. Session du site : 30 jours. Appareil : 30 jours, prolongés à chaque connexion par clé ou preuve d'appartenance sur le site (une connexion par mot de passe seule ne prouve rien). Expiré, il n'est pas prolongé : il faut associer le PC de nouveau.
+- Un joueur dont la connexion montre qu'il a quitté la guilde perd ses accès, appareils compris, sauf la gestion de son compte vérifié. S'il ne se reconnecte pas, ils durent jusqu'à leur fin.
+- Une troisième portée, `gestion`, en plus d'envoi et lecture : seule la session par mot de passe l'a.
 - Port du programme : 28787.
 - Le log est envoyé tel quel dans le corps de la requête, sans nom de fichier ; son type se déduit du contenu.
 - Programme du PC : la fenêtre est un second processus du même exécutable, lancé à la demande et relié par un tube privé. Elle s'ouvre ainsi toujours devant, et rien de graphique ne reste en mémoire une fois fermée. Bibliothèques : egui, ksni (icône Linux), tray-icon (icône Windows).
@@ -44,11 +44,14 @@ Annoncé au responsable du projet avant de commencer :
 - Pas de rapport HTML produit : il charge des scripts externes et rien ne l'affiche encore. Le log d'origine, conservé, permettra de le produire.
 - `instanceIP` est retiré du JSON gardé. Il reste dans le log d'origine, que l'API ne donne pas.
 - Vie restante d'un try : moyenne des cibles principales (`targetPriorities` = `MAIN` dans la première phase), avec le détail par cible. Un down vaut toujours 0.
+- Guilde d'un combat, droits de lecture et d'envoi : [compte-utilisateur.md](compte-utilisateur.md).
 - Même combat envoyé par deux joueurs : même `triggerID`, mêmes comptes, débuts à 10 s près. Le log le plus complet le décrit (down avant try, puis le plus long).
 
 ## Connexion par le site
 
-**À valider : exception à la règle de la clé API.** La clé enregistrée ne va toujours qu'à `api.guildwars2.com`. Notre serveur reçoit une **sous-clé temporaire**, qui donne seulement le nom du compte et ses guildes.
+Ce qui suit est la connexion par clé, en lecture seule. Connexion par mot de passe, profil et droits : [compte-utilisateur.md](compte-utilisateur.md). La page Historique ne montre que l'état de connexion ; le reste est dans `/compte/`.
+
+**À valider : exception à la règle de la clé API.** La clé enregistrée ne va toujours qu'à `api.guildwars2.com`. Notre serveur reçoit une **sous-clé temporaire**, qui permet seulement de lire les informations générales du compte (`/v2/account` : nom, guildes, monde, date de création, temps de jeu…). Le serveur n'en garde que l'identifiant, le nom et les guildes admises.
 
 1. `POST /api/defis` : le serveur donne un défi aléatoire, valable 5 minutes et une seule fois.
 2. Le navigateur demande la sous-clé à `/v2/createsubtoken`, avec la permission `account`, la fin fixée par le serveur et trois adresses permises : `/v2/tokeninfo`, `/v2/account` et `/v2/account/historique-<défi>`. La dernière n'existe pas : elle lie la sous-clé au défi.
@@ -59,7 +62,7 @@ Le défi empêche de réutiliser une sous-clé interceptée ou fabriquée pour u
 
 ## Associer un PC : contrat du programme
 
-Le site ouvre dans un nouvel onglet :
+Depuis « Mes appareils », dans `/compte/`, avec une session par mot de passe (compte vérifié), le site ouvre dans un nouvel onglet :
 
 `http://127.0.0.1:28787/associer?serveur=<adresse de l'API, sans /api>&code=<code>`
 

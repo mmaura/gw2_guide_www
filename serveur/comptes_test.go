@@ -48,6 +48,7 @@ type bancComptes struct {
 	*banc
 	gw2     *fausseGW2
 	journal *bytes.Buffer
+	smtp    *fauxSMTP
 	n       int
 }
 
@@ -55,15 +56,16 @@ func monterComptes(t *testing.T, regler func(*Config)) *bancComptes {
 	g := &fausseGW2{infos: map[string]map[string]any{}, comptes: map[string]map[string]any{}}
 	s := httptest.NewServer(g)
 	t.Cleanup(s.Close)
+	courrier, reglages := nouveauFauxSMTP(t)
 	b := monter(t, func(c *Config) {
-		c.APIGW2, c.Guildes = s.URL, []string{guilde}
+		c.APIGW2, c.Guildes, c.SMTP = s.URL, []string{guilde}, reglages
 		if regler != nil {
 			regler(c)
 		}
 	})
 	journal := &bytes.Buffer{}
 	slog.SetDefault(slog.New(slog.NewTextHandler(journal, nil)))
-	return &bancComptes{banc: b, gw2: g, journal: journal}
+	return &bancComptes{banc: b, gw2: g, journal: journal, smtp: courrier}
 }
 
 func (b *bancComptes) poster(chemin, jeton string, corps any) (int, map[string]any) {
@@ -134,7 +136,7 @@ func TestConnexion(t *testing.T) {
 	b.attendu("nom repris", n, 1)
 
 	_, v := b.appel("GET", "/api/jetons", site, nil)
-	b.attendu("jetons du compte", len(v["jetons"].([]any)), 2)
+	b.attendu("session par clé : elle seule", len(v["jetons"].([]any)), 1)
 
 	if s := b.journal.String(); strings.Contains(s, "signature") || strings.Contains(s, "gw2h_") || strings.Contains(s, "1111") {
 		t.Error("donnée sensible dans le journal")
@@ -195,8 +197,9 @@ func TestConnexionsRefusees(t *testing.T) {
 
 func TestGuilde(t *testing.T) {
 	b := monterComptes(t, nil)
+	profil := b.joueur("id-1", "Un.1111", "un@exemple.test")
 	site := b.site("id-1", "Un.1111")
-	pc := b.associer(site, "PC")
+	pc := b.associer(profil, "PC")
 	tiers := b.site("id-2", "Deux.2222")
 
 	// Réponse sans liste de guildes : erreur, mais aucun accès retiré.
@@ -215,6 +218,18 @@ func TestGuilde(t *testing.T) {
 	code, _ = b.appel("GET", "/api/combats", tiers, nil)
 	b.attendu("autre joueur intact", code, 200)
 
+	// La session par mot de passe garde le profil, sans lire ni envoyer.
+	code, v = b.appel("GET", "/api/compte", profil, nil)
+	b.attendu("profil gardé", fmt.Sprint(code, v["guildes"], v["courriel"]), "200 0un@exemple.test")
+	for _, route := range []string{"GET /api/combats", "GET /api/combats/1", "POST /api/logs", "POST /api/associations"} {
+		m, chemin, _ := strings.Cut(route, " ")
+		code, v = b.appel(m, chemin, profil, []byte("EVTC1"))
+		b.attendu(route+" après le départ", fmt.Sprint(code, v["code"]), "403guilde")
+	}
+	b.site("id-1", "Un.1111")
+	code, _ = b.appel("GET", "/api/combats", profil, nil)
+	b.attendu("retour dans la guilde", code, 200)
+
 	ferme := monterComptes(t, func(c *Config) { c.Guildes = nil })
 	for _, route := range []string{"/api/defis", "/api/connexions"} {
 		code, v = ferme.poster(route, "", map[string]string{})
@@ -224,8 +239,8 @@ func TestGuilde(t *testing.T) {
 
 func TestAssociation(t *testing.T) {
 	b := monterComptes(t, nil)
-	site := b.site("id-1", "Un.1111")
-	autre := b.site("id-2", "Deux.2222")
+	site := b.joueur("id-1", "Un.1111", "un@exemple.test")
+	autre := b.joueur("id-2", "Deux.2222", "deux@exemple.test")
 	demander := func() string {
 		_, v := b.poster("/api/associations", site, nil)
 		return fmt.Sprint(v["code"])
@@ -279,8 +294,8 @@ func TestAssociation(t *testing.T) {
 	// Liste et révocation : chacun les siens.
 	_, v = b.appel("GET", "/api/jetons", site, nil)
 	liste := v["jetons"].([]any)
-	b.attendu("liste", len(liste), 2)
-	appareil := liste[1].(map[string]any)
+	b.attendu("liste", len(liste), 3)
+	appareil := liste[2].(map[string]any)
 	b.attendu("appareil listé", fmt.Sprint(appareil["genre"], appareil["nom"], appareil["actuel"]), "appareilPC du salonfalse")
 	chemin := fmt.Sprintf("/api/jetons/%v", appareil["id"])
 	c, _ = b.appel("DELETE", chemin, autre, nil)
@@ -302,7 +317,7 @@ func TestAssociation(t *testing.T) {
 
 	// Session du site fermée : son code en attente ne vaut plus rien.
 	code = demander()
-	b.sql("UPDATE jetons SET revoque_le = now() WHERE genre = 'site'")
+	b.sql("UPDATE jetons SET revoque_le = now() WHERE genre = 'mot_de_passe'")
 	b.attendu("aperçu, session fermée", apercu(code), "403 <nil>")
 	c, _ = echanger(code, "PC")
 	b.attendu("échange, session fermée", c, 403)
@@ -310,7 +325,7 @@ func TestAssociation(t *testing.T) {
 
 func TestUsagesSimultanes(t *testing.T) {
 	b := monterComptes(t, nil)
-	site := b.site("id-1", "Un.1111")
+	site := b.joueur("id-1", "Un.1111", "un@exemple.test")
 	_, v := b.poster("/api/associations", site, nil)
 	defi, fin := b.defi()
 	demandes := map[string]map[string]any{
@@ -359,7 +374,7 @@ func TestLimiteParAdresse(t *testing.T) {
 
 func TestConfig(t *testing.T) {
 	const mdp = "motdepasse-secret"
-	t.Setenv("HISTORIQUE_BD", "")
+	t.Setenv("BD_ADRESSE", "")
 	if _, err := lireConfig(); err == nil {
 		t.Error("base manquante acceptée")
 	}

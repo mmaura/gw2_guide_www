@@ -29,6 +29,7 @@ const (
 const (
 	verrouMigration = 7461001
 	verrouCombats   = 7461002 // avec l'identifiant du boss en second
+	verrouCourriels = 7461003 // avec une empreinte de l'adresse en second
 )
 
 // migrations : une entrée par version du schéma. Ne jamais modifier une
@@ -109,6 +110,60 @@ CREATE TABLE logs (
 );
 CREATE INDEX logs_file ON logs (id) WHERE etat IN ('en_attente', 'en_cours');
 CREATE INDEX logs_combat ON logs (combat_id);
+`, `
+-- Compte vérifié : adresse et preuve vont toujours ensemble.
+ALTER TABLE comptes
+	ADD courriel text UNIQUE,  -- normalisée
+	ADD preuve text,           -- empreinte Argon2id
+	ADD coffre text,           -- clé API chiffrée par le navigateur, illisible ici
+	ADD CHECK ((courriel IS NULL) = (preuve IS NULL)),
+	ADD CHECK (coffre IS NULL OR courriel IS NOT NULL);
+-- Guildes admises du compte, prouvées à la date comptes.verifie_le.
+CREATE TABLE compte_guildes (
+	compte_id bigint NOT NULL REFERENCES comptes (id),
+	guilde_id text NOT NULL,   -- en majuscules
+	PRIMARY KEY (compte_id, guilde_id)
+);
+CREATE TABLE liens (
+	compte_id bigint PRIMARY KEY REFERENCES comptes (id), -- un seul lien par compte
+	empreinte text NOT NULL UNIQUE,
+	but text NOT NULL CHECK (but IN ('creation', 'reinitialisation')),
+	courriel text NOT NULL,
+	expire_le timestamptz NOT NULL
+);
+-- Guildes admises de l'expéditeur au moment de l'envoi. Elles gardent le combat
+-- s'il part ensuite. Un log envoyé par deux membres peut en avoir plusieurs.
+CREATE TABLE log_guildes (
+	log_id bigint NOT NULL REFERENCES logs (id) ON DELETE CASCADE,
+	guilde_id text NOT NULL,   -- en majuscules
+	PRIMARY KEY (log_id, guilde_id)
+);
+-- Les droits changent : chacun se connecte et associe ses appareils de nouveau.
+DELETE FROM codes;
+UPDATE jetons SET revoque_le = now() WHERE genre <> 'admin' AND revoque_le IS NULL;
+ALTER TABLE jetons DROP CONSTRAINT jetons_genre_check;
+UPDATE jetons SET genre = 'cle' WHERE genre = 'site';
+ALTER TABLE jetons ADD CONSTRAINT jetons_genre_check CHECK (genre IN ('admin', 'cle', 'mot_de_passe', 'appareil'));
+`, `
+-- Guilde de chaque joueur, telle qu'Elite Insights la donne : { compte: guilde }.
+-- NULL avant la conversion. Gardée pour un second expéditeur, ou une autre règle.
+ALTER TABLE logs ADD portees jsonb;
+CREATE TABLE envois (
+	log_id bigint NOT NULL REFERENCES logs (id) ON DELETE CASCADE,
+	compte_id bigint NOT NULL REFERENCES comptes (id),
+	nom text,                  -- nom de compte à l'envoi
+	guildes text[] NOT NULL,   -- guildes admises, prouvées à l'envoi
+	guilde_id text,            -- guilde de cet envoi ; NULL avant la conversion ou à classer
+	PRIMARY KEY (log_id, compte_id)
+);
+CREATE INDEX envois_sans_guilde ON envois (compte_id) WHERE guilde_id IS NULL;
+INSERT INTO envois (log_id, compte_id, nom, guildes)
+	SELECT l.id, c.id, c.nom, ARRAY(SELECT guilde_id FROM log_guildes WHERE log_id = l.id)
+	FROM logs l JOIN jetons j ON j.id = l.jeton_id JOIN comptes c ON c.id = j.compte_id;
+DROP TABLE log_guildes;
+-- Une nouvelle conversion lit les guildes portées.
+UPDATE logs SET etat = 'en_attente', essais = 0, prochain_essai = now() WHERE etat = 'termine';
+UPDATE jetons SET expire_le = least(expire_le, now() + interval '30 days') WHERE genre = 'appareil' AND revoque_le IS NULL;
 `}
 
 type Base struct {

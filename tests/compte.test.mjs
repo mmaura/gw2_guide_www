@@ -12,7 +12,7 @@ function banc({ reponse, bloque = false, enLigne = true } = {}) {
   const b = { appels: [], temps: 1e9, magasin: new Map(), reponse };
   const stockage = () => {
     if (bloque) throw new Error("SecurityError");
-    return { getItem: (k) => b.magasin.get(k) ?? null, setItem: (k, v) => b.magasin.set(k, v), removeItem: (k) => b.magasin.delete(k) };
+    return { getItem: (k) => b.magasin.get(k) ?? null, setItem: (k, v) => b.magasin.set(k, v), removeItem: (k) => b.magasin.delete(k), clear: () => b.magasin.clear() };
   };
   const fetch = async (url) => {
     const u = new URL(url);

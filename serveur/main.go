@@ -21,7 +21,9 @@ const aide = `Usage :
   historique jeton creer <joueur>   crée un jeton sans compte ni fin, affiché une seule fois
   historique jeton lister
   historique jeton revoquer <id>
-  historique log relancer-echecs    remet en file les logs en échec`
+  historique log relancer-echecs    remet en file les logs en échec
+  historique compte detacher <nom>  retire adresse, mot de passe et clé d'un compte GW2 (Nom.1234)
+                                    et ferme ses accès, pour un joueur qui a tout perdu`
 
 func main() {
 	syscall.Umask(0o077) // les logs contiennent des noms de compte
@@ -45,6 +47,7 @@ func executer(args []string) error {
 	case commande == "jeton lister" && len(args) == 2:
 	case commande == "jeton revoquer" && len(args) == 3:
 	case commande == "log relancer-echecs" && len(args) == 2:
+	case commande == "compte detacher" && len(args) == 3:
 	default:
 		return errors.New("commande inconnue\n" + aide)
 	}
@@ -107,6 +110,12 @@ func executer(args []string) error {
 		}
 		fmt.Println(r.RowsAffected(), "log(s) remis en file")
 		return nil
+	case "compte detacher":
+		if err := base.detacherNom(ctx, mot(2)); err != nil {
+			return err
+		}
+		fmt.Println("Compte détaché : le joueur peut se connecter avec sa clé API et créer un nouveau compte vérifié.")
+		return nil
 	}
 	return servir(config, base)
 }
@@ -121,9 +130,10 @@ func servir(config Config, base *Base) error {
 	var attente sync.WaitGroup
 	attente.Go(func() { file.Tourner(ctx) })
 
+	api := nouvelleAPI(base, config, file)
 	serveur := &http.Server{
 		Addr:              config.Ecoute,
-		Handler:           nouvelleAPI(base, config, file),
+		Handler:           api,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       5 * time.Minute,
 		WriteTimeout:      6 * time.Minute,
@@ -139,6 +149,7 @@ func servir(config Config, base *Base) error {
 	err := serveur.ListenAndServe()
 	arreter()
 	attente.Wait()
+	api.facteur.Attendre()
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}

@@ -10,6 +10,7 @@ sh serveur/local.sh jeton creer <joueur>   # affiche le jeton une seule fois
 sh serveur/local.sh jeton lister
 sh serveur/local.sh jeton revoquer <id>
 sh serveur/local.sh log relancer-echecs    # après une mise à jour d'Elite Insights
+sh serveur/local.sh compte detacher <Nom.1234> # joueur sans adresse ni mot de passe : compte non vérifié, accès fermés
 sh serveur/local.sh psql                   # console PostgreSQL
 sh serveur/local.sh journal
 sh serveur/local.sh arreter
@@ -17,6 +18,10 @@ sh serveur/bout-en-bout.sh <log.zevtc>...  # contrôle l'image avec de vrais log
 ```
 
 Les logs et les JSON sont dans `serveur/donnees/`, la base dans le volume podman `gw2-historique-bd`. PostgreSQL n'a aucun port ouvert ; son mot de passe, tiré au hasard au premier lancement, est dans les secrets de podman. Sans `GUILDES`, la connexion par le site est fermée.
+
+**Mise à jour** : la base migre au démarrage. La version 2 ferme les sessions du site et les appareils, pas les jetons créés en ligne de commande. La version 3 reconvertit tous les logs, pour lire la guilde représentée en jeu ; les combats réapparaissent aux joueurs au fur et à mesure.
+
+**Essayer les mails** : `MAILS=essai GUILDES=<id> sh serveur/local.sh lancer` ajoute [Mailpit](https://mailpit.axllent.org), un faux serveur de mails. Rien ne sort du PC, les mails se lisent sur <http://127.0.0.1:8025>.
 
 Pour voir la page du site avec ce serveur : `npm run dev`, puis <http://localhost:4321/historique/>.
 
@@ -27,21 +32,21 @@ Jeton dans `Authorization: Bearer <jeton>`, avec la portée indiquée. Erreur : 
 | Route | Portée | Effet |
 |---|---|---|
 | `POST /api/logs` | envoi | le log (`.zevtc` ou `.evtc`) tel quel dans le corps ; 202 `{id, etat, doublon}`, ou 200 si ce fichier est déjà connu |
-| `GET /api/logs/{id}` | envoi | `etat` : `en_attente`, `en_cours`, `termine` ou `echec` ; `combat_id` une fois terminé ; sans `lecture`, seulement les logs envoyés par ce jeton |
-| `GET /api/combats` | lecture | du plus récent au plus ancien ; `boss` (répétable), `resultat` (`down` ou `try`), `du` (inclus), `au` (exclu), `page`, `par_page` (25, 100 au plus) |
+| `GET /api/logs/{id}` | envoi ou lecture | `etat` : `en_attente`, `en_cours`, `termine` ou `echec` ; `combat_id` une fois terminé ; un appareil ne voit que ses logs, une session du site ceux de son compte et des combats qu'elle peut lire |
+| `GET /api/combats` | lecture | combats des guildes du joueur, du plus récent au plus ancien ; `boss` (répétable), `resultat` (`down` ou `try`), `du` (inclus), `au` (exclu), `page`, `par_page` (25, 100 au plus) |
 | `GET /api/combats/{id}` | lecture | avec les joueurs et les logs rattachés |
 | `GET /api/sante` | aucune | état du serveur et de la base |
 | `POST /api/defis` | aucune | défi pour fabriquer une sous-clé |
 | `POST /api/connexions` | aucune | `{defi, sous_cle}` ; 201 avec le jeton du site |
-| `GET /api/jetons` | gestion | accès en cours du compte |
-| `DELETE /api/jetons/{id}` | gestion | révoque un de ses accès |
+| `GET /api/jetons` | session du site | accès en cours du compte |
+| `DELETE /api/jetons/{id}` | session du site | révoque un de ses accès |
 | `POST /api/associations` | gestion | code à usage unique pour un appareil |
 | `POST /api/associations/apercu` | aucune | `{code}` ; compte lié, sans consommer le code |
 | `POST /api/associations/echange` | aucune | `{code, appareil}` ; 201 avec le jeton de l'appareil |
 
-Connexion et association : [memoire/historique.md](../memoire/historique.md).
+Connexion et association : [memoire/historique.md](../memoire/historique.md). Comptes vérifiés, sessions, coffre, combats à classer, droits de lecture et d'envoi, avec leurs routes : [memoire/compte-utilisateur.md](../memoire/compte-utilisateur.md). Un jeton créé en ligne de commande n'a pas de compte : il lit tout, et ses logs, sans guilde, restent invisibles sur le site.
 
-Refus d'un envoi : 401 jeton, 413 trop gros, 422 pas un log arcdps complet, 429 trop d'envois (`Retry-After`).
+Refus d'un envoi : 401 jeton, 403 compte non vérifié ou sans guilde admise, 413 trop gros, 422 pas un log arcdps complet, 429 trop d'envois (`Retry-After`).
 
 ```bash
 curl -H "Authorization: Bearer $JETON" --data-binary @combat.zevtc http://127.0.0.1:8787/api/logs
@@ -51,26 +56,45 @@ curl -H "Authorization: Bearer $JETON" --data-binary @combat.zevtc http://127.0.
 
 | Variable | Défaut | Rôle |
 |---|---|---|
-| `HISTORIQUE_ECOUTE` | `127.0.0.1:8787` (`0.0.0.0:8787` dans l'image) | adresse d'écoute |
-| `HISTORIQUE_BD_FICHIER` | | fichier contenant l'adresse PostgreSQL (`postgres://…`) : à préférer |
-| `HISTORIQUE_BD` | | la même adresse, en clair dans l'environnement |
-| `HISTORIQUE_DONNEES` | `donnees` (`/donnees` dans l'image) | logs et JSON |
-| `HISTORIQUE_GUILDES` | aucune | identifiants des guildes admises, séparés par des virgules ; vide, la connexion par le site est refusée |
-| `HISTORIQUE_JETON_SITE_JOURS` | 30 | durée d'une session du site |
-| `HISTORIQUE_JETON_APPAREIL_JOURS` | 180 | durée d'un appareil, prolongée à chaque connexion du joueur par le site |
-| `HISTORIQUE_DEMANDES_PAR_MIN` | 20 | demandes par minute et par adresse IP, pour les routes sans jeton et les codes d'association |
-| `HISTORIQUE_PROXYS` | aucun | réseaux des proxys dont `X-Forwarded-For` est cru, comme `10.42.0.0/16` |
-| `HISTORIQUE_API_GW2` | `https://api.guildwars2.com` | remplaçable pour les tests |
-| `HISTORIQUE_ORIGINES` | aucune | sites autorisés à appeler l'API (CORS), séparés par des virgules |
-| `HISTORIQUE_EI` | `dotnet /opt/ei/GuildWars2EliteInsights-CLI.dll` | commande de conversion |
-| `HISTORIQUE_EI_DELAI_S` | 300 | durée maximale d'une conversion |
-| `HISTORIQUE_ESSAIS_MAX` | 3 | essais par log |
-| `HISTORIQUE_REESSAI_S` | 30 | attente avant un nouvel essai, multipliée par leur nombre |
-| `HISTORIQUE_TAILLE_MAX_MO` | 64 | taille d'un envoi |
-| `HISTORIQUE_TAILLE_BRUTE_MAX_MO` | 512 | taille décompressée |
-| `HISTORIQUE_ENVOIS_PAR_MIN` | 60 | envois par minute et par jeton |
-| `HISTORIQUE_TOLERANCE_S` | 10 | écart de début accepté entre deux logs du même combat |
+| `ECOUTE` | `127.0.0.1:8787` (`0.0.0.0:8787` dans l'image) | adresse d'écoute |
+| `BD_FICHIER` | | fichier contenant l'adresse PostgreSQL (`postgres://…`) : à préférer |
+| `BD_ADRESSE` | | la même adresse, en clair dans l'environnement |
+| `DONNEES` | `donnees` (`/donnees` dans l'image) | logs et JSON |
+| `GUILDES` | aucune | identifiants des guildes admises, séparés par des virgules ; vide, la connexion par le site est refusée |
+| `JETON_SITE_JOURS` | 30 | durée d'une session du site |
+| `JETON_APPAREIL_JOURS` | 30 | durée d'un appareil, prolongée quand le joueur prouve son appartenance à la guilde sur le site |
+| `DEMANDES_PAR_MIN` | 20 | demandes par minute et par adresse IP, pour les routes sans jeton et les codes d'association |
+| `PROXYS` | aucun | réseaux des proxys dont `X-Forwarded-For` est cru, comme `10.42.0.0/16` |
+| `API_GW2` | `https://api.guildwars2.com` | remplaçable pour les tests |
+| `ORIGINES` | aucune | sites autorisés à appeler l'API (CORS), séparés par des virgules |
+| `SITE` | | adresse `https` du site, pour les liens des mails |
+| `SMTP_HOTE` | | serveur de mails ; vide, les comptes vérifiés ne peuvent pas être créés, le reste fonctionne |
+| `SMTP_PORT` | 587 | 465 : TLS direct ; sinon STARTTLS, obligatoire |
+| `SMTP_EXPEDITEUR` | | `Nom <adresse>` ou adresse |
+| `SMTP_UTILISATEUR` | | si le serveur de mails en demande un |
+| `SMTP_MDP_FICHIER` | | fichier contenant son mot de passe : à préférer à `SMTP_MDP` |
+| `SMTP_SANS_TLS` | | `oui` : essais seulement, sans mot de passe et vers une adresse locale |
+| `EI_COMMANDE` | `dotnet /opt/ei/GuildWars2EliteInsights-CLI.dll` | commande de conversion |
+| `EI_DELAI_S` | 300 | durée maximale d'une conversion |
+| `EI_ESSAIS_MAX` | 3 | essais par log |
+| `EI_REESSAI_S` | 30 | attente avant un nouvel essai, multipliée par leur nombre |
+| `LOG_TAILLE_MAX_MO` | 64 | taille d'un envoi |
+| `LOG_TAILLE_BRUTE_MAX_MO` | 512 | taille décompressée |
+| `LOG_ENVOIS_PAR_MIN` | 60 | envois par minute et par jeton |
+| `COMBAT_TOLERANCE_S` | 10 | écart de début accepté entre deux logs du même combat |
 
-`local.sh` lit `GUILDES`, `ORIGINES` (défaut `http://localhost:4321`), `PORT`, `DONNEES` et `NOM`.
+`local.sh` lit `GUILDES`, `ORIGINES` (défaut `http://localhost:4321`), et pour le PC seulement `PORT_SERVEUR` (8787), `DONNEES_PC` (dossier des logs et des JSON), `CONTENEUR` (nom), `IMAGE_SERVEUR`, `MAILS` et `PORT_MAILS`. Il transmet `SITE` (défaut : la première origine) et les `SMTP_*` ; le mot de passe passe par un secret de podman.
+
+Exemple complet, avec des valeurs fictives. Le fichier du mot de passe reste hors du dépôt :
+
+```bash
+export GUILDES=01234567-89AB-CDEF-0123-456789ABCDEF     # plusieurs : séparées par des virgules
+export ORIGINES=https://guilde.example SITE=https://guilde.example
+export SMTP_HOTE=smtp.guilde.example SMTP_PORT=587
+export SMTP_EXPEDITEUR='Portail de guilde <portail@guilde.example>'
+export SMTP_UTILISATEUR=portail@guilde.example
+export SMTP_MDP_FICHIER=$HOME/.config/gw2/smtp-mdp
+sh serveur/local.sh lancer
+```
 
 L'identifiant d'une guilde se trouve avec `https://api.guildwars2.com/v2/guild/search?name=<nom>`.

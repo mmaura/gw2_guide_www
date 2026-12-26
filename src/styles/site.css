@@ -199,7 +199,45 @@ td .etat-succes { display: block; width: fit-content; margin-top: 6px; }
 }
 @media (max-width: 640px) { .compte-panneau { left: 10px; right: 10px; top: 60px; } }
 
-/* Historique : accès du joueur */
+/* Page compte */
+.compte-panneau .compte-lien { margin-top: 12px; }
+#connexion .deconnexion { margin: 18px 0 14px; }
+.compte-saisie:last-child { margin-bottom: 0; }
+.champ { margin-bottom: 14px; }
+.champ label { display: block; margin-bottom: 6px; font-weight: 600; }
+.champ .discret { margin: 6px 0 0; font-size: 13px; }
+.champ .compte-saisie { margin: 0; }
+#page-compte form { max-width: 520px; }
+#page-compte form + form { margin-top: 18px; }
+#page-compte .compte-message:focus { outline: none; }
+#page-compte details { padding: 12px 0; border-top: 1px solid var(--line); }
+#page-compte summary { cursor: pointer; font-weight: 600; color: var(--gold2); }
+#page-compte details > :nth-child(2) { margin-top: 14px; }
+fieldset { min-width: 0; margin: 18px 0 14px; padding: 0; border: 0; }
+legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
+.choix { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 8px; padding: 12px 14px; background: var(--surface2); border: 1px solid var(--line2); border-radius: 9px; cursor: pointer; }
+.choix:has(:checked) { background: var(--gold-bg); border-color: rgba(201, 162, 75, .55); }
+.choix:has(:disabled) { cursor: default; }
+.choix:has(:disabled) strong { color: var(--muted); }
+.choix input { flex: none; width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--gold); }
+.choix .discret { display: block; font-size: 13px; }
+#a-classer select { width: 100%; }
+.fiche { margin: 0 0 14px; }
+.fiche div { display: flex; flex-wrap: wrap; gap: 0 14px; padding: 8px 0; border-top: 1px solid var(--line); }
+.fiche dt { flex: 0 0 170px; color: var(--muted); }
+.fiche dd { flex: 1 1 200px; min-width: 0; margin: 0; font-weight: 600; }
+.avertissement { padding: 10px 14px; background: var(--gold-bg); border: 1px solid rgba(201, 162, 75, .55); border-radius: 9px; }
+.confirmation { padding: 12px 14px; background: var(--down-bg); border: 1px solid rgba(208, 87, 79, .35); border-radius: 9px; }
+.confirmation p { margin: 0 0 12px; }
+.confirmation p:last-child { margin-bottom: 0; }
+.confirmation p:focus { outline: none; }
+a.bouton { display: inline-flex; align-items: center; padding: 10px 16px; font: 600 14px/1.2 var(--sans); color: var(--text); text-decoration: none; background: var(--surface2); border: 1px solid var(--line2); border-radius: 9px; }
+a.bouton:hover { background: var(--surface3); border-color: var(--gold); }
+:is(#profil, #import, #protection) :is(ol, ul) { padding-left: 22px; }
+:is(#profil, #import, #protection) li { margin-bottom: 6px; }
+.possibilites th[scope="row"] { font-weight: 400; }
+.possibilites .non { color: var(--muted); }
+
 .appareils { list-style: none; margin: 0; padding: 0; }
 .appareils li { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--line); }
 .appareils li > span { flex: 1 1 240px; min-width: 0; }

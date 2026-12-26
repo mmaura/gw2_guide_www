@@ -1,5 +1,8 @@
 ---
 // Clé API du joueur : bouton et panneau présents sur chaque page, plus l'affichage de ses succès.
+// Le reste de la gestion du compte est dans src/pages/compte/.
+import Deconnexion from "./Deconnexion.astro";
+import { HISTORIQUE_API } from "../config.js";
 ---
 <div class="compte">
   <button type="button" class="bouton-icone" id="site-compte" aria-expanded="false" aria-controls="site-compte-panneau" aria-label="Compte Guild Wars 2" title="Compte Guild Wars 2">
@@ -17,10 +20,10 @@
     <div id="site-compte-connecte" hidden>
       <p>Compte : <strong data-nom="actuel"></strong><br><span class="discret" id="site-compte-date"></span></p>
       <p class="compte-boutons">
-        <button type="button" data-action="actualiser">Actualiser</button>
-        <button type="button" class="danger" data-action="effacer">Effacer la clé et les données</button>
+        <button type="button" data-action="actualiser">Actualiser les succès</button>
       </p>
     </div>
+    <p id="site-compte-session" hidden>Connecté : <strong></strong>. Aucune clé API dans ce navigateur.</p>
     <form id="site-compte-form" autocomplete="off">
       <label for="site-cle">Clé API Guild Wars 2</label>
       <div class="compte-saisie">
@@ -30,14 +33,16 @@
       <p class="discret" id="site-cle-aide">
         Elle affiche les succès obtenus dans les guides. Permissions nécessaires : <strong>account</strong> et <strong>progression</strong>.
         <a href="https://account.arena.net/applications" target="_blank" rel="noopener noreferrer">Créer une clé chez ArenaNet</a>.
-        La clé reste dans ce navigateur jusqu'à son effacement et n'est envoyée qu'à l'API officielle.
+        La clé reste dans ce navigateur jusqu'à la déconnexion et n'est envoyée qu'à l'API officielle.
       </p>
     </form>
+    <p class="compte-lien"><a href="/compte/">{HISTORIQUE_API ? "Gérer mon compte, ou se connecter avec une adresse mail" : "Gérer ma clé et mes données"}</a></p>
+    <Deconnexion />
   </div>
 </div>
 <script>
   import { etatSucces, MESSAGES } from "../lib/compte.js";
-  import { compte } from "../lib/compte-navigateur.js";
+  import { compte, historique } from "../lib/compte-navigateur.js";
   import { ajusterHauteur } from "../lib/panneaux.js";
 
   const $ = (id: string) => document.getElementById(id)!;
@@ -120,14 +125,17 @@
     $("site-compte-choix").hidden = !e.proposition;
     $("site-compte-connecte").hidden = !e.nom || !!e.proposition;
     formulaire.hidden = !!e.nom;
+    const session = e.nom ? null : historique?.session();
+    $("site-compte-session").hidden = !session;
+    $("site-compte-session").querySelector("strong")!.textContent = session?.compte ?? "";
     panneau.querySelectorAll('[data-nom="actuel"]').forEach((n) => (n.textContent = e.nom));
     panneau.querySelectorAll('[data-nom="propose"]').forEach((n) => (n.textContent = e.proposition));
     $("site-compte-date").textContent = e.succes
       ? `Succès lus le ${new Date(e.succes.date).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" })}`
       : "Succès pas encore lus";
     panneau.querySelectorAll<HTMLButtonElement>('[type="submit"], [data-action="actualiser"]').forEach((b) => (b.disabled = e.occupe));
-    bouton.classList.toggle("actif", !!e.nom);
-    const libelle = e.erreur && !e.occupe ? "Compte Guild Wars 2 : erreur" : e.nom ? "Compte Guild Wars 2 : clé enregistrée" : "Compte Guild Wars 2";
+    bouton.classList.toggle("actif", !!e.nom || !!session);
+    const libelle = e.erreur && !e.occupe ? "Compte Guild Wars 2 : erreur" : e.nom ? "Compte Guild Wars 2 : clé enregistrée" : session ? "Compte Guild Wars 2 : connecté" : "Compte Guild Wars 2";
     bouton.classList.toggle("alerte", !!e.erreur && !e.occupe);
     bouton.title = libelle;
     bouton.setAttribute("aria-label", libelle);
@@ -149,7 +157,6 @@
   panneau.addEventListener("click", (e) => {
     const action = (e.target as HTMLElement).closest<HTMLElement>("[data-action]")?.dataset.action;
     if (action === "actualiser") compte.actualiser(true);
-    if (action === "effacer") { compte.effacer(); saisie.focus({ preventScroll: true }); }
     if (action === "garder" || action === "remplacer") { compte.repondre(action === "remplacer"); bouton.focus({ preventScroll: true }); }
   });
   zone.addEventListener("keydown", (e) => {
@@ -159,17 +166,21 @@
   });
   document.addEventListener("pointerdown", (e) => { if (!panneau.hidden && !zone.contains(e.target as Node)) montrer(false); });
   addEventListener("resize", () => ajusterHauteur(panneau));
-  addEventListener("storage", (e) => { if (!e.key || e.key.startsWith("gw2-")) compte.signaler(); });
+  addEventListener("storage", (e) => {
+    // Sans nom, le stockage entier a été vidé : on s'est déconnecté dans un autre onglet.
+    if (e.key === null) compte.effacer(true);
+    else if (e.key.startsWith("gw2-")) compte.signaler();
+  });
 
   // Clé retirée de l'adresse par le script d'en-tête de Base.astro.
   const reprendre = async () => {
-    const cle = (window as any).cleRecue;
-    delete (window as any).cleRecue;
+    const cle = (window as any)["cle-recue"];
+    delete (window as any)["cle-recue"];
     if (cle === undefined) return;
     await compte.recevoir(cle);
     if (compte.etat().erreur) montrer(true);
   };
   addEventListener("cle-recue", reprendre);
-  if ((window as any).cleRecue === undefined) compte.actualiser();
+  if ((window as any)["cle-recue"] === undefined) compte.actualiser();
   else reprendre();
 </script>

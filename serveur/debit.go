@@ -10,13 +10,14 @@ import (
 	"time"
 )
 
-// limites : une réserve d'une minute de demandes par clé (jeton ou adresse),
-// qui se remplit en continu. Propre à chaque exemplaire du serveur, remise à
+// limites : une réserve de « nombre » demandes par clé (jeton ou adresse), qui
+// se remplit en continu sur « periode », une minute si elle est nulle. Propre à chaque exemplaire du serveur, remise à
 // zéro au redémarrage.
 type limites struct {
 	sync.Mutex
-	parMinute int
-	reserves  map[string]reserve
+	nombre   int
+	periode  time.Duration
+	reserves map[string]reserve
 }
 
 type reserve struct {
@@ -31,25 +32,29 @@ func (l *limites) prendre(cle string, t time.Time) time.Duration {
 	if l.reserves == nil {
 		l.reserves = map[string]reserve{}
 	}
-	if len(l.reserves) > 10_000 { // après une minute, une réserve est pleine : l'oublier ne change rien
+	periode := l.periode
+	if periode == 0 {
+		periode = time.Minute
+	}
+	if len(l.reserves) > 10_000 { // après une période, une réserve est pleine : l'oublier ne change rien
 		for c, r := range l.reserves {
-			if t.Sub(r.vue) > time.Minute {
+			if t.Sub(r.vue) > periode {
 				delete(l.reserves, c)
 			}
 		}
 	}
-	plein := float64(l.parMinute)
+	plein := float64(l.nombre)
 	r, connu := l.reserves[cle]
 	if !connu {
 		r = reserve{plein, t}
 	}
-	r.reste = min(plein, r.reste+t.Sub(r.vue).Minutes()*plein)
+	r.reste = min(plein, r.reste+t.Sub(r.vue).Seconds()/periode.Seconds()*plein)
 	r.vue = t
 	attente := time.Duration(0)
 	if r.reste >= 1 {
 		r.reste--
 	} else {
-		attente = time.Duration((1 - r.reste) / plein * float64(time.Minute))
+		attente = time.Duration((1 - r.reste) / plein * float64(periode))
 	}
 	l.reserves[cle] = r
 	return attente
@@ -65,7 +70,7 @@ func (a *API) permis(w http.ResponseWriter, l *limites, cle string) bool {
 	return false
 }
 
-// limite protège les routes sans jeton, par adresse IP.
+// limite protège par adresse IP les routes sans jeton ou coûteuses.
 func (a *API) limite(suite http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if a.permis(w, &a.limiteIP, adresseClient(r, a.config.Proxys)) {

@@ -169,7 +169,7 @@ impl App {
                     Avancement::Erreur(e) => v.erreur = e.clone(),
                 }
                 if v.erreur.is_empty() && !v.en_echange && Instant::now() >= d.fin {
-                    v.erreur = "La demande a expiré : le code ne vaut que 2 minutes. Recommencer depuis la page Historique du site.".into();
+                    v.erreur = "La demande a expiré : le code ne vaut que 2 minutes. Recommencer depuis la page « Mon compte » du site.".into();
                 }
                 v
             }),

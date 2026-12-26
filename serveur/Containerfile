@@ -26,7 +26,7 @@ RUN mkdir -p /donnees /home/app/.local/share /home/app/.config \
  && chown -R app:app /donnees /home/app
 COPY --from=ei /ei /opt/ei
 COPY --from=construction /historique /usr/local/bin/historique
-ENV HOME=/home/app HISTORIQUE_DONNEES=/donnees HISTORIQUE_ECOUTE=0.0.0.0:8787
+ENV HOME=/home/app DONNEES=/donnees ECOUTE=0.0.0.0:8787
 USER app
 VOLUME /donnees
 EXPOSE 8787

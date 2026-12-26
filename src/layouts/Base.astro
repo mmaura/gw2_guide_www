@@ -21,17 +21,20 @@ const { titre, description, motsCles, credits = true } = Astro.props;
     <meta name="author" content="mmaura">
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <script is:inline>
-      // Avant tout le reste : une clé reçue par « #cle=… » quitte l'adresse. Compte.astro la reprend.
+      // Avant tout le reste : une clé (« #cle=… ») ou un lien reçu par mail (« #lien=… ») quitte
+      // l'adresse. Compte.astro et la page compte les reprennent.
       document.documentElement.classList.add("js");
       (() => {
         const lire = () => {
-          const m = /[#&]cle=([^&]*)/i.exec(location.hash);
-          if (!m) return;
+          const recus = [...location.hash.matchAll(/[#&](cle|lien)=([^&]*)/gi)];
+          if (!recus.length) return;
           history.replaceState(history.state, "", location.pathname + location.search);
-          let cle = m[1];
-          try { cle = decodeURIComponent(cle); } catch {}
-          window.cleRecue = cle;
-          dispatchEvent(new Event("cle-recue"));
+          for (let [, nom, valeur] of recus) {
+            try { valeur = decodeURIComponent(valeur); } catch {}
+            nom = nom.toLowerCase() === "cle" ? "cle-recue" : "lien-recu";
+            window[nom] = valeur;
+            dispatchEvent(new Event(nom));
+          }
         };
         lire();
         addEventListener("hashchange", lire);

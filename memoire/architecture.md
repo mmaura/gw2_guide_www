@@ -33,13 +33,13 @@ Astro 7, site statique. Commandes :
 | `GUIDES_DIR=../gw2_guides npm run dev` | prévisualisation d'une copie locale des guides |
 | `npm run verifier-succes` | compare les succès des `donnees.json` à l'API officielle, hors génération |
 | `npm run maitrises` | met à jour `src/data/maitrises.json` depuis l'API, hors génération |
-| `npm test` | teste les modules de compte et d'historique |
-| `PUBLIC_HISTORIQUE_API=https://… npm run build` | génère le site avec la fonction Historique ouverte ; sans la variable, elle reste « à venir » |
+| `npm test` | teste les modules de compte, de session et de chiffrement |
+| `PUBLIC_API=https://… npm run build` | génère le site avec la fonction Historique et les comptes ouverts ; sans la variable, elle reste « à venir » |
 | `npm run build` | génère `dist/`, puis contrôle liens et ancres (`scripts/verifier.mjs`) |
 
 - **Ajouter une fonction** : une entrée dans `src/fonctions.js` (accueil et menu en dépendent), ses pages dans `src/pages/<id>/`, ses textes dans `src/pages/recherche.json.js`.
 - **Recherche** : champ présent sur chaque page (`src/components/Recherche.astro`), résultats en surimpression, pas de page dédiée. `?q=…` sur n'importe quelle page lance la recherche. En iframe, une page courte s'agrandit tant que le panneau est ouvert.
-- **Compte du joueur** : clé API et succès, dans le socle commun (`src/lib/compte.js`, `src/components/Compte.astro`), voir [compte-api.md](compte-api.md). `#cle=…` est accepté sur n'importe quelle page.
+- **Compte du joueur** : clé API et succès, dans le socle commun (`src/lib/compte.js`, `src/components/Compte.astro`), voir [compte-api.md](compte-api.md). `#cle=…` est accepté sur n'importe quelle page. La page `/compte/` fait partie du socle, pas du registre des fonctions ; `#lien=…` (mail) n'agit que là, mais il est retiré de l'adresse partout.
 - **Panneaux en surimpression** : passer par `src/lib/panneaux.js`, qui agrandit une page courte en iframe.
 - **Illustrations** : `src/lib/illustrations.js` choisit les images d'après leur nom (`banniere-*`, `vignette-<boss>*`, puis `portrait-*`, `capture-*`) et `sharp` les réduit en WebP sous `/illustrations/`. Sans image, la page garde un titre simple et la carte affiche l'initiale du boss.
 - **Iframe** : hôtes autorisés dans `src/config.js`, à garder identiques à l'en-tête du serveur. En iframe, l'en-tête du site est masqué ; restent le fil d'Ariane et les crédits.

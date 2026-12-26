@@ -1,0 +1,61 @@
+---
+// Bouton « Se déconnecter » : ferme la session et vide le navigateur. La confirmation est dans la
+// page, car confirm() est bloqué dans certaines iframes.
+---
+<div class="deconnexion">
+  <p class="compte-message" role="status"></p>
+  <button type="button" class="danger" data-deconnexion="demander" hidden>Se déconnecter</button>
+  <div class="confirmation" role="group" aria-label="Confirmer la déconnexion" hidden>
+    <p tabindex="-1"></p>
+    <p class="compte-boutons">
+      <button type="button" class="danger" data-deconnexion="confirmer">Effacer et se déconnecter</button>
+      <button type="button" data-deconnexion="annuler">Annuler</button>
+    </p>
+  </div>
+</div>
+<script>
+  import { compte, historique } from "../lib/compte-navigateur.js";
+  import { ajusterHauteur } from "../lib/panneaux.js";
+
+  for (const zone of document.querySelectorAll<HTMLElement>(".deconnexion")) {
+    const [message, texte] = zone.querySelectorAll("p");
+    const demander = zone.querySelector<HTMLButtonElement>('[data-deconnexion="demander"]')!;
+    const confirmation = zone.querySelector<HTMLElement>(".confirmation")!;
+    const confirmer = (visible: boolean) => {
+      confirmation.hidden = !visible;
+      afficher();
+    };
+    function afficher() {
+      const ouvert = !!compte.etat().nom || !!historique?.session();
+      if (!ouvert) confirmation.hidden = true;
+      else message.textContent = "";
+      demander.hidden = !ouvert || !confirmation.hidden;
+      ajusterHauteur();
+    }
+    async function deconnecter() {
+      const fermee = historique ? await historique.deconnecter() : (compte.effacer(), true);
+      // Sans réponse du serveur, le navigateur est vidé quand même : le dire, sans laisser croire que tout est fermé.
+      message.textContent = fermee
+        ? "Déconnecté. Toutes les données du site ont été effacées de ce navigateur."
+        : "Les données de ce navigateur sont effacées, mais le serveur n'a pas répondu : la session s'y fermera seule, 30 jours au plus après son ouverture.";
+      ajusterHauteur();
+    }
+    zone.addEventListener("click", async (e) => {
+      const action = (e.target as HTMLElement).closest<HTMLElement>("[data-deconnexion]")?.dataset.deconnexion;
+      if (action === "annuler") { confirmer(false); demander.focus({ preventScroll: true }); }
+      if (action === "confirmer") deconnecter();
+      if (action !== "demander") return;
+      demander.disabled = true;
+      const garde = !compte.etat().nom || (await historique?.cleGardee());
+      demander.disabled = false;
+      if (garde) return deconnecter();
+      if (!compte.etat().nom) return afficher();
+      texte.textContent = compte.etat().coffre
+        ? "Le serveur n'a pas confirmé qu'il garde votre clé API. Elle va être effacée de ce navigateur : il faudra peut-être la saisir de nouveau."
+        : "Votre clé API n'est gardée que dans ce navigateur. Elle va être effacée : il faudra la saisir de nouveau.";
+      confirmer(true);
+      texte.focus({ preventScroll: true });
+    });
+    compte.abonner(afficher);
+  }
+</script>

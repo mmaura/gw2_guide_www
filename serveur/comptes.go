@@ -1,11 +1,11 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -15,7 +15,7 @@ import (
 )
 
 // Connexion d'un joueur depuis le site et association de ses appareils.
-// Contrat complet : memoire/historique.md.
+// Contrats : memoire/historique.md et memoire/compte-utilisateur.md.
 
 const (
 	dureeDefi = 5 * time.Minute
@@ -30,10 +30,6 @@ func lireJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 		return false
 	}
 	return true
-}
-
-func (a *API) guildeAdmise(guildes []string) bool {
-	return slices.ContainsFunc(guildes, func(g string) bool { return slices.Contains(a.config.Guildes, strings.ToUpper(g)) })
 }
 
 func (a *API) ouverte(w http.ResponseWriter) bool {
@@ -55,6 +51,10 @@ func (a *API) defi(w http.ResponseWriter, r *http.Request) {
 	expire := time.Now().Add(dureeDefi).Truncate(time.Second)
 	_, err := a.base.Exec(r.Context(), "DELETE FROM defis WHERE expire_le < now()")
 	if err == nil {
+		// Les adresses jamais confirmées ne restent pas en base.
+		_, err = a.base.Exec(r.Context(), "DELETE FROM liens WHERE expire_le < now()")
+	}
+	if err == nil {
 		_, err = a.base.Exec(r.Context(), "INSERT INTO defis (empreinte, expire_le) VALUES ($1, $2)", empreinte(defi), expire)
 	}
 	if err != nil {
@@ -64,7 +64,9 @@ func (a *API) defi(w http.ResponseWriter, r *http.Request) {
 	repondre(w, http.StatusOK, map[string]any{"defi": defi, "permissions": []string{"account"}, "urls": urlsDefi(defi), "expire_le": date(expire)})
 }
 
-func (a *API) connexion(w http.ResponseWriter, r *http.Request) {
+// prouver contrôle la sous-clé reçue et rend le compte GW2 du joueur. En cas de
+// refus, la réponse est déjà faite.
+func (a *API) prouver(w http.ResponseWriter, r *http.Request) (c compteGW2, ok bool) {
 	var q struct {
 		Defi    string `json:"defi"`
 		SousCle string `json:"sous_cle"`
@@ -73,11 +75,11 @@ func (a *API) connexion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	refus := func() {
+	refuser := func() {
 		erreurCode(w, http.StatusForbidden, "sous_cle", "sous-clé refusée : elle doit répondre au défi, avec la seule permission account")
 	}
 	if len(q.SousCle) > 4096 || !formatSousCle.MatchString(q.SousCle) {
-		refus()
+		refuser()
 		return
 	}
 	// Le défi est consommé avant tout appel : il ne sert qu'une fois, même si
@@ -94,55 +96,71 @@ func (a *API) connexion(w http.ResponseWriter, r *http.Request) {
 	if !a.permis(w, &a.limiteGW2, "") {
 		return
 	}
-	c, err := a.gw2.verifier(ctx, q.SousCle, q.Defi, cree, expire)
+	c, err = a.gw2.verifier(ctx, q.SousCle, q.Defi, cree, expire)
 	switch {
 	case errors.Is(err, errSousCle):
-		refus()
-		return
+		refuser()
 	case errors.Is(err, errGW2):
 		slog.Warn("API GW2", "erreur", err)
 		erreurCode(w, http.StatusBadGateway, "gw2", errGW2.Error())
-		return
 	case err != nil:
 		a.interne(w, r, err)
+	}
+	return c, err == nil
+}
+
+// enregistrerCompte crée le compte ou met à jour son nom.
+func enregistrerCompte(ctx context.Context, tx pgx.Tx, c compteGW2) (id int64, err error) {
+	// Un nom libéré par un changement de nom peut être repris par un autre.
+	if _, err = tx.Exec(ctx, "UPDATE comptes SET nom = NULL WHERE nom = $1 AND gw2_id <> $2", c.Nom, c.ID); err != nil {
 		return
 	}
-	if !a.guildeAdmise(*c.Guildes) {
-		// Départ de la guilde constaté : ses accès s'arrêtent, appareils compris.
-		if _, err := a.base.Exec(ctx, `UPDATE jetons SET revoque_le = now() WHERE revoque_le IS NULL
-			AND compte_id = (SELECT id FROM comptes WHERE gw2_id = $1)`, c.ID); err != nil {
-			a.interne(w, r, err)
-			return
-		}
-		erreurCode(w, http.StatusForbidden, "guilde", "ce compte n'est pas membre de la guilde")
+	err = tx.QueryRow(ctx, `INSERT INTO comptes (gw2_id, nom, verifie_le) VALUES ($1, $2, now())
+		ON CONFLICT (gw2_id) DO UPDATE SET nom = excluded.nom RETURNING id`, c.ID, c.Nom).Scan(&id)
+	return
+}
+
+func (a *API) connexion(w http.ResponseWriter, r *http.Request) {
+	g, ok := a.prouver(w, r)
+	if !ok {
 		return
 	}
-	var j Jeton
-	var clair string
-	err = pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
-		// Un nom libéré par un changement de nom peut être repris par un autre.
-		if _, err := tx.Exec(ctx, "UPDATE comptes SET nom = NULL WHERE nom = $1 AND gw2_id <> $2", c.Nom, c.ID); err != nil {
+	ctx, guildes := r.Context(), a.admises(*g.Guildes)
+	var s sessionOuverte
+	err := pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
+		if len(guildes) == 0 {
+			// Départ constaté pour un compte connu ; un inconnu n'est pas enregistré.
+			var id int64
+			err := tx.QueryRow(ctx, "SELECT id FROM comptes WHERE gw2_id = $1 FOR UPDATE", g.ID).Scan(&id)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			} else if err != nil {
+				return err
+			}
+			return a.enregistrerGuildes(ctx, tx, id, nil)
+		}
+		id, err := enregistrerCompte(ctx, tx, g)
+		if err != nil {
 			return err
 		}
-		var id int64
-		if err := tx.QueryRow(ctx, `INSERT INTO comptes (gw2_id, nom, verifie_le) VALUES ($1, $2, now())
-			ON CONFLICT (gw2_id) DO UPDATE SET nom = excluded.nom, verifie_le = now() RETURNING id`, c.ID, c.Nom).Scan(&id); err != nil {
+		if err := a.enregistrerGuildes(ctx, tx, id, guildes); err != nil {
 			return err
 		}
-		// Appartenance vérifiée : les appareils encore actifs sont prolongés.
-		if _, err := tx.Exec(ctx, "UPDATE jetons SET expire_le = $2 WHERE compte_id = $1 AND genre = 'appareil' AND "+jetonActif,
-			id, time.Now().Add(a.config.DureeAppareil)); err != nil {
+		c, err := verrouiller(ctx, tx, id)
+		if err != nil {
 			return err
 		}
-		var err error
-		j, clair, err = creerJeton(ctx, tx, "site", &id, "Site web", a.config.DureeSite)
+		s, err = a.ouvrirSession(ctx, tx, "cle", c)
 		return err
 	})
+	if err == nil && len(guildes) == 0 {
+		err = errGuilde
+	}
 	if err != nil {
-		a.interne(w, r, err)
+		a.echec(w, r, err)
 		return
 	}
-	repondre(w, http.StatusCreated, map[string]any{"jeton": clair, "id": j.ID, "compte": c.Nom, "portees": j.Portees, "expire_le": dateOuNul(j.ExpireLe)})
+	repondre(w, http.StatusCreated, s)
 }
 
 type jetonAffiche struct {
@@ -155,6 +173,7 @@ type jetonAffiche struct {
 	Actuel   bool    `json:"actuel"`
 }
 
+// jetons et revoquer : une session par clé ne voit et ne ferme qu'elle-même.
 func (a *API) jetons(w http.ResponseWriter, r *http.Request) {
 	j := jetonDe(r)
 	liste, err := lister(r.Context(), a.base, func(l ligne) (v jetonAffiche, err error) {
@@ -163,7 +182,8 @@ func (a *API) jetons(w http.ResponseWriter, r *http.Request) {
 		err = l.Scan(&v.ID, &v.Genre, &v.Nom, &cree, &expire, &vu)
 		v.CreeLe, v.ExpireLe, v.VuLe, v.Actuel = date(cree), dateOuNul(expire), dateOuNul(vu), v.ID == j.ID
 		return
-	}, "SELECT id, genre, nom, cree_le, expire_le, vu_le FROM jetons WHERE compte_id = $1 AND "+jetonActif+" ORDER BY id", j.Compte)
+	}, `SELECT id, CASE WHEN genre = 'appareil' THEN genre ELSE 'site' END, nom, cree_le, expire_le, vu_le
+		FROM jetons WHERE compte_id = $1 AND ($2 OR id = $3) AND `+jetonActif+" ORDER BY id", j.Compte, j.permet(gestion), j.ID)
 	if err != nil {
 		a.interne(w, r, err)
 		return
@@ -172,8 +192,9 @@ func (a *API) jetons(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) revoquer(w http.ResponseWriter, r *http.Request) {
-	res, err := a.base.Exec(r.Context(), "UPDATE jetons SET revoque_le = now() WHERE id = $1 AND compte_id = $2 AND revoque_le IS NULL",
-		identifiant(r), jetonDe(r).Compte)
+	j := jetonDe(r)
+	res, err := a.base.Exec(r.Context(), "UPDATE jetons SET revoque_le = now() WHERE id = $1 AND compte_id = $2 AND ($3 OR id = $4) AND revoque_le IS NULL",
+		identifiant(r), j.Compte, j.permet(gestion), j.ID)
 	if err != nil {
 		a.interne(w, r, err)
 	} else if res.RowsAffected() == 0 {
@@ -184,6 +205,11 @@ func (a *API) revoquer(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) associer(w http.ResponseWriter, r *http.Request) {
+	// Sans guilde admise, l'appareil ne pourrait rien envoyer.
+	if err := a.peutEnvoyer(r.Context(), jetonDe(r)); err != nil {
+		a.echec(w, r, err)
+		return
+	}
 	code := secret("")
 	expire := time.Now().Add(dureeCode)
 	_, err := a.base.Exec(r.Context(), "DELETE FROM codes WHERE expire_le < now()")

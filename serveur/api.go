@@ -29,29 +29,53 @@ type API struct {
 	file   *Convertisseur
 	gw2    *clientGW2
 
-	limiteEnvois, limiteIP, limiteGW2 limites
+	limiteEnvois, limiteIP, limiteGW2                        limites
+	limiteConnexions, limiteCourriels, limiteCourrielsCompte limites
+	preuves                                                  *preuves
+	facteur                                                  *facteur
+	http.Handler
 }
 
-func nouvelleAPI(b *Base, c Config, f *Convertisseur) http.Handler {
-	a := &API{base: b, config: c, file: f, gw2: nouveauClientGW2(c.APIGW2)}
-	a.limiteEnvois.parMinute = c.EnvoisParMin
-	a.limiteIP.parMinute = c.DemandesParIP
+func nouvelleAPI(b *Base, c Config, f *Convertisseur) *API {
+	a := &API{base: b, config: c, file: f, gw2: nouveauClientGW2(c.APIGW2),
+		preuves: nouvellesPreuves(), facteur: nouveauFacteur(c.SMTP)}
+	a.limiteEnvois.nombre = c.EnvoisParMin
+	a.limiteIP.nombre = c.DemandesParIP
 	// L'API officielle admet 300 demandes par minute et par IP ; une connexion en fait deux.
-	a.limiteGW2.parMinute = 100
+	a.limiteGW2.nombre = 100
+	a.limiteConnexions.nombre = 10 // par adresse mail ou par compte
+	a.limiteCourriels.nombre, a.limiteCourriels.periode = 3, 15*time.Minute
+	// Un compte ne sert pas à écrire à beaucoup d'adresses.
+	a.limiteCourrielsCompte.nombre, a.limiteCourrielsCompte.periode = 5, time.Hour
 	m := http.NewServeMux()
 	m.HandleFunc("GET /api/sante", a.sante)
 	m.HandleFunc("POST /api/logs", a.protege(envoi, a.envoyer))
-	m.HandleFunc("GET /api/logs/{id}", a.protege(envoi, a.log))
+	m.HandleFunc("GET /api/logs/{id}", a.protege(suivi, a.log))
 	m.HandleFunc("GET /api/combats", a.protege(lecture, a.combats))
 	m.HandleFunc("GET /api/combats/{id}", a.protege(lecture, a.combat))
 	m.HandleFunc("POST /api/defis", a.limite(a.defi))
 	m.HandleFunc("POST /api/connexions", a.limite(a.connexion))
-	m.HandleFunc("GET /api/jetons", a.protege(gestion, a.jetons))
-	m.HandleFunc("DELETE /api/jetons/{id}", a.protege(gestion, a.revoquer))
+	m.HandleFunc("GET /api/jetons", a.protege(session, a.jetons))
+	m.HandleFunc("DELETE /api/jetons/{id}", a.protege(session, a.revoquer))
 	m.HandleFunc("POST /api/associations", a.protege(gestion, a.limite(a.associer)))
 	m.HandleFunc("POST /api/associations/apercu", a.limite(a.apercu))
 	m.HandleFunc("POST /api/associations/echange", a.limite(a.echanger))
-	return a.commun(m)
+	m.HandleFunc("POST /api/appartenance", a.protege(gestion, a.limite(a.appartenance)))
+	m.HandleFunc("GET /api/compte", a.protege(session, a.profil))
+	m.HandleFunc("POST /api/courriels", a.protege(session, a.limite(a.demanderCompte)))
+	m.HandleFunc("POST /api/courriels/apercu", a.limite(a.apercuLien))
+	m.HandleFunc("POST /api/courriels/confirmer", a.limite(a.confirmer))
+	m.HandleFunc("POST /api/sessions", a.limite(a.entrer))
+	m.HandleFunc("POST /api/oublis", a.limite(a.oublier))
+	m.HandleFunc("PUT /api/mot-de-passe", a.protege(gestion, a.limite(a.changerMotDePasse)))
+	m.HandleFunc("GET /api/coffre", a.protege(gestion, a.lireCoffre))
+	m.HandleFunc("PUT /api/coffre", a.protege(gestion, a.ecrireCoffre))
+	m.HandleFunc("DELETE /api/coffre", a.protege(gestion, a.effacerCoffre))
+	m.HandleFunc("POST /api/compte/suppression", a.protege(gestion, a.limite(a.supprimer)))
+	m.HandleFunc("GET /api/classements", a.protege(gestion, a.classements))
+	m.HandleFunc("POST /api/classements", a.protege(gestion, a.classer))
+	a.Handler = a.commun(m)
+	return a
 }
 
 func repondre(w http.ResponseWriter, code int, v any) {
@@ -74,6 +98,29 @@ func (a *API) interne(w http.ResponseWriter, r *http.Request, err error) {
 		slog.Error("requête", "chemin", r.URL.Path, "erreur", err)
 	}
 	erreur(w, http.StatusInternalServerError, "erreur interne")
+}
+
+// refus est une erreur à dire telle quelle au client.
+type refus struct {
+	statut       int
+	nom, message string
+}
+
+func (e refus) Error() string { return e.message }
+
+var errJeton = refus{http.StatusUnauthorized, "jeton", "jeton absent, inconnu, expiré ou révoqué"}
+
+// echec répond à une erreur : refus prévu, ou erreur interne à journaliser.
+func (a *API) echec(w http.ResponseWriter, r *http.Request, err error) {
+	var e refus
+	if !errors.As(err, &e) {
+		a.interne(w, r, err)
+		return
+	}
+	if e.statut == http.StatusUnauthorized {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+	}
+	erreurCode(w, e.statut, e.nom, e.message)
 }
 
 type reponse struct {
@@ -103,7 +150,7 @@ func (a *API) commun(suite http.Handler) http.Handler {
 		}
 		if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
 			if permise {
-				h.Set("Access-Control-Allow-Methods", "GET, POST, DELETE")
+				h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE")
 				h.Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
 				h.Set("Access-Control-Max-Age", "600")
 			}
@@ -123,7 +170,7 @@ type cleJeton struct{}
 
 func jetonDe(r *http.Request) Jeton { return r.Context().Value(cleJeton{}).(Jeton) }
 
-func (a *API) protege(portee string, suite http.HandlerFunc) http.HandlerFunc {
+func (a *API) protege(acces string, suite http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		type_, clair, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 		var j Jeton
@@ -136,11 +183,10 @@ func (a *API) protege(portee string, suite http.HandlerFunc) http.HandlerFunc {
 			}
 		}
 		if !valide {
-			w.Header().Set("WWW-Authenticate", "Bearer")
-			erreurCode(w, http.StatusUnauthorized, "jeton", "jeton absent, inconnu, expiré ou révoqué")
+			a.echec(w, r, errJeton)
 			return
 		}
-		if !slices.Contains(j.Portees, portee) {
+		if !j.permet(acces) {
 			erreurCode(w, http.StatusForbidden, "portee", "ce jeton ne permet pas cette action")
 			return
 		}
@@ -163,6 +209,10 @@ func (a *API) sante(w http.ResponseWriter, r *http.Request) {
 func (a *API) envoyer(w http.ResponseWriter, r *http.Request) {
 	jeton := jetonDe(r).ID
 	if !a.permis(w, &a.limiteEnvois, strconv.FormatInt(jeton, 10)) {
+		return
+	}
+	if err := a.peutEnvoyer(r.Context(), jetonDe(r)); err != nil {
+		a.echec(w, r, err)
 		return
 	}
 	if r.ContentLength > a.config.TailleMax {
@@ -215,30 +265,42 @@ func (a *API) envoyer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var id int64
-	err = a.base.QueryRow(r.Context(), `INSERT INTO logs (sha256, chemin, taille, jeton_id)
-		VALUES ($1, $2, $3, $4) ON CONFLICT (sha256) DO NOTHING RETURNING id`,
-		sha, chemin, taille, jeton).Scan(&id)
+	err = pgx.BeginFunc(r.Context(), a.base, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(r.Context(), `INSERT INTO logs (sha256, chemin, taille, jeton_id)
+			VALUES ($1, $2, $3, $4) ON CONFLICT (sha256) DO NOTHING RETURNING id`,
+			sha, chemin, taille, jeton).Scan(&id); err != nil {
+			return err
+		}
+		return a.noterEnvoi(r.Context(), tx, id, jetonDe(r))
+	})
 	if errors.Is(err, pgx.ErrNoRows) { // même log envoyé deux fois en même temps
 		if !a.dejaRecu(w, r, sha) {
 			a.interne(w, r, errors.New("log en double introuvable"))
 		}
 		return
 	} else if err != nil {
-		a.interne(w, r, err)
+		a.echec(w, r, err)
 		return
 	}
 	a.file.Reveiller()
 	repondre(w, http.StatusAccepted, map[string]any{"id": id, "etat": enAttente, "doublon": false})
 }
 
+// dejaRecu répond si ce fichier est connu, après avoir noté ce nouvel envoi :
+// le combat peut ainsi appartenir aussi à la guilde de ce joueur.
 func (a *API) dejaRecu(w http.ResponseWriter, r *http.Request, sha string) bool {
 	var id int64
 	var etat string
-	err := a.base.QueryRow(r.Context(), "SELECT id, etat FROM logs WHERE sha256 = $1", sha).Scan(&id, &etat)
+	err := pgx.BeginFunc(r.Context(), a.base, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(r.Context(), "SELECT id, etat FROM logs WHERE sha256 = $1", sha).Scan(&id, &etat); err != nil {
+			return err
+		}
+		return a.noterEnvoi(r.Context(), tx, id, jetonDe(r))
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false
 	} else if err != nil {
-		a.interne(w, r, err)
+		a.echec(w, r, err)
 		return true
 	}
 	repondre(w, http.StatusOK, map[string]any{"id": id, "etat": etat, "doublon": true})
@@ -254,11 +316,21 @@ func (a *API) log(w http.ResponseWriter, r *http.Request) {
 		Erreur   string `json:"erreur,omitempty"`
 		CombatID *int64 `json:"combat_id"`
 	}
-	// Sans la lecture, un jeton ne suit que les logs qu'il a envoyés.
+	// Un appareil ne suit que les logs qu'il a envoyés. Une session du site voit
+	// ceux de son compte et ceux des combats qu'elle peut lire.
 	j := jetonDe(r)
+	guildes, err := a.guildesLisibles(r.Context(), j)
+	if err != nil && !errors.As(err, new(refus)) {
+		a.interne(w, r, err)
+		return
+	}
 	var recu time.Time
-	err := a.base.QueryRow(r.Context(), `SELECT id, etat, recu_le, essais, erreur, combat_id FROM logs
-		WHERE id = $1 AND ($2 OR jeton_id = $3)`, identifiant(r), slices.Contains(j.Portees, lecture), j.ID).Scan(&l.ID, &l.Etat, &recu, &l.Essais, &l.Erreur, &l.CombatID)
+	err = a.base.QueryRow(r.Context(), `SELECT id, etat, recu_le, essais, erreur, combat_id FROM logs
+		WHERE id = $1 AND ($2 OR jeton_id = $3 OR $4 AND (
+			EXISTS (SELECT 1 FROM envois WHERE log_id = logs.id AND compte_id = $5)
+			OR EXISTS (SELECT 1 FROM combats WHERE combats.id = logs.combat_id AND `+combatVisible(6)+`)))`,
+		identifiant(r), j.Compte == nil, j.ID, j.duSite(), j.Compte, guildes).
+		Scan(&l.ID, &l.Etat, &recu, &l.Essais, &l.Erreur, &l.CombatID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		erreur(w, http.StatusNotFound, "log inconnu")
 		return
@@ -278,7 +350,15 @@ func identifiant(r *http.Request) int64 {
 
 func (a *API) combat(w http.ResponseWriter, r *http.Request) {
 	ctx, id := r.Context(), identifiant(r)
-	c, err := lireCombat(a.base.QueryRow(ctx, "SELECT "+colonnesCombat+" FROM combats WHERE id = $1", id))
+	j := jetonDe(r)
+	guildes, err := a.guildesLisibles(ctx, j)
+	if err != nil {
+		a.echec(w, r, err)
+		return
+	}
+	// Un combat interdit répond comme un combat inconnu.
+	c, err := lireCombat(a.base.QueryRow(ctx, "SELECT "+colonnesCombat+" FROM combats WHERE id = $1 AND ($2 OR "+combatVisible(3)+")",
+		id, j.Compte == nil, guildes))
 	if errors.Is(err, pgx.ErrNoRows) {
 		erreur(w, http.StatusNotFound, "combat inconnu")
 		return
@@ -325,6 +405,15 @@ func (a *API) combats(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		erreur(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if j := jetonDe(r); j.Compte != nil {
+		guildes, err := a.guildesLisibles(r.Context(), j)
+		if err != nil {
+			a.echec(w, r, err)
+			return
+		}
+		args = append(args, guildes)
+		condition += " AND " + combatVisible(len(args))
 	}
 	var total int
 	if err := a.base.QueryRow(r.Context(), "SELECT count(*) FROM combats WHERE "+condition, args...).Scan(&total); err != nil {

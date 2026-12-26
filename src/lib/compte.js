@@ -17,18 +17,23 @@ export const MESSAGES = {
   debit: "Trop de demandes à l'API. Réessayer dans une minute.",
   api: "L'API de Guild Wars 2 ne répond pas. Réessayer plus tard.",
   horsligne: "Pas de connexion à Internet.",
+  autre_compte: "Cette clé et la session ouverte ici sont celles de deux comptes Guild Wars 2 différents. Se déconnecter, puis recommencer.",
 };
 export class Echec extends Error {
   constructor(code) { super(code); this.code = code; }
 }
 
 // Le stockage peut être bloqué, surtout dans une iframe : les données restent alors en mémoire.
-export function ouvrir(stockage) {
+// « deSession » : second stockage, seulement vidé.
+export function ouvrir(stockage, deSession = () => null) {
   const memoire = new Map();
   let bloque = false;
+  let epoque = 0;
   const essayer = (f) => { try { return f(stockage()); } catch { bloque = true; return undefined; } };
   return {
     get bloque() { return bloque; },
+    // Change à chaque vidage : une réponse arrivée après une déconnexion ne doit plus rien écrire.
+    get epoque() { return epoque; },
     lire(nom) {
       const v = memoire.get(nom) ?? essayer((s) => s.getItem(nom));
       try { return v ? JSON.parse(v) : null; } catch { return null; }
@@ -39,6 +44,13 @@ export function ouvrir(stockage) {
       essayer((s) => { s.setItem(nom, v); memoire.delete(nom); });
     },
     effacer(nom) { memoire.delete(nom); essayer((s) => s.removeItem(nom)); },
+    // « ailleurs » : un autre onglet vient de vider le stockage commun, il ne reste que ce qui est propre à celui-ci.
+    vider(ailleurs = false) {
+      epoque++;
+      memoire.clear();
+      if (!ailleurs) essayer((s) => s.clear());
+      try { deSession()?.clear(); } catch {}
+    },
   };
 }
 
@@ -51,6 +63,11 @@ export function creerCompte({ fetch, stockage, magasin = ouvrir(stockage), maint
   let proposition = null;
   let lien = false; // l'erreur concerne une clé reçue par l'adresse, pas la clé enregistrée
   const prevenir = () => abonnes.forEach((f) => f());
+  // Une session par mot de passe désigne un compte à elle seule : aucune clé d'un autre compte à côté.
+  const etranger = (nom) => {
+    const h = s.lire(HISTORIQUE);
+    return h?.connexion === "mot_de_passe" && Date.parse(h.expire_le) > maintenant() && h.compte !== nom;
+  };
 
   async function appeler(chemin, cle, parametres = {}) {
     let r, corps;
@@ -82,7 +99,7 @@ export function creerCompte({ fetch, stockage, magasin = ouvrir(stockage), maint
   async function lireSucces(cle, nom, monTour) {
     const liste = await appeler("account/achievements", cle);
     if (!Array.isArray(liste)) throw new Echec("api");
-    if (monTour !== tour) return;
+    if (monTour !== tour || s.lire(CLE)?.cle !== cle) return;
     const faits = [];
     const encours = {};
     for (const a of liste) {
@@ -109,11 +126,14 @@ export function creerCompte({ fetch, stockage, magasin = ouvrir(stockage), maint
     prevenir();
   }
 
-  async function adopter(cle, nom, monTour) {
+  // « coffre » : le serveur garde aussi cette clé, chiffrée.
+  async function adopter(cle, nom, monTour, coffre = false) {
     if (monTour !== tour) return;
+    if (etranger(nom)) throw new Echec("autre_compte");
     s.effacer(SUCCES);
-    if (s.lire(CLE)?.nom !== nom) s.effacer(HISTORIQUE);
-    s.ecrire(CLE, { cle, nom });
+    // Sans clé enregistrée, la session par mot de passe du même compte reste.
+    if (s.lire(HISTORIQUE)?.compte !== nom) s.effacer(HISTORIQUE);
+    s.ecrire(CLE, { cle, nom, ...(coffre && { coffre }) });
     prevenir();
     await lireSucces(cle, nom, monTour);
   }
@@ -126,6 +146,7 @@ export function creerCompte({ fetch, stockage, magasin = ouvrir(stockage), maint
       const a = c && s.lire(SUCCES);
       return {
         nom: c?.nom ?? null,
+        coffre: !!c?.coffre,
         succes: a && a.nom === c.nom ? { ...a, faits: new Set(a.faits) } : null,
         occupe, erreur, lien, proposition: proposition?.nom ?? null, bloque: s.bloque,
       };
@@ -147,7 +168,7 @@ export function creerCompte({ fetch, stockage, magasin = ouvrir(stockage), maint
       await executer(async (t) => {
         const nom = await identifier(cle);
         if (t !== tour) return;
-        if (nom === actuelle.nom) return adopter(cle, nom, t);
+        if (nom === actuelle.nom || etranger(nom)) return adopter(cle, nom, t);
         proposition = { cle, nom };
       });
       if (erreur && s.lire(CLE)?.cle === actuelle.cle) { lien = true; prevenir(); }
@@ -168,17 +189,34 @@ export function creerCompte({ fetch, stockage, magasin = ouvrir(stockage), maint
       await executer((t) => lireSucces(c.cle, c.nom, t));
       const apres = s.lire(CLE);
       if (apres?.cle !== c.cle) return;
-      if (erreur) s.ecrire(CLE, { cle: c.cle, nom: c.nom, echec: maintenant(), code: erreur });
-      else if (c.echec) s.ecrire(CLE, { cle: c.cle, nom: c.nom });
+      if (erreur) s.ecrire(CLE, { ...apres, echec: maintenant(), code: erreur });
+      else if (c.echec) s.ecrire(CLE, { ...apres, echec: undefined, code: undefined });
     },
-    effacer() {
+    // Déconnexion : plus rien du site ne reste dans le navigateur.
+    effacer(ailleurs = false) {
       tour++;
       occupe = false;
       erreur = proposition = null;
       lien = false;
-      s.effacer(SUCCES);
-      s.effacer(HISTORIQUE);
-      s.effacer(CLE);
+      s.vider(ailleurs);
+      prevenir();
+    },
+    // Clé sortie du coffre : déjà vérifiée quand elle y est entrée, elle sert même si l'API est en panne.
+    // Elle est rangée avant le retour ; la promesse attend en plus la lecture des succès.
+    reprendre(cle, nom) {
+      if (!FORMAT.test(cle)) throw new Echec("coffre_illisible");
+      return executer((t) => adopter(cle, nom, t, true));
+    },
+    // Prête la clé à « ranger », qui la chiffre et l'envoie au coffre.
+    async confier(ranger) {
+      const c = s.lire(CLE);
+      if (!c) throw new Echec("invalide");
+      await ranger(c.cle);
+      compte.marquerCoffre(true, c.cle);
+    },
+    marquerCoffre(coffre, cle) {
+      const c = s.lire(CLE);
+      if (c && (!cle || c.cle === cle)) s.ecrire(CLE, { ...c, coffre: coffre || undefined });
       prevenir();
     },
     // Sous-clé limitée et de courte durée : seule forme sous laquelle un autre serveur

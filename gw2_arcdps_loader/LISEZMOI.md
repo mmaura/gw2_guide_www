@@ -14,7 +14,7 @@ Il faut seulement `podman`. `dist/` n'est pas suivi par git ; `Cargo.lock` l'est
 ## Utilisation
 
 1. Lancer `gw2_arcdps_loader` (Linux) ou `gw2_arcdps_loader.exe` (Windows). La fenêtre s'ouvre.
-2. Sur la page Historique du site, se connecter, cliquer sur « Associer ce PC », puis sur le lien proposé. Confirmer dans la fenêtre du programme.
+2. Sur la page « Mon compte » du site, se connecter avec son adresse mail et son mot de passe : il faut un compte vérifié. Dans « Mes appareils », cliquer sur « Associer ce PC », puis sur le lien proposé. Confirmer dans la fenêtre du programme.
 3. Choisir le dossier des logs trouvé, ou un autre, et confirmer. Par défaut, seuls les prochains combats sont envoyés.
 
 Fermer la fenêtre n'arrête pas la surveillance. L'icône dit où en est le programme : flèche dorée, tout va bien ; deux barres grises, en pause ; point d'exclamation rouge, rien ne part. Son menu : Ouvrir, Mettre en pause, Quitter. Sans zone de notification (GNOME sans extension), relancer le programme rouvre la fenêtre, où se trouve aussi « Quitter le programme ».

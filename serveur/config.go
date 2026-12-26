@@ -33,6 +33,7 @@ type Config struct {
 	DureeAppareil time.Duration
 	DemandesParIP int
 	Proxys        []netip.Prefix
+	SMTP          ConfigSMTP
 }
 
 // liste lit des valeurs séparées par des virgules.
@@ -65,48 +66,51 @@ func lireConfig() (Config, error) {
 		return n
 	}
 	c := Config{
-		Ecoute:        texte("HISTORIQUE_ECOUTE", "127.0.0.1:8787"),
-		Donnees:       texte("HISTORIQUE_DONNEES", "donnees"),
-		CommandeEI:    strings.Fields(texte("HISTORIQUE_EI", "dotnet /opt/ei/GuildWars2EliteInsights-CLI.dll")),
-		DelaiEI:       time.Duration(entier("HISTORIQUE_EI_DELAI_S", 300)) * time.Second,
-		EssaisMax:     entier("HISTORIQUE_ESSAIS_MAX", 3),
-		Reessai:       time.Duration(entier("HISTORIQUE_REESSAI_S", 30)) * time.Second,
-		TailleMax:     int64(entier("HISTORIQUE_TAILLE_MAX_MO", 64)) << 20,
-		TailleMaxBrut: int64(entier("HISTORIQUE_TAILLE_BRUTE_MAX_MO", 512)) << 20,
-		EnvoisParMin:  entier("HISTORIQUE_ENVOIS_PAR_MIN", 60),
-		Tolerance:     time.Duration(entier("HISTORIQUE_TOLERANCE_S", 10)) * time.Second,
+		Ecoute:        texte("ECOUTE", "127.0.0.1:8787"),
+		Donnees:       texte("DONNEES", "donnees"),
+		CommandeEI:    strings.Fields(texte("EI_COMMANDE", "dotnet /opt/ei/GuildWars2EliteInsights-CLI.dll")),
+		DelaiEI:       time.Duration(entier("EI_DELAI_S", 300)) * time.Second,
+		EssaisMax:     entier("EI_ESSAIS_MAX", 3),
+		Reessai:       time.Duration(entier("EI_REESSAI_S", 30)) * time.Second,
+		TailleMax:     int64(entier("LOG_TAILLE_MAX_MO", 64)) << 20,
+		TailleMaxBrut: int64(entier("LOG_TAILLE_BRUTE_MAX_MO", 512)) << 20,
+		EnvoisParMin:  entier("LOG_ENVOIS_PAR_MIN", 60),
+		Tolerance:     time.Duration(entier("COMBAT_TOLERANCE_S", 10)) * time.Second,
 		Bail:          time.Minute,
-		BD:            os.Getenv("HISTORIQUE_BD"),
-		APIGW2:        strings.TrimSuffix(texte("HISTORIQUE_API_GW2", "https://api.guildwars2.com"), "/"),
-		DureeSite:     time.Duration(entier("HISTORIQUE_JETON_SITE_JOURS", 30)) * 24 * time.Hour,
-		DureeAppareil: time.Duration(entier("HISTORIQUE_JETON_APPAREIL_JOURS", 180)) * 24 * time.Hour,
-		DemandesParIP: entier("HISTORIQUE_DEMANDES_PAR_MIN", 20),
+		BD:            os.Getenv("BD_ADRESSE"),
+		APIGW2:        strings.TrimSuffix(texte("API_GW2", "https://api.guildwars2.com"), "/"),
+		DureeSite:     time.Duration(entier("JETON_SITE_JOURS", 30)) * 24 * time.Hour,
+		DureeAppareil: time.Duration(entier("JETON_APPAREIL_JOURS", 30)) * 24 * time.Hour,
+		DemandesParIP: entier("DEMANDES_PAR_MIN", 20),
 	}
-	for _, o := range liste("HISTORIQUE_ORIGINES") {
+	for _, o := range liste("ORIGINES") {
 		c.Origines = append(c.Origines, strings.TrimSuffix(o, "/"))
 	}
-	for _, g := range liste("HISTORIQUE_GUILDES") {
+	for _, g := range liste("GUILDES") {
 		c.Guildes = append(c.Guildes, strings.ToUpper(g))
 	}
-	for _, p := range liste("HISTORIQUE_PROXYS") {
+	for _, p := range liste("PROXYS") {
 		reseau, err := netip.ParsePrefix(p)
 		if err != nil {
-			erreur = errors.New("HISTORIQUE_PROXYS : réseaux attendus, comme 10.42.0.0/16")
+			erreur = errors.New("PROXYS : réseaux attendus, comme 10.42.0.0/16")
 		}
 		c.Proxys = append(c.Proxys, reseau)
 	}
-	if f := os.Getenv("HISTORIQUE_BD_FICHIER"); f != "" {
+	if f := os.Getenv("BD_FICHIER"); f != "" {
 		contenu, err := os.ReadFile(f)
 		if err != nil {
-			return c, fmt.Errorf("HISTORIQUE_BD_FICHIER : %w", err)
+			return c, fmt.Errorf("BD_FICHIER : %w", err)
 		}
 		c.BD = strings.TrimSpace(string(contenu))
 	}
+	var errSMTP error
+	c.SMTP, errSMTP = lireConfigSMTP(entier("SMTP_PORT", 587))
+	erreur = errors.Join(erreur, errSMTP)
 	if erreur == nil && c.BD == "" {
-		erreur = errors.New("HISTORIQUE_BD ou HISTORIQUE_BD_FICHIER est nécessaire")
+		erreur = errors.New("BD_ADRESSE ou BD_FICHIER est nécessaire")
 	}
 	if erreur == nil && len(c.CommandeEI) == 0 {
-		erreur = fmt.Errorf("HISTORIQUE_EI est vide")
+		erreur = fmt.Errorf("EI_COMMANDE est vide")
 	}
 	if erreur != nil {
 		return c, erreur

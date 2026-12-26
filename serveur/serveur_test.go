@@ -27,6 +27,7 @@ import (
 // fauxEI imite la ligne de commande d'Elite Insights : un faux log contient,
 // après « EVTC », le JSON à rendre ou un mot qui choisit la panne.
 const fauxEI = `
+[ -z "$SMTP_MDP" ] || exit 1 # nos réglages ne doivent pas lui parvenir
 sortie=$(sed -n 's/^OutLocation=//p' "$2")
 grep -q '^UploadToDPSReports=false' "$2" && grep -q '^UploadToWingman=false' "$2" || exit 1
 corps=$(tail -c +5 "$3")
@@ -42,9 +43,9 @@ esac
 // baseVide crée une base jetable sur le PostgreSQL de test (local.sh tester).
 func baseVide(t *testing.T) string {
 	t.Helper()
-	adresse := os.Getenv("HISTORIQUE_TEST_BD")
+	adresse := os.Getenv("TEST_BD")
 	if adresse == "" {
-		t.Fatal("HISTORIQUE_TEST_BD manque : lancer « sh serveur/local.sh tester »")
+		t.Fatal("TEST_BD manque : lancer « sh serveur/local.sh tester »")
 	}
 	ctx := context.Background()
 	c, err := pgx.Connect(ctx, adresse)
@@ -72,6 +73,9 @@ type banc struct {
 	api    http.Handler
 	jeton  string
 }
+
+// interne donne accès aux réglages de l'API sous test.
+func (b *banc) interne() *API { return b.api.(*API) }
 
 func monter(t *testing.T, regler func(*Config)) *banc {
 	t.Helper()
@@ -148,10 +152,16 @@ func (b *banc) etat(id string) map[string]any {
 }
 
 // combatEI fabrique un JSON d'Elite Insights à deux cibles principales.
+// Un compte écrit « nom@guilde » porte cette guilde.
 func combatEI(boss int, succes bool, debut string, duree int, comptes ...string) string {
 	joueurs := []map[string]any{{"account": "PNJ", "friendlyNPC": true}}
 	for _, c := range comptes {
-		joueurs = append(joueurs, map[string]any{"account": c, "name": "P " + c, "profession": "Herald", "group": 1})
+		c, g, porte := strings.Cut(c, "@")
+		j := map[string]any{"account": c, "name": "P " + c, "profession": "Herald", "group": 1}
+		if porte {
+			j["guildID"] = g
+		}
+		joueurs = append(joueurs, j)
 	}
 	j, _ := json.Marshal(map[string]any{
 		"eliteInsightsVersion": "0", "triggerID": boss, "fightName": "Boss", "success": succes,
@@ -166,6 +176,7 @@ func combatEI(boss int, succes bool, debut string, duree int, comptes ...string)
 }
 
 func TestParcoursComplet(t *testing.T) {
+	t.Setenv("SMTP_MDP", "secret")
 	b := monter(t, nil)
 	contenu := combatEI(7, false, "2026-01-02 21:00:00 +01:00", 5000, "a.1", "b.2")
 	id := b.envoyer(contenu)
@@ -330,7 +341,7 @@ func TestLimiteDeDebit(t *testing.T) {
 	_, autre, _ := creerJeton(context.Background(), b.base, "admin", nil, "Autre", 0)
 	code, _ = b.appel("POST", "/api/logs", autre, []byte("EVTC3"))
 	b.attendu("autre jeton", code, 202)
-	l := limites{parMinute: 60}
+	l := limites{nombre: 60}
 	t0 := time.Now()
 	for range 60 {
 		l.prendre("1", t0)

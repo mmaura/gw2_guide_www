@@ -1,0 +1,670 @@
+---
+import Base from "../../layouts/Base.astro";
+import ChampMotDePasse from "../../components/ChampMotDePasse.astro";
+import Deconnexion from "../../components/Deconnexion.astro";
+import { HISTORIQUE_API } from "../../config.js";
+
+// Sans serveur, il ne reste que la clé gardée dans le navigateur.
+const serveur = !!HISTORIQUE_API;
+const OUI = "Oui", NON = "Non";
+const possibilites = [
+  ["Lire les guides, chercher, enregistrer en PDF", OUI, OUI, OUI],
+  ["Voir ses succès et points de maîtrise dans les guides", NON, OUI, "Oui, avec sa clé"],
+  ...(serveur ? [
+    ["Consulter les combats de ses guildes admises sur ce site", NON, "Bientôt", "Bientôt"],
+    ["Garder sa clé sur le serveur, chiffrée, pour la retrouver sur un autre appareil", NON, NON, OUI],
+    ["Envoyer ses combats depuis son PC", NON, NON, OUI],
+  ] : []),
+].map((l) => l.slice(0, serveur ? 4 : 3));
+const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice(0, serveur ? 3 : 2);
+---
+<Base titre="Mon compte" description="Connexion, clé API, appareils et protection des données.">
+  <noscript><section class="card"><p>La gestion du compte a besoin de JavaScript.</p></section></noscript>
+  {/* «&nbsp;data-si&nbsp;» : états, tous nécessaires, dans lesquels un élément s'affiche ; «&nbsp;!&nbsp;» pour le contraire. */}
+  <div id="page-compte" hidden>
+    {serveur && (
+      <section class="card" id="carte-lien" hidden>
+        <h2 id="lien-titre">Choisir un mot de passe</h2>
+        <p class="compte-message" role="status" tabindex="-1"></p>
+        <div id="lien-detail" hidden>
+          <dl class="fiche">
+            <div><dt>Adresse mail</dt><dd data-lien="courriel"></dd></div>
+            <div><dt>Compte Guild Wars 2</dt><dd data-lien="compte"></dd></div>
+          </dl>
+          <p class="avertissement"><strong>Ce compte Guild Wars 2 n'est pas le vôtre ?</strong> Ne continuez pas : quelqu'un a pu saisir votre adresse par erreur. Fermez cette page, rien ne sera changé.</p>
+          <p class="avertissement" data-si="lien-autre">Ce navigateur est utilisé avec un autre compte Guild Wars 2. Déconnectez-vous d'abord, juste en dessous. Le lien reste valable.</p>
+          <p id="lien-perte">Un nouveau mot de passe efface la clé API gardée sur le serveur et ferme vos autres connexions au site. Si vous n'avez rien demandé, fermez cette page : votre mot de passe actuel reste valable.</p>
+          <form data-form="lien" data-si="!lien-autre">
+            <input class="invisible" type="email" autocomplete="username" data-lien="courriel" tabindex="-1" aria-hidden="true" readonly>
+            <ChampMotDePasse id="lien-mdp" nouveau aide="12 caractères au moins. Le plus simple : plusieurs mots sans rapport entre eux, que vous n'utilisez nulle part ailleurs." />
+            <ChampMotDePasse id="lien-mdp2" libelle="Le même mot de passe, une seconde fois" nouveau />
+            <button type="submit" class="primary">Valider ce mot de passe</button>
+          </form>
+        </div>
+      </section>
+    )}
+
+    <section class="card" id="connexion">
+      <h1>Mon compte</h1>
+      <p class="compte-message" role="status" tabindex="-1"></p>
+      {serveur ? (
+        <Fragment>
+          <p data-si="mdp">Connecté avec <strong data-texte="courriel">votre adresse mail</strong>, compte Guild Wars 2 <strong data-texte="compte"></strong>, jusqu'au <span data-texte="fin"></span>.</p>
+          <p data-si="lecture">Connecté avec la clé API de <strong data-texte="compte"></strong>, jusqu'au <span data-texte="fin"></span>. Cette connexion permet seulement de consulter.</p>
+          <p class="discret" data-si="session profil" data-texte="guildes"></p>
+          <div data-si="!mdp">
+            <h3>Se connecter avec son adresse mail</h3>
+            <form data-form="connexion">
+              <div class="champ">
+                <label for="connexion-courriel">Adresse mail</label>
+                <input type="email" id="connexion-courriel" name="courriel" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="254" required>
+              </div>
+              <ChampMotDePasse id="connexion-mdp" />
+              <p class="compte-boutons">
+                <button type="submit" class="primary">Se connecter</button>
+                <button type="button" data-action="oubli" aria-expanded="false" aria-controls="oubli">Mot de passe oublié ?</button>
+              </p>
+            </form>
+            <form data-form="oubli" id="oubli" hidden>
+              <div class="champ">
+                <label for="oubli-courriel">Adresse mail du compte</label>
+                <input type="email" id="oubli-courriel" name="courriel" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="254" aria-describedby="oubli-aide" required>
+                <p class="discret" id="oubli-aide">Vous recevrez un lien, valable une heure. La clé API gardée sur le serveur sera perdue : il faudra la saisir de nouveau.</p>
+              </div>
+              <button type="submit">Recevoir le lien</button>
+            </form>
+            <p class="discret">Pas encore de compte ? Il se crée plus bas, dans <a href="#profil">Mon profil</a>. Il n'est pas obligatoire.</p>
+          </div>
+          <div data-si="!session">
+            <h3>Ou avec sa clé API, pour consulter</h3>
+            <p data-si="cle">Notre serveur vérifie que <strong data-texte="nom"></strong> est bien votre compte. Il ne reçoit pas votre clé, seulement une clé temporaire.</p>
+            <button type="button" data-action="connecter" data-si="cle">Se connecter avec ma clé</button>
+            <p data-si="!cle">Enregistrez d'abord votre clé, juste en dessous.</p>
+          </div>
+        </Fragment>
+      ) : (
+        <p>Ce site s'utilise sans créer de compte. Votre clé API suffit pour voir vos succès dans les guides.</p>
+      )}
+      <Deconnexion />
+      <p class="discret">Se déconnecter efface de ce navigateur tout ce que le site y a rangé, clé API comprise.</p>
+    </section>
+
+    <section class="card" id="cle-api">
+      <h2>Ma clé API</h2>
+      <p class="compte-message" role="status" tabindex="-1"></p>
+      <p data-si="cle">Clé enregistrée : <strong data-texte="nom"></strong>. <span data-texte="lieu"></span></p>
+      <p data-si="!cle coffre">Une clé est gardée sur le serveur, mais pas dans ce navigateur. Pour la reprendre ici, se déconnecter, puis se reconnecter avec son mot de passe.</p>
+      <p data-si="cle !changer"><button type="button" data-action="changer">Changer de clé</button></p>
+      <form data-form="cle" data-si="saisie" autocomplete="off">
+        <div class="champ">
+          <label for="page-cle">Clé API Guild Wars 2</label>
+          <div class="compte-saisie">
+            <input type="password" id="page-cle" name="cle" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="page-cle-aide" required>
+            <button type="submit">Enregistrer</button>
+          </div>
+          <p class="discret" id="page-cle-aide">
+            Créez-la <a href="https://account.arena.net/applications" target="_blank" rel="noopener noreferrer">chez ArenaNet</a> en cochant <strong>account</strong> et <strong>progression</strong>, puis copiez-la ici.
+            Avec ces deux cases, elle permet de lire des informations, pas de jouer ni de modifier votre compte.
+          </p>
+        </div>
+      </form>
+      {serveur && (
+        <form data-form="lieu" data-si="cle" novalidate>
+          <fieldset>
+            <legend>Où la garder ?</legend>
+            <label class="choix"><input type="radio" name="lieu" value="navigateur" checked>
+              <span><strong>Seulement dans ce navigateur</strong><span class="discret">À saisir de nouveau sur chaque appareil, et après chaque déconnexion.</span></span></label>
+            <label class="choix"><input type="radio" name="lieu" value="serveur">
+              <span><strong>Aussi sur le serveur, chiffrée</strong><span class="discret">Elle revient quand vous vous connectez avec votre mot de passe, sur tous vos appareils. Une copie reste dans ce navigateur jusqu'à la déconnexion.</span></span></label>
+          </fieldset>
+          <p class="discret" data-si="!mdp">Pour la garder sur le serveur, il faut un compte vérifié : <a href="#profil">créez-le</a>, ou <a href="#connexion">connectez-vous</a> avec votre adresse mail.</p>
+          <div data-si="ranger">
+            <input class="invisible" type="email" autocomplete="username" data-texte="courriel" tabindex="-1" aria-hidden="true" readonly>
+            <ChampMotDePasse id="coffre-mdp" libelle="Mot de passe de votre compte" aide="Il sert à fermer le coffre de votre clé. Nous ne le gardons pas, il faut donc le saisir." />
+            <button type="submit" class="primary"><span data-si="coffre">Mettre à jour la clé du serveur</span><span data-si="!coffre">Garder sur le serveur</span></button>
+          </div>
+          <button type="submit" data-si="retirer">Retirer la clé du serveur</button>
+        </form>
+      )}
+    </section>
+
+    {serveur && (
+      <Fragment>
+        <section class="card" id="profil">
+          <h2>Mon profil</h2>
+          <p class="compte-message" role="status" tabindex="-1"></p>
+          <div data-si="!mdp verifie">
+            <p>Votre compte est vérifié. Pour gérer votre profil, <a href="#connexion">connectez-vous</a> avec votre adresse mail et votre mot de passe.</p>
+          </div>
+          <div data-si="!mdp !verifie">
+            <p>Un compte vérifié sert à envoyer vos combats et à retrouver votre clé API sur tous vos appareils. Il est réservé aux membres des guildes admises sur ce site.</p>
+            <ol>
+              <li>Enregistrez votre <a href="#cle-api">clé API</a> : elle montre quel compte Guild Wars 2 est le vôtre.</li>
+              <li>Donnez votre adresse mail ici.</li>
+              <li>Ouvrez le lien reçu par mail et choisissez un mot de passe.</li>
+            </ol>
+            <form data-form="courriel" data-si="cle">
+              <div class="champ">
+                <label for="profil-courriel">Adresse mail, pour le compte <strong data-texte="nom"></strong></label>
+                <input type="email" id="profil-courriel" name="courriel" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" required>
+              </div>
+              <button type="submit" class="primary">Recevoir le lien</button>
+            </form>
+          </div>
+          <div data-si="mdp">
+            <dl class="fiche">
+              <div><dt>Adresse mail</dt><dd data-texte="courriel"></dd></div>
+              <div><dt>Compte Guild Wars 2</dt><dd data-texte="compte"></dd></div>
+            </dl>
+            <p class="discret">L'adresse mail ne se change pas : il faut supprimer le compte, puis en créer un autre.</p>
+            <details>
+              <summary>Changer de mot de passe</summary>
+              <form data-form="mdp">
+                <input class="invisible" type="email" autocomplete="username" data-texte="courriel" tabindex="-1" aria-hidden="true" readonly>
+                <ChampMotDePasse id="mdp-ancien" libelle="Mot de passe actuel" />
+                <ChampMotDePasse id="mdp-nouveau" libelle="Nouveau mot de passe" nouveau aide="12 caractères au moins. Vos autres connexions au site seront fermées ; vos PC associés et la clé gardée sur le serveur restent." />
+                <ChampMotDePasse id="mdp-nouveau2" libelle="Le nouveau, une seconde fois" nouveau />
+                <button type="submit" class="primary">Changer de mot de passe</button>
+              </form>
+            </details>
+            <details>
+              <summary>Supprimer mon compte</summary>
+              <p>Votre adresse mail, votre mot de passe, la clé gardée sur le serveur et tous vos accès sont effacés, PC associés compris. Votre nom de compte Guild Wars 2 et les combats déjà envoyés restent sur le serveur, à la disposition des guildes qui peuvent les lire. C'est définitif.</p>
+              <form data-form="suppression">
+                <input class="invisible" type="email" autocomplete="username" data-texte="courriel" tabindex="-1" aria-hidden="true" readonly>
+                <ChampMotDePasse id="suppression-mdp" libelle="Mot de passe, pour confirmer" />
+                <button type="submit" class="danger">Supprimer définitivement</button>
+              </form>
+            </details>
+          </div>
+        </section>
+
+        <section class="card" id="a-classer" data-si="mdp a-classer">
+          <h2>Combats à classer</h2>
+          <p class="compte-message" role="status" tabindex="-1"></p>
+          <p>Pendant ces combats, vous ne représentiez en jeu aucune de vos guildes admises sur ce site. Choisissez à quelle guilde ils vont : tous ses membres pourront les lire. Ce choix est définitif.</p>
+          <p class="discret" id="classer-reste"></p>
+          <div id="classer-listes"></div>
+        </section>
+
+        <section class="card" id="appareils">
+          <h2>Mes appareils</h2>
+          <p class="compte-message" role="status" tabindex="-1"></p>
+          <p data-si="!mdp">Pour associer un PC, il faut un compte vérifié et être <a href="#connexion">connecté</a> avec son adresse mail et son mot de passe.</p>
+          <div data-si="mdp">
+            <p>Associer un PC lui donne le droit d'envoyer vos combats, rien d'autre. Les combats envoyés peuvent être lus par la guilde que vous représentiez en jeu, ou que vous aurez choisie. Lancez d'abord <strong>gw2_arcdps_loader</strong> sur ce PC : voir <a href="#import">la notice</a>.</p>
+            <p class="compte-boutons"><button type="button" class="primary" data-action="associer">Associer ce PC</button></p>
+            <p id="lien-programme" hidden><a target="_blank" rel="noopener noreferrer">Continuer dans gw2_arcdps_loader</a> <span class="discret">Lien valable deux minutes, une seule fois.</span></p>
+            <h3>Accès en cours</h3>
+            <ul class="appareils" id="liste-appareils"></ul>
+          </div>
+        </section>
+      </Fragment>
+    )}
+  </div>
+
+  <section class="card" id="possibilites">
+    <h2>Ce que le site permet</h2>
+    <div class="tableau" tabindex="0" role="region" aria-label="Ce que le site permet">
+      <table class="possibilites">
+        <thead><tr><td></td>{colonnes.map((c) => <th scope="col">{c}</th>)}</tr></thead>
+        <tbody>{possibilites.map(([quoi, ...cas]) => <tr><th scope="row">{quoi}</th>{cas.map((c) => <td class:list={{ non: c === NON }}>{c}</td>)}</tr>)}</tbody>
+      </table>
+    </div>
+    {serveur && <p class="discret">Bientôt : la connexion fonctionne, mais l'affichage des combats n'est pas encore prêt. Les combats envoyés sont déjà conservés.</p>}
+  </section>
+
+  {serveur && (
+    <section class="card" id="import">
+      <h2>Envoyer ses combats automatiquement</h2>
+      <p><strong>gw2_arcdps_loader</strong> est un petit programme pour votre PC. Il envoie chaque combat à la fin, sans rien avoir à faire. arcdps doit déjà être installé et enregistrer vos combats.</p>
+      <p class="avertissement">Le programme n'est pas encore en téléchargement : demandez-le au responsable du site.</p>
+      <h3>1. Sur ce site</h3>
+      <ol>
+        <li>Créez un compte vérifié, dans <a href="#profil">Mon profil</a>.</li>
+        <li><a href="#connexion">Connectez-vous</a> avec votre adresse mail et votre mot de passe, sur le PC où vous jouez.</li>
+      </ol>
+      <h3>2. Sur votre PC : lancer le programme</h3>
+      <h4>Windows</h4>
+      <ol>
+        <li>Rangez <strong>gw2_arcdps_loader.exe</strong> dans un dossier où il restera.</li>
+        <li>Double-cliquez dessus. Sa fenêtre s'ouvre.</li>
+        <li>Windows peut afficher un avertissement, car le programme n'est pas signé. Ne l'autorisez que si vous l'avez reçu du responsable du site.</li>
+      </ol>
+      <h4>Linux</h4>
+      <ol>
+        <li>Rangez <strong>gw2_arcdps_loader</strong> dans un dossier où il restera.</li>
+        <li>Dans les propriétés du fichier, autorisez son exécution.</li>
+        <li>Lancez-le. Sa fenêtre s'ouvre.</li>
+      </ol>
+      <h4>Mac</h4>
+      <p>Il n'existe pas de version pour Mac. L'envoi automatique n'y fonctionne pas ; le reste du site, si.</p>
+      <h3>3. Relier les deux</h3>
+      <ol>
+        <li>Le programme étant ouvert, revenez ici sur le même PC. Dans <a href="#appareils">Mes appareils</a>, cliquez sur «&nbsp;Associer ce PC&nbsp;», puis sur «&nbsp;Continuer dans gw2_arcdps_loader&nbsp;».</li>
+        <li>Dans la fenêtre du programme, vérifiez que le compte affiché est le vôtre, puis cliquez sur «&nbsp;Associer&nbsp;».</li>
+        <li>Dans l'onglet «&nbsp;Réglages&nbsp;», cliquez sur «&nbsp;Choisir ce dossier&nbsp;» si le programme a trouvé vos combats. Sinon, cliquez sur «&nbsp;Parcourir…&nbsp;». Le dossier est en général <strong>Documents/Guild Wars 2/addons/arcdps/arcdps.cbtlogs</strong>.</li>
+        <li>Gardez «&nbsp;Seulement les prochains combats&nbsp;», ou choisissez d'envoyer aussi les anciens, puis cliquez sur «&nbsp;Surveiller ce dossier&nbsp;».</li>
+        <li>Pour ne plus y penser, cochez «&nbsp;Lancer avec la session&nbsp;» dans les réglages.</li>
+      </ol>
+      <h3>Ensuite</h3>
+      <ul>
+        <li>Fermer la fenêtre n'arrête pas le programme : son icône reste près de l'horloge. Sur les bureaux Linux sans cette zone, comme GNOME, lancez-le de nouveau pour revoir la fenêtre.</li>
+        <li>Flèche dorée : tout va bien. Deux barres grises : en pause. Point d'exclamation rouge : rien ne part, ouvrez la fenêtre pour savoir pourquoi.</li>
+        <li><strong>Avant le combat, représentez votre guilde en jeu.</strong> Le combat va à la guilde que vous représentez à ce moment-là : tous ses membres peuvent le lire, et elle le garde si vous partez.</li>
+        <li>Vous avez oublié ? Avec une seule guilde admise sur ce site, le combat va à celle-ci. Avec plusieurs, il vous attend dans « Combats à classer », qui apparaît alors sur cette page : vous choisissez la guilde.</li>
+        <li><strong>Passez sur ce site au moins une fois par mois</strong>, connecté avec votre adresse mail et votre clé API enregistrée. Sinon l'envoi s'arrête : vos combats attendent sur votre PC, et il faut l'associer de nouveau.</li>
+        <li>Un combat enregistré contient les noms de compte de tout le groupe.</li>
+        <li>PC vendu ou perdu ? Retirez-le dans «&nbsp;Mes appareils&nbsp;», avec «&nbsp;Révoquer&nbsp;».</li>
+      </ul>
+    </section>
+  )}
+
+  <section class="card" id="protection">
+    <h2>Comment vos données sont protégées</h2>
+    {serveur && (
+      <Fragment>
+        <h3>Votre mot de passe</h3>
+        <p>Il ne quitte jamais votre appareil. Votre navigateur le transforme en un code secret, et n'envoie que ce code. Le serveur n'en garde qu'une empreinte, juste de quoi vous reconnaître.</p>
+      </Fragment>
+    )}
+    <h3>Votre clé API</h3>
+    <ul>
+      <li><strong>Dans ce navigateur :</strong> elle y reste jusqu'à ce que vous vous déconnectiez, et n'est envoyée qu'à ArenaNet, pour lire vos succès. Sur un ordinateur partagé, déconnectez-vous en partant.</li>
+      {serveur && <li><strong>Sur le serveur, si vous le choisissez :</strong> votre navigateur l'enferme d'abord dans un coffre qui s'ouvre avec votre mot de passe. Nous gardons le coffre fermé. Même la personne qui gère le site ou sa base de données n'a pas ce qu'il faut pour l'ouvrir.</li>}
+      {serveur && <li><strong>Pour vérifier votre compte :</strong> le serveur reçoit une clé temporaire, valable cinq minutes, qui permet seulement de lire les informations générales de votre compte Guild Wars 2. Il n'en garde que l'identifiant, le nom et vos guildes admises sur ce site.</li>}
+    </ul>
+    {serveur ? (
+      <Fragment>
+        <h3>Ce que nous voyons, et ce que nous ne voyons pas</h3>
+        <ul>
+          <li><strong>Nous voyons :</strong> votre nom de compte Guild Wars 2, vos guildes admises sur ce site, votre adresse mail (il faut bien pouvoir vous écrire), le nom de vos PC associés et les combats envoyés, avec le nom de compte et la guilde représentée de chaque joueur du groupe.</li>
+          <li><strong>Nous ne voyons pas :</strong> votre mot de passe, ni votre clé API.</li>
+        </ul>
+        <h3>Si vous oubliez votre mot de passe</h3>
+        <p>Nous ne pouvons pas vous le redonner, puisque nous ne l'avons pas. Un mail vous permet d'en choisir un autre. En revanche, le coffre ne s'ouvre plus : la clé qu'il contient est effacée, et vous devrez la saisir de nouveau.</p>
+        <h3>Les limites</h3>
+        <ul>
+          <li>Un mot de passe facile à deviner protège mal. Une personne qui aurait copié la base de données pourrait en essayer beaucoup, jusqu'à trouver le vôtre. Choisissez plusieurs mots sans rapport entre eux, et ne les utilisez nulle part ailleurs.</li>
+          <li>Ces protections reposent sur le site lui-même. Si une personne malveillante qui le gère le modifiait, elle pourrait lire ce que vous y tapez. Aucun site web ne peut l'exclure.</li>
+          <li>Un doute ? Supprimez votre clé <a href="https://account.arena.net/applications" target="_blank" rel="noopener noreferrer">chez ArenaNet</a> : elle ne servira plus à personne. Vous pourrez en créer une autre.</li>
+        </ul>
+      </Fragment>
+    ) : (
+      <Fragment>
+        <h3>Les limites</h3>
+        <ul>
+          <li>Une personne qui utilise ce navigateur peut se servir de votre clé.</li>
+          <li>Un doute ? Supprimez votre clé <a href="https://account.arena.net/applications" target="_blank" rel="noopener noreferrer">chez ArenaNet</a> : elle ne servira plus à personne. Vous pourrez en créer une autre.</li>
+        </ul>
+      </Fragment>
+    )}
+  </section>
+</Base>
+<script>
+  import { MESSAGES } from "../../lib/compte.js";
+  import { compte, guildes, historique } from "../../lib/compte-navigateur.js";
+  import { expliquer } from "../../lib/historique.js";
+
+  const page = document.getElementById("page-compte")!;
+  const $ = (id: string) => document.getElementById(id)!;
+  const jour = (d: string | Date) => new Date(d).toLocaleDateString("fr-FR", { dateStyle: "long" });
+  const refus = (texte: string) => Object.assign(new Error(), { texte });
+
+  let occupe = false;
+  let charge = ""; // session et clé dont le profil est affiché
+  let profil: any = null;
+  let classement: any = null; // combats dont la guilde est à choisir
+  let atteint = false;
+  let changer = false; // le champ de la clé est rouvert pour en changer
+  let lien: any = null; // lien du mail : { jeton, courriel, compte, but }, en mémoire seulement
+  let finLien = 0;
+
+  const dire = (carte: Element, texte = "", erreur = false) => {
+    const m = carte.querySelector<HTMLElement>(".compte-message")!;
+    m.textContent = texte;
+    m.classList.toggle("erreur", erreur);
+    return m;
+  };
+  const choixLieu = () => page.querySelector<HTMLInputElement>('[name="lieu"]:checked')?.value;
+  const cacherProgramme = () => {
+    const p = document.getElementById("lien-programme");
+    clearTimeout(finLien);
+    if (p) { p.hidden = true; p.querySelector("a")!.removeAttribute("href"); }
+  };
+
+  function vider() {
+    profil = null;
+    classement = null;
+    document.getElementById("classer-listes")?.replaceChildren();
+    changer = false;
+    cacherProgramme();
+    document.getElementById("liste-appareils")?.replaceChildren();
+    for (const f of page.querySelectorAll("form")) f.reset();
+    for (const c of page.querySelectorAll(".card:not(#carte-lien)")) dire(c);
+    for (const d of page.querySelectorAll("details")) d.open = false;
+    masquer();
+  }
+  // Remet les mots de passe en points.
+  const masquer = () => {
+    for (const b of page.querySelectorAll<HTMLElement>("[data-montrer]")) montrer(b, false);
+  };
+  function montrer(b: HTMLElement, visible: boolean) {
+    ($(b.dataset.montrer!) as HTMLInputElement).type = visible ? "text" : "password";
+    b.textContent = visible ? "Cacher" : "Montrer";
+    b.setAttribute("aria-pressed", String(visible));
+  }
+
+  function afficher() {
+    const c = compte.etat();
+    const s = historique?.session();
+    const mdp = s?.connexion === "mot_de_passe";
+    if (!occupe && charge !== cleProfil()) agir($("connexion"), charger, null);
+    const lieu = choixLieu();
+    const etats: Record<string, boolean> = {
+      session: !!s, mdp, lecture: !!s && !mdp, profil: !!profil, verifie: !!profil?.verifie, coffre: !!profil?.coffre,
+      "a-classer": !!classement?.combats.length,
+      cle: !!c.nom, changer, saisie: !c.nom || changer,
+      "lien-autre": !!lien && historique!.autreCompte(lien.compte),
+      ranger: mdp && lieu === "serveur", retirer: mdp && !!profil?.coffre && lieu === "navigateur",
+    };
+    for (const e of page.querySelectorAll<HTMLElement>("[data-si]"))
+      e.hidden = !e.dataset.si!.split(" ").every((n) => (n[0] === "!" ? !etats[n.slice(1)] : etats[n]));
+
+    const textes: Record<string, string> = {
+      nom: c.nom ?? "", compte: s?.compte ?? "", fin: s ? jour(s.expire) : "", courriel: profil?.courriel ?? "",
+      lieu: c.coffre && profil?.coffre ? "Elle est aussi gardée sur le serveur, chiffrée."
+        : profil?.coffre ? "Elle est dans ce navigateur. Celle gardée sur le serveur peut être une autre."
+        : "Elle est seulement dans ce navigateur.",
+      guildes: !profil ? ""
+        : !(Date.parse(profil.appartenance_expire_le) > Date.now()) ? expliquer({ code: profil.echec ?? "appartenance" })
+        : !profil.guildes ? "Aucune guilde admise sur ce site n'est connue pour ce compte."
+        : `${profil.guildes === 1 ? "Une de vos guildes est admise" : `${profil.guildes} de vos guildes sont admises`} sur ce site.`,
+    };
+    for (const e of page.querySelectorAll<HTMLElement>("[data-texte]")) {
+      const t = textes[e.dataset.texte!];
+      if (e instanceof HTMLInputElement) e.value = t;
+      else e.textContent = t || (e.dataset.texte === "courriel" ? "votre adresse mail" : "");
+    }
+    const auServeur = page.querySelector<HTMLInputElement>('[name="lieu"][value="serveur"]');
+    if (auServeur) auServeur.disabled = !mdp;
+    for (const b of page.querySelectorAll<HTMLButtonElement>("form button, [data-action]")) b.disabled = occupe;
+  }
+
+  // Le choix affiché part de ce qui est vrai sur le serveur ; ensuite, le joueur le change.
+  function cocherLieu() {
+    const b = page.querySelector<HTMLInputElement>(`[name="lieu"][value="${profil?.coffre ? "serveur" : "navigateur"}"]`);
+    if (b) b.checked = true;
+  }
+  const cleProfil = () => {
+    const s = historique?.session();
+    return s ? `${s.id}|${compte.etat().nom}` : "";
+  };
+  async function charger() {
+    const avant = charge.split("|")[0];
+    charge = cleProfil();
+    if (avant !== charge.split("|")[0]) vider();
+    if (!charge) return;
+    profil = await historique!.profil();
+    cocherLieu();
+    if (historique!.session()?.connexion !== "mot_de_passe") return;
+    await Promise.all([lister(), listerAClasser()]);
+  }
+  // Un formulaire par choix de guildes possible, presque toujours un seul : un même choix vaut pour
+  // tous les combats cochés. Sans appartenance prouvée, le profil le dit déjà.
+  async function listerAClasser() {
+    classement = await historique!.aClasser().catch(() => null);
+    const groupes = new Map<string, any[]>();
+    for (const c of classement?.combats ?? []) {
+      const k = c.guildes.join();
+      groupes.set(k, [...(groupes.get(k) ?? []), c]);
+    }
+    $("classer-listes").replaceChildren(...[...groupes.values()].map(formulaireClasser));
+    const { total = 0, combats = [] } = classement ?? {};
+    $("classer-reste").textContent = total > combats.length ? `${total} combats à classer. Les ${combats.length} plus récents sont affichés, les autres viendront ensuite.` : "";
+    $("classer-reste").hidden = total <= combats.length;
+    // Lien de la page Historique : la section n'existait pas encore à l'ouverture de la page.
+    if (combats.length && location.hash === "#a-classer" && !atteint) requestAnimationFrame(() => $("a-classer").scrollIntoView());
+    atteint = true;
+  }
+  const creer = <T extends keyof HTMLElementTagNameMap>(nom: T, props: Partial<HTMLElementTagNameMap[T]> = {}, ...enfants: (Node | string)[]) => {
+    const e = Object.assign(document.createElement(nom), props);
+    e.append(...enfants);
+    return e;
+  };
+  function formulaireClasser(combats: any[], n: number) {
+    const seul = combats.length === 1;
+    const choix = creer("select", { name: "guilde", id: `classer-guilde-${n}`, required: true }, creer("option", { value: "", textContent: "Choisir une guilde" }));
+    for (const id of combats[0].guildes) {
+      const o = creer("option", { value: id, textContent: guildes.repli(id) });
+      guildes.nom(id).then((nom) => { if (nom) o.textContent = nom; });
+      choix.append(o);
+    }
+    const liste = creer("fieldset", {}, creer("legend", { textContent: "Combats" }), ...combats.map((c) => {
+      const s = Math.round(c.duree_ms / 1000);
+      const quand = new Date(c.debut).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" });
+      return creer("label", { className: "choix" },
+        creer("input", { type: "checkbox", name: "log", value: String(c.log_id), defaultChecked: seul }),
+        creer("span", {}, creer("strong", { textContent: c.boss_nom }),
+          creer("span", { className: "discret", textContent: `${quand}, ${c.resultat === "down" ? "vaincu" : "échec"}, ${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s` })));
+    }));
+    const f = creer("form", {}, liste);
+    f.dataset.form = "classer";
+    if (!seul) {
+      const tout = creer("button", { type: "button", textContent: "Tout cocher" });
+      tout.dataset.action = "cocher";
+      liste.after(creer("p", {}, tout));
+    }
+    f.append(
+      creer("div", { className: "champ" }, creer("label", { htmlFor: choix.id, textContent: seul ? "Guilde de ce combat" : "Guilde des combats cochés" }), choix),
+      creer("button", { type: "submit", className: "primary", textContent: "Classer" }));
+    return f;
+  }
+  async function lister() {
+    const liste = await historique!.appareils();
+    $("liste-appareils").replaceChildren(...liste.map((a: any) => {
+      const pc = a.genre === "appareil";
+      const li = document.createElement("li");
+      const texte = document.createElement("span");
+      const nom = document.createElement("strong");
+      nom.textContent = pc ? a.nom : a.actuel ? "Ce navigateur" : "Autre navigateur";
+      const detail = document.createElement("span");
+      detail.className = "discret";
+      detail.textContent = `${pc ? "Envoi des combats" : "Site web"}, ajouté le ${jour(a.cree_le)}, ${a.vu_le ? `utilisé le ${jour(a.vu_le)}` : "jamais utilisé"}, valable jusqu'au ${jour(a.expire_le)}`;
+      texte.append(nom, detail);
+      li.append(texte);
+      if (!a.actuel) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "danger";
+        b.dataset.action = "revoquer";
+        b.dataset.id = a.id;
+        b.textContent = "Révoquer";
+        b.setAttribute("aria-label", `Révoquer ${nom.textContent}`);
+        li.append(b);
+      }
+      return li;
+    }));
+  }
+
+  // Une action à la fois ; son résultat s'écrit dans la carte où elle a été demandée. « attente » nulle :
+  // relecture en arrière-plan, qui n'efface pas le message de l'action précédente.
+  async function agir(carte: HTMLElement, travail: () => Promise<string | void>, attente: string | null = "") {
+    if (occupe) return;
+    const foyer = document.activeElement as HTMLElement;
+    const demande = foyer !== document.body && carte.contains(foyer);
+    occupe = true;
+    if (attente !== null) dire(carte, attente);
+    afficher();
+    let texte = "", erreur = false;
+    try {
+      texte = (await travail()) || "";
+    } catch (e: any) {
+      texte = e.texte ?? expliquer(e);
+      erreur = true;
+    }
+    occupe = false;
+    afficher();
+    if (attente === null && !texte) return;
+    const m = dire(carte.hidden ? $("connexion") : carte, texte, erreur);
+    // Le champ ou le bouton utilisé a pu disparaître : le clavier repart du message.
+    if (demande) (foyer.isConnected && foyer.offsetParent ? foyer : m).focus({ preventScroll: true });
+  }
+
+  const nouveau = (f: FormData, id: string) => {
+    if (f.get(id) !== f.get(`${id}2`)) throw refus("Les deux mots de passe ne sont pas identiques.");
+    return String(f.get(id));
+  };
+  const ATTENTE = "Un instant…";
+  const formulaires: Record<string, (f: FormData, v: (n: string) => string) => Promise<string | void>> = {
+    async connexion(_, v) {
+      const cle = await historique!.connecterMotDePasse(v("courriel"), v("connexion-mdp"));
+      return {
+        reprise: "Connecté. Votre clé API est de nouveau en service.",
+        gardee: "Connecté.",
+        vide: "Connecté. Aucune clé API n'est gardée sur le serveur : pour voir vos succès, enregistrez-la ci-dessous.",
+        illisible: "Connecté, mais la clé API gardée sur le serveur n'a pas pu être ouverte. Enregistrez-la de nouveau ci-dessous.",
+        absente: "Connecté, mais la clé API n'a pas pu être récupérée. Pour réessayer, se déconnecter, puis se reconnecter.",
+      }[cle];
+    },
+    async oubli(_, v) {
+      await historique!.oublier(v("courriel"));
+      return "Si un compte utilise cette adresse, un mail est parti. Son lien vaut une heure. Pensez à regarder dans les courriers indésirables.";
+    },
+    async cle(_, v) {
+      await compte.enregistrer(v("cle"));
+      const { erreur } = compte.etat();
+      if (erreur) throw refus((MESSAGES as any)[erreur]);
+      changer = false;
+      return "Clé enregistrée dans ce navigateur.";
+    },
+    async lieu(_, v) {
+      if (v("lieu") === "serveur") {
+        await historique!.enregistrerCoffre(v("coffre-mdp"));
+          return "Clé gardée sur le serveur, chiffrée.";
+      }
+      if (!profil?.coffre) return;
+      await historique!.effacerCoffre();
+      return "Clé effacée du serveur. Elle reste dans ce navigateur.";
+    },
+    async courriel(_, v) {
+      const courriel = await historique!.associerCourriel(v("courriel"));
+      const iframe = window.self !== window.top ? " Ce lien s'ouvre dans un autre onglet : une fois le mot de passe choisi, revenez ici et connectez-vous." : "";
+      return `Un mail est parti à ${courriel}. Ouvrez son lien dans les 24 heures pour choisir un mot de passe. Pensez à regarder dans les courriers indésirables.${iframe}`;
+    },
+    async lien(f) {
+      await historique!.confirmerLien(lien.jeton, lien, nouveau(f, "lien-mdp"));
+      lien = null;
+      $("carte-lien").hidden = true;
+      return "Mot de passe enregistré, vous êtes connecté.";
+    },
+    async mdp(f, v) {
+      return (await historique!.changerMotDePasse(v("mdp-ancien"), nouveau(f, "mdp-nouveau")))
+        ? "Mot de passe changé."
+        : "Mot de passe changé, mais la clé API gardée sur le serveur n'a pas pu être ouverte : elle est effacée. Enregistrez-la de nouveau.";
+    },
+    async classer(f, v) {
+      const logs = f.getAll("log");
+      if (!logs.length) throw refus("Cochez au moins un combat.");
+      try {
+        await historique!.classer(logs, v("guilde"));
+      } catch (e: any) {
+        if (e.code === "classement") await listerAClasser();
+        throw e;
+      }
+      return logs.length > 1 ? `${logs.length} combats classés.` : "Combat classé.";
+    },
+    async suppression(_, v) {
+      await historique!.supprimer(v("suppression-mdp"));
+      return "Compte supprimé.";
+    },
+  };
+  page.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const formulaire = e.target as HTMLFormElement;
+    const f = new FormData(formulaire);
+    // La session change souvent en route : le profil est relu dans la même action.
+    agir(formulaire.closest<HTMLElement>("section")!, async () => {
+      const texte = await formulaires[formulaire.dataset.form!](f, (n) => String(f.get(n) ?? ""));
+      formulaire.reset();
+      masquer();
+      await charger().catch(() => {});
+      return texte;
+    }, ATTENTE);
+  });
+
+  const actions: Record<string, (b: HTMLElement) => void> = {
+    oubli(b) {
+      const f = $("oubli");
+      f.hidden = !f.hidden;
+      b.setAttribute("aria-expanded", String(!f.hidden));
+      const [de, vers] = ["connexion-courriel", "oubli-courriel"].map((id) => $(id) as HTMLInputElement);
+      vers.value ||= de.value;
+      if (!f.hidden) vers.focus({ preventScroll: true });
+    },
+    cocher(b) {
+      const cases = [...b.closest("form")!.querySelectorAll<HTMLInputElement>('[name="log"]')];
+      const tout = cases.some((c) => !c.checked);
+      for (const c of cases) c.checked = tout;
+      b.textContent = tout ? "Tout décocher" : "Tout cocher";
+    },
+    changer() { changer = true; afficher(); $("page-cle").focus({ preventScroll: true }); },
+    connecter: () => agir($("connexion"), async () => { await historique!.connecter(); await charger().catch(() => {}); return "Connecté."; }, ATTENTE),
+    associer: () => agir($("appareils"), async () => {
+      cacherProgramme();
+      const { adresse, expire } = await historique!.associer();
+      const p = $("lien-programme");
+      p.querySelector("a")!.href = adresse;
+      p.hidden = false;
+      finLien = window.setTimeout(cacherProgramme, Math.max(0, Math.min(expire - Date.now(), 120e3)));
+    }),
+    revoquer: (b) => agir($("appareils"), async () => { await historique!.revoquer(b.dataset.id!); await lister(); return "Accès révoqué."; }),
+  };
+  page.addEventListener("click", (e) => {
+    const cible = e.target as HTMLElement;
+    const oeil = cible.closest<HTMLElement>("[data-montrer]");
+    if (oeil) return montrer(oeil, oeil.getAttribute("aria-pressed") !== "true");
+    const b = cible.closest<HTMLElement>("[data-action]");
+    if (b) actions[b.dataset.action!]?.(b);
+    // Le code ne sert qu'une fois : le lien disparaît après usage.
+    if (cible.closest("#lien-programme a")) setTimeout(cacherProgramme, 500);
+  });
+  page.addEventListener("change", (e) => { if ((e.target as HTMLInputElement).name === "lieu") afficher(); });
+  // De retour sur l'onglet, un PC a pu être ajouté.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && historique?.session()?.connexion === "mot_de_passe" && !occupe) lister().catch(() => {});
+  });
+
+  // Lien du mail, retiré de l'adresse par le script d'en-tête de Base.astro. Rien n'est fait sans
+  // que le joueur ait vu l'adresse et le compte concernés.
+  async function ouvrirLien() {
+    const jeton = (window as any)["lien-recu"];
+    delete (window as any)["lien-recu"];
+    if (jeton === undefined || !historique) return;
+    const carte = $("carte-lien");
+    carte.hidden = false;
+    lien = null;
+    $("lien-detail").hidden = true;
+    dire(carte, "Lecture du lien…");
+    try {
+      const v = await historique.apercuLien(jeton);
+      lien = { jeton, courriel: String(v.courriel), compte: String(v.compte), but: v.but };
+    } catch (e) {
+      return dire(carte, expliquer(e), true);
+    }
+    for (const e of carte.querySelectorAll<HTMLElement>("[data-lien]")) {
+      if (e instanceof HTMLInputElement) e.value = e.defaultValue = lien[e.dataset.lien!];
+      else e.textContent = lien[e.dataset.lien!];
+    }
+    $("lien-titre").textContent = lien.but === "reinitialisation" ? "Choisir un nouveau mot de passe" : "Confirmer votre adresse et choisir un mot de passe";
+    $("lien-perte").hidden = lien.but !== "reinitialisation";
+    $("lien-detail").hidden = false;
+    dire(carte);
+    afficher();
+  }
+
+  page.hidden = false;
+  addEventListener("lien-recu", ouvrirLien);
+  ouvrirLien();
+  compte.abonner(afficher);
+</script>

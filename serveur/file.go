@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -227,9 +228,10 @@ func (c *Convertisseur) lancerEI(ctx context.Context, t travail, dossier string)
 	args := append(append([]string{}, c.config.CommandeEI[1:]...), "-c", conf, entree)
 	cmd := exec.CommandContext(ctxEI, c.config.CommandeEI[0], args...)
 	cmd.Dir = dossier
-	// EI n'a pas à connaître nos réglages, dont l'accès à la base.
+	// EI ne reçoit que l'utile : ni l'accès à la base, ni celui aux mails.
 	for _, v := range os.Environ() {
-		if !strings.HasPrefix(v, "HISTORIQUE_") {
+		nom, _, _ := strings.Cut(v, "=")
+		if slices.Contains([]string{"PATH", "HOME", "TMPDIR", "LANG", "TZ"}, nom) || strings.HasPrefix(nom, "DOTNET_") {
 			cmd.Env = append(cmd.Env, v)
 		}
 	}

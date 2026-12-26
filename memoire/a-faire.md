@@ -5,7 +5,7 @@ Un lot = un agent neuf, environ 25 appels d'outils. Ne lire que la mémoire cit�
 Ordre, un seul lot à la fois (validé par le responsable le 26 décembre 2026) :
 
 1. Lot 15, choix de la méthode de traduction : **terminé**, résultat dans [conventions.md](conventions.md).
-2. Lot 16 : passage à l'anglais (16a, table des noms, **terminé** : [correspondances.md](correspondances.md) ; 16b, essai du cloud, **terminé** : [Contrôles du lot 16](#contrôles-du-lot-16) ; 16c, codes d'erreur, 16d, comptes, sessions et appareils, et 16e, logs et combats, **terminés**).
+2. Lot 16 : passage à l'anglais (16a, table des noms, **terminé** : [correspondances.md](correspondances.md) ; 16b, essai du cloud, **terminé** : [Contrôles du lot 16](#contrôles-du-lot-16) ; 16c, codes d'erreur, 16d, comptes, sessions et appareils, 16e, logs et combats, et 16f, base de données, **terminés**).
 3. Lots 17a à 17k : traduction.
 4. Lots 2, 3, 4, puis 7 à 11, écrits directement en anglais et traduisibles. Leurs noms français de fichiers, routes et champs se lisent alors dans la table du lot 16a. Tout texte va dans les deux catalogues ; une page citée vaut pour ses deux langues, captures comprises. Le lot 10 attend une réponse, sans retenir les autres.
 
@@ -71,7 +71,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 - **Lire** : [compte-utilisateur.md](compte-utilisateur.md), « Conservation des historiques ».
 - **Fichiers** : `serveur/base.go:36` (migrations), `serveur/acces.go:164` (`enregistrerGuildes`, preuve et départ), `serveur/profil.go:123` (`detacher`, aussi appelé à la suppression) et `:334` (`confirmer`, le compte devient vérifié), les trois routes de combats.
 - **Proposé** : garder une date d'archivage par guilde, et par compte pour les logs sans guilde. Chaque preuve d'un compte vérifié, et chaque départ, suppression ou détachement d'un compte encore actif, la met à 30 jours plus tard. Date passée : archivé ; 90 jours après : à supprimer. Aucune tâche périodique pour archiver ni restaurer. À la migration : 30 jours à partir de ce jour.
-- **Attention** : un départ efface `compte_guildes` : lire les guildes perdues avant. Un PC peut encore envoyer pour une guilde devenue inactive. Un ancien log sans ligne dans `envois` n'a ni guilde ni compte : lui donner aussi une échéance.
+- **Attention** : un départ efface `account_guilds` : lire les guildes perdues avant. Un PC peut encore envoyer pour une guilde devenue inactive. Un ancien log sans ligne dans `uploads` n'a ni guilde ni compte : lui donner aussi une échéance.
 - **Réponse** : combat archivé, 410 avec le code `archive`, sans autre donnée ; « à classer » reste en 404.
 - **Fini quand** : tests à 29 et 31 jours de la dernière preuve, puis d'un départ et d'une suppression du dernier compte actif (rien d'archivé le jour même) ; retour d'un membre, deux guildes, log sans guilde ; un combat archivé est absent de la liste, et ses deux routes répondent 410, même s'il était en cache.
 
@@ -81,8 +81,8 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 - **Dépend de** : lot 7.
 - **Lire** : même section que le lot 7.
 - **Fichiers** : `serveur/base.go:68-111` (liens entre tables), `:262-266` (chemins), `serveur/file.go:60` (exemple de nettoyage), `serveur/main.go:131` (tâches de fond ; plusieurs exemplaires du serveur possibles).
-- **À effacer** : log d'origine et JSON (`logs.chemin`, `logs.chemin_json`), puis `logs`, `combats`, `joueurs`, `envois`.
-- **Attention** : `logs.combat_id` n'a pas de suppression en cascade : effacer les logs avant le combat. Revérifier dans la transaction qu'aucun membre n'est revenu. Un arrêt entre base et fichiers ne doit laisser aucun fichier orphelin. Traiter aussi les logs sans combat (échec, en attente).
+- **À effacer** : log d'origine et JSON (`logs.path`, `logs.json_path`), puis `logs`, `fights`, `players`, `uploads`.
+- **Attention** : `logs.fight_id` n'a pas de suppression en cascade : effacer les logs avant le combat. Revérifier dans la transaction qu'aucun membre n'est revenu. Un arrêt entre base et fichiers ne doit laisser aucun fichier orphelin. Traiter aussi les logs sans combat (échec, en attente).
 - **Fini quand** : tests à 89 et 91 jours d'archivage, retour simultané d'un membre et arrêt au milieu ; plus aucune ligne ni aucun fichier après suppression, et le lien répond 404 `fight_not_found`.
 
 ## Lot 9. Avertissement et invitation
@@ -101,16 +101,16 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 
 **Décidé le 26 décembre 2026** : seule reste l'empreinte HMAC du nom de compte, avec un secret du serveur hors de la base ; ni adresse IP, ni empreinte de la clé. La sous-clé temporaire suffit à prouver le compte. Un nom de compte changé ensuite n'est plus reconnu : nouvelle demande. Secret perdu : plus aucun anon n'est reconnu, donc le sauvegarder à part.
 
-**Oubli relevé dans « Noms à effacer, en base »** : `combats.comptes` (`serveur/base.go`, table `combats`) contient les noms de compte de tout le groupe. Cette colonne sert aussi à reconnaître un même combat envoyé deux fois (`rattacher`, `serveur/combats.go`) : le remplacement doit garder cette comparaison juste. Si les lots 18 à 25 sont faits avant, y ajouter leurs tables (premiers downs, compteurs killproof, listes de comptes des webhooks). Sinon, chacun de ces lots traite ses propres tables.
+**Oubli relevé dans « Noms à effacer, en base »** : `fights.account_names` (`serveur/base.go`, table `fights`) contient les noms de compte de tout le groupe. Cette colonne sert aussi à reconnaître un même combat envoyé deux fois (`rattacher`, `serveur/combats.go`) : le remplacement doit garder cette comparaison juste. Si les lots 18 à 25 sont faits avant, y ajouter leurs tables (premiers downs, compteurs killproof, listes de comptes des webhooks). Sinon, chacun de ces lots traite ses propres tables.
 
-**Nom et description des rencontres** (validé) : y remplacer le nom de compte et les noms de personnages exacts du joueur, dans toutes les rencontres, vides ou sans propriétaire comprises. Relever ses personnages **avant** d'effacer `joueurs`. Mots entiers seulement : « Ana » ne change pas « Anatole ». Ce remplacement ne compte pas comme une modification à la main. Si ce lot précède le lot 18, le lot 19 s'en charge.
+**Nom et description des rencontres** (validé) : y remplacer le nom de compte et les noms de personnages exacts du joueur, dans toutes les rencontres, vides ou sans propriétaire comprises. Relever ses personnages **avant** d'effacer `players`. Mots entiers seulement : « Ana » ne change pas « Anatole ». Ce remplacement ne compte pas comme une modification à la main. Si ce lot précède le lot 18, le lot 19 s'en charge.
 
 - **But** : un joueur se fait remplacer par « anon », sans approbation.
 - **Dépend de** : lots 3 et 5. À faire avant la mise en ligne.
 - **Lire** : [compte-utilisateur.md](compte-utilisateur.md), « Masquage d'un joueur ».
 - **Fichiers** : `serveur/base.go:36` (migration : demandes de masquage), `serveur/comptes.go:69` (`prouver`), `serveur/debit.go:74` et `:84` (débit, `adresseClient` : l'IP du demandeur, pas celle du proxy, jamais enregistrée avec la demande), la fonction de masquage du lot 2, `serveur/details.go:104` (nom des acteurs de la carte).
 - **Route proposée** : `POST /api/masquages`, sans session, avec `{challenge, subtoken}`. Ne pas exiger de guilde admise : un joueur de passage doit pouvoir le demander. Ne pas créer de compte. Compte vérifié existant : refus avec un code d'erreur propre, sans rien modifier ; contrôle dans la même transaction que la demande.
-- **Noms à effacer, en base** (`serveur/base.go`) : `joueurs.compte` et `joueurs.personnage` (`:88-89`), clés de `logs.portees` (`:150`), `envois.nom` (`:154`), `comptes.nom` et `comptes.gw2_id` (`:40-41`), gardés par la ligne non vérifiée d'un compte supprimé.
+- **Noms à effacer, en base** (`serveur/base.go`) : `players.account_name` et `players.character_name` (`:88-89`), clés de `logs.represented_guilds` (`:150`), `uploads.account_name` (`:154`), `accounts.name` et `accounts.gw2_id` (`:40-41`), gardés par la ligne non vérifiée d'un compte supprimé.
 - **Noms à effacer, en fichiers** : log d'origine (`logs/`, `serveur/base.go:262`, écrit par `serveur/api.go:266`) et JSON d'Elite Insights (`json/`, `serveur/base.go:264`, écrit par `serveur/file.go:188`). Copies de travail dans `tmp/` : `serveur/api.go:225`, `serveur/file.go:221`, nettoyées par `serveur/file.go:60`.
 - **Logs d'origine** : supprimer ceux où il apparaît, quel que soit l'expéditeur, et anonymiser le JSON (choisi par nous, annoncé au responsable). La ligne de `logs` reste ; un combat sans log d'origine ne se recalcule plus.
 - **Compte créé ensuite par un joueur anon** : la réponse à la preuve par clé le signale, pour l'avertir avant la création. Retirer l'empreinte HMAC quand le compte devient vérifié, pas avant. Les anciens combats restent « anon », même si un autre joueur envoie plus tard son propre log de l'un d'eux ; proposé : garder sur le compte la date de sa vérification, et anonymiser le joueur dans tout combat commencé avant.
@@ -118,7 +118,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 - **Attention** : vider le cache du lot 3. Un arrêt entre base et fichiers ne doit laisser aucun nom. `logs.sha256` sert à reconnaître un fichier déjà reçu : le garder même si le fichier est supprimé. Ni nom, ni empreinte, ni IP dans les journaux.
 - **Sauvegardes** : elles gardent les noms jusqu'à leur échéance (à fixer, voir « Autres tâches ouvertes »). Après une restauration, refaire les masquages.
 - **Documentation** : `serveur/LISEZMOI.md` (route), [compte-utilisateur.md](compte-utilisateur.md) (« API »).
-- **Fini quand** : tests d'une demande valable, d'une sous-clé refusée, d'un joueur qui a un compte (refusé, rien de modifié), du même après suppression de son compte (accepté, ligne `comptes` sans nom), d'un joueur anon qui crée un compte (visible dans un nouveau combat, « anon » dans les anciens), d'un log envoyé par un autre (fichier supprimé, combat gardé), d'un joueur sans guilde admise, d'un combat passé déjà en cache, d'un combat futur et d'un ancien log renvoyé, d'une rencontre dont le nom et la description citent son compte et un personnage (remplacés, mots voisins intacts) ; seule l'empreinte HMAC en base, ni IP ni empreinte de la clé ; ni nom de compte ni personnage du joueur dans la base et les fichiers ; ni compte ni personnage du joueur dans les réponses, connecté ou non ; contrôles du serveur passent.
+- **Fini quand** : tests d'une demande valable, d'une sous-clé refusée, d'un joueur qui a un compte (refusé, rien de modifié), du même après suppression de son compte (accepté, ligne `accounts` sans nom), d'un joueur anon qui crée un compte (visible dans un nouveau combat, « anon » dans les anciens), d'un log envoyé par un autre (fichier supprimé, combat gardé), d'un joueur sans guilde admise, d'un combat passé déjà en cache, d'un combat futur et d'un ancien log renvoyé, d'une rencontre dont le nom et la description citent son compte et un personnage (remplacés, mots voisins intacts) ; seule l'empreinte HMAC en base, ni IP ni empreinte de la clé ; ni nom de compte ni personnage du joueur dans la base et les fichiers ; ni compte ni personnage du joueur dans les réponses, connecté ou non ; contrôles du serveur passent.
 
 ## Lot 11. Masquage d'un joueur : site
 
@@ -147,7 +147,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 
 ## Lot 16. Code existant en anglais
 
-**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). 16a à 16e sont terminés. 16f est fait en local, à la demande du responsable ; 16g à 16q la nuit, par des tâches cloud planifiées ; 16r à 16t se font en local, avec le responsable.
+**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). 16a à 16f sont terminés. 16g à 16q se font la nuit, par des tâches cloud planifiées ; 16r à 16t se font en local, avec le responsable.
 
 **Autorisation du responsable** (26 décembre 2026, inscrite dans `AGENTS.md`) : ces tâches cloud, et elles seules, peuvent faire des commits et les pousser sur la seule branche `lot-16-anglais`. Jamais sur `main` ni `dev`, sans fusion ni push forcé. Il relit avant toute fusion. Protection faite sur GitHub : suppression et push forcé interdits sur `main` et `dev`.
 
@@ -208,19 +208,10 @@ cargo test --locked
 
 **Contrôlable en local seulement** (lot 16t) : vrais logs et Elite Insights (`serveur/bout-en-bout.sh`), migration d'une copie de la vraie base, captures d'écran (Chrome refuse en principe de démarrer en `root` sans option que `scripts/captures.mjs` ne passe pas), programme Windows sous Wine, association d'un vrai PC, vraie clé API, vrais mails.
 
-### Lot 16f. Base de données
-
-- **But** : tables, colonnes, index et contraintes en anglais.
-- **Dépend de** : lot 16e, terminé.
-- **Lire** : `memoire/correspondances.md`, base.
-- **Fichiers** : `serveur/base.go` (une migration de plus, par `ALTER … RENAME`, sans recopier de données ; table `migrations` et sa colonne traitées par `migrer`), toutes les requêtes SQL de `serveur/*.go` et des tests, requêtes `sql` de `serveur/bout-en-bout.sh`.
-- **Attention** : `migrer` lit la table `migrations` avant toute migration : le plus simple est de garder son nom et de ne changer que `faite_le`, en acceptant une base neuve comme une ancienne.
-- **Fini quand** : test d'une base ancienne remplie, puis migrée, sans perte ; base neuve et base migrée ont le même schéma, noms de contraintes compris ; S et `N 16f` passent.
-
 ### Lot 16g. Serveur : socle, configuration, ligne de commande
 
 - **But** : noms internes, noms de fichiers et commentaires du socle en anglais, commandes comprises.
-- **Dépend de** : lot 16f.
+- **Dépend de** : lot 16f, terminé.
 - **Fichiers** (environ 1 500 lignes) : `serveur/main.go`, `config.go`, `base.go`, `api.go`, `jetons.go`, `acces.go`, `debit.go`, `gw2.go` ; commandes appelées par `serveur/local.sh`, `bout-en-bout.sh` et `Containerfile` (`CMD`). Tests : seulement ce qu'il faut pour compiler.
 - **Méthode** : `git mv` pour les fichiers, `gopls rename` si disponible, sinon par identifiant, en compilant souvent.
 - **Attention** : les commentaires SQL des migrations déjà écrites ne changent pas. Les textes de l'aide et des erreurs de la ligne de commande restent français jusqu'au lot 17h ; seuls les noms de commandes changent.
@@ -440,9 +431,9 @@ Règles communes : fichiers désignés par leur nom actuel, le nouveau se lit da
 - **But** : chaque combat importé rejoint une rencontre ou en crée une. Rien de visible.
 - **Dépend de** : lot 16.
 - **Fichiers** : `serveur/base.go` (migration, verrous), `serveur/combats.go` (`enregistrerCombat`, `rattacher`), nouveau `serveur/encounters.go` et ses tests, `serveur/main.go` (commande de reprise).
-- **Tables** : `encounters` (nom et description facultatifs, début, fin, propriétaire, guilde, origine, modifiée à la main, créée le), propriétaire vide si son compte est supprimé ; guilde remplie à la création à la main ou par webhook, vide pour une rencontre automatique (guildes de ses combats) ; dans `combats`, la rencontre et un indicateur « détaché par une suppression ». Nom vide en base : l'affichage le compose à partir des boss, dans la langue du visiteur.
-- **Règle** : dans la transaction d'`enregistrerCombat`, sur `combats.debut` et sa fin, jamais sur `logs.recu_le`. La guilde n'est jamais un critère. Comparer au combat précédent **et** au suivant, pour les logs en retard. Plusieurs candidates : la plus forte part de joueurs communs, puis la plus proche. Compter des comptes distincts, sans les anon. Propriétaire : compte du premier expéditeur (`logs.jeton_id`).
-- **Attention** : le verrou actuel est par boss, or deux boss d'une même soirée peuvent être importés ensemble. Prendre un verrou commun, toujours dans le même ordre, ou remplacer celui par boss (la transaction est courte, la conversion est faite avant). Un log plus complet change `debut` et `duree_ms` : refaire le rattachement et les horaires automatiques, sans toucher à des horaires modifiés à la main. Un combat détaché ne recrée rien et ne sert pas de combat précédent, même après un log plus complet.
+- **Tables** : `encounters` (nom et description facultatifs, début, fin, propriétaire, guilde, origine, modifiée à la main, créée le), propriétaire vide si son compte est supprimé ; guilde remplie à la création à la main ou par webhook, vide pour une rencontre automatique (guildes de ses combats) ; dans `fights`, la rencontre et un indicateur « détaché par une suppression ». Nom vide en base : l'affichage le compose à partir des boss, dans la langue du visiteur.
+- **Règle** : dans la transaction d'`enregistrerCombat`, sur `fights.started_at` et sa fin, jamais sur `logs.received_at`. La guilde n'est jamais un critère. Comparer au combat précédent **et** au suivant, pour les logs en retard. Plusieurs candidates : la plus forte part de joueurs communs, puis la plus proche. Compter des comptes distincts, sans les anon. Propriétaire : compte du premier expéditeur (`logs.token_id`).
+- **Attention** : le verrou actuel est par boss, or deux boss d'une même soirée peuvent être importés ensemble. Prendre un verrou commun, toujours dans le même ordre, ou remplacer celui par boss (la transaction est courte, la conversion est faite avant). Un log plus complet change `started_at` et `duration_ms` : refaire le rattachement et les horaires automatiques, sans toucher à des horaires modifiés à la main. Un combat détaché ne recrée rien et ne sert pas de combat précédent, même après un log plus complet.
 - **Reprise** : une commande rattache les combats déjà en base, dans l'ordre de leur début ; la relancer ne change rien.
 - **Fini quand** : tests à 59 et 60 %, à 20 min et juste après ; raid de 10 puis deux fractales de 5 (trois rencontres) ; deux groupes simultanés ; logs reçus dans le désordre (même résultat) ; fusion, et fusion refusée après une modification à la main ; deux boss importés en même temps ; log plus complet ; joueurs anon ; reprise lancée deux fois.
 
@@ -454,11 +445,11 @@ Règles communes : fichiers désignés par leur nom actuel, le nouveau se lit da
 - **Routes** : `GET /api/encounters` et `/{id}`, jeton facultatif, avec la limite de débit du lot 3 ; `POST`, `PATCH` et `DELETE`, session obligatoire. Modification et suppression : propriétaire seulement. Revendication : `POST /api/encounters/{id}/claim`, session obligatoire.
 - **Guilde à la création** : d'office si le propriétaire n'a qu'une guilde admise ; sinon champ `guild` obligatoire, parmi les siennes. Aucune guilde admise : « À trancher » de [rencontres.md](rencontres.md).
 - **Lecture** : seulement les combats visibles ; un combat « à classer » ou archivé n'est ni montré ni compté. Sans session `password` : ni nom de compte, ni regroupement par compte, et aucun identifiant ni ordre qui le révèle. Joueurs anon jamais regroupés. Rencontre sans combat visible : rendue à son seul propriétaire ou, sans propriétaire, aux membres connectés de sa guilde ; 404 pour les autres.
-- **Compte du propriétaire supprimé** : la rencontre, même vide, est gardée sans propriétaire et devient revendicable. Retirer le propriétaire dans la transaction de suppression : la ligne `comptes` reste et peut resservir.
+- **Compte du propriétaire supprimé** : la rencontre, même vide, est gardée sans propriétaire et devient revendicable. Retirer le propriétaire dans la transaction de suppression : la ligne `accounts` reste et peut resservir.
 - **Revendication** ([rencontres.md](rencontres.md), « Rencontre sans propriétaire ») : compte vérifié, appartenance prouvée à la guilde de la rencontre ou à l'une de celles de ses combats. Premier arrivé, premier servi : mise à jour seulement si le propriétaire est encore vide, sinon 409. Le nouveau propriétaire ne supprime que ses propres envois. Indiquer dans la réponse si le visiteur peut revendiquer.
 - **Création à la main** : prend les combats qui commencent dans ses horaires et où joue le propriétaire, déjà en base comme à venir. Décider et noter dans [rencontres.md](rencontres.md) le cas d'un combat déjà dans une autre rencontre ; recommandé : ne le prendre qu'à une rencontre automatique jamais modifiée.
-- **Suppression** : paramètre `delete_logs`. Sans : marquer les combats détachés. Avec : retirer l'envoi du demandeur (`envois`) ; n'effacer le log et ses fichiers que s'il n'a plus d'expéditeur, et le combat que s'il n'a plus de log.
-- **Attention** : si `combats.log_id` désigne le log supprimé, le remplacer par le meilleur log restant et recalculer le résumé, les joueurs et le cache du lot 3. `logs.combat_id` n'a pas de cascade : logs d'abord, combat ensuite. Aucun fichier orphelin après un arrêt. Partager cette fonction avec le lot 8. Un même fichier renvoyé après suppression recréerait le combat : le dire dans la documentation. Nom et description publics : longueur limitée, texte brut.
+- **Suppression** : paramètre `delete_logs`. Sans : marquer les combats détachés. Avec : retirer l'envoi du demandeur (`uploads`) ; n'effacer le log et ses fichiers que s'il n'a plus d'expéditeur, et le combat que s'il n'a plus de log.
+- **Attention** : si `fights.log_id` désigne le log supprimé, le remplacer par le meilleur log restant et recalculer le résumé, les joueurs et le cache du lot 3. `logs.fight_id` n'a pas de cascade : logs d'abord, combat ensuite. Aucun fichier orphelin après un arrêt. Partager cette fonction avec le lot 8. Un même fichier renvoyé après suppression recréerait le combat : le dire dans la documentation. Nom et description publics : longueur limitée, texte brut.
 - **Fini quand** : tests des droits (visiteur, autre compte, propriétaire) ; rencontre sans combat ; compte du propriétaire supprimé (rencontre gardée, vide ou non, `PATCH` et `DELETE` refusés à tous avant revendication) ; revendication par un membre, refusée hors de la guilde, sans session, ou si elle a un propriétaire, et deux demandes simultanées (une seule réussit) ; rencontre vide sans propriétaire vue de sa seule guilde ; guilde d'office, choisie, ou refusée si ce n'est pas une des siennes ; réponses avec et sans noms ; suppression sans logs, avec logs, avec un même fichier envoyé par deux joueurs, avec deux logs du même combat dont le principal supprimé ; horaires invalides refusés ; aucun fichier ni ligne restant.
 
 ### Lot 20. Page des rencontres : lecture
@@ -484,7 +475,7 @@ Règles communes : fichiers désignés par leur nom actuel, le nouveau se lit da
 
 - **But** : alacrité, quickness, dps, heal, tank, si connus.
 - **Dépend de** : lot 20.
-- **Fichiers** : `serveur/resume.go`, `serveur/combats.go`, `serveur/base.go` (colonne dans `joueurs`, par combat), `serveur/details.go` (`buffsEI`, génération pour le groupe), `serveur/encounters.go`, page du lot 20.
+- **Fichiers** : `serveur/resume.go`, `serveur/combats.go`, `serveur/base.go` (colonne dans `players`, par combat), `serveur/details.go` (`buffsEI`, génération pour le groupe), `serveur/encounters.go`, page du lot 20.
 - **D'abord** : relever sur un vrai JSON de raid les champs utiles. Alacrité (30328) et quickness (1187) se lisent dans la génération pour le groupe. **Heal et tank sont une estimation** (`healing`, `toughness` d'Elite Insights, à vérifier) : sans vrai log, ne livrer que les deux premiers.
 - **Attention** : plusieurs rôles possibles pour un personnage ; un doute donne « inconnu », pas « dps ». Seuils réunis au même endroit et notés dans [rencontres.md](rencontres.md). Combats déjà en base : relire le JSON gardé, sans relancer Elite Insights. Aucun extrait de log réel dans le dépôt.
 - **Fini quand** : tests de chaque rôle, d'un double rôle et d'un cas inconnu, sur des données inventées ; seuils comparés à au moins un vrai raid, résultat noté ; estimation signalée à l'écran.
@@ -495,7 +486,7 @@ Règles communes : fichiers désignés par leur nom actuel, le nouveau se lit da
 - **Dépend de** : lot 20.
 - **Lire aussi** : [donnees-fiches.md](donnees-fiches.md).
 - **Fichiers** : `src/lib/guides.js`, `src/lib/donnees.js` et une route qui produit un JSON des boss (type, aile, `boss_ids`) ; `serveur/config.go` (où le lire), `serveur/base.go`, `serveur/combats.go`, `serveur/encounters.go`, page du lot 20.
-- **Proposé** : le serveur ne connaît pas les guides ; il lit ce JSON produit par le site. Table à part : premier down par compte et par boss, sans lien de suppression avec `combats`, gardé sans limite. L'aile est faite à la plus tardive de ces dates, quand tous ses boss en ont une.
+- **Proposé** : le serveur ne connaît pas les guides ; il lit ce JSON produit par le site. Table à part : premier down par compte et par boss, sans lien de suppression avec `fights`, gardé sans limite. L'aile est faite à la plus tardive de ces dates, quand tous ses boss en ont une.
 - **Attention** : garder la date **par boss**, sinon un vieux log supprimé avant la fin de l'aile la fausserait. Une fiche a parfois plusieurs `boss_ids` pour un même boss. Si un boss de l'aile n'a pas d'identifiant, ne pas donner de date. Un log plus ancien reçu en retard avance la date. JSON absent ou illisible : l'importation continue. Un joueur anon n'a aucune ligne. Date visible seulement là où le compte l'est.
 - **Fini quand** : tests d'une aile complète et incomplète, d'un log en retard, d'un vieux log supprimé, d'un boss sans identifiant et d'un JSON absent ; reprise des combats en base ; date affichée avec la mention « connue ici ».
 
@@ -503,8 +494,8 @@ Règles communes : fichiers désignés par leur nom actuel, le nouveau se lit da
 
 - **But** : un autre site crée, modifie et supprime des rencontres.
 - **Dépend de** : lot 19.
-- **Fichiers** : `serveur/jetons.go` (`creerJeton`, `permet`), `serveur/base.go` (genre `webhook` dans la contrainte de `jetons`, réglage du compte, liste de comptes d'une rencontre), `serveur/api.go`, `serveur/debit.go`, `serveur/encounters.go`, `src/pages/compte/index.astro`, `src/lib/historique.js`, `serveur/LISEZMOI.md`.
-- **Jeton** : créé depuis `/compte/`, montré une seule fois, gardé en empreinte, révocable ; portée limitée aux rencontres de son compte, sans envoi ni gestion. La table `jetons` impose une date de fin : choisir la durée et la noter.
+- **Fichiers** : `serveur/jetons.go` (`creerJeton`, `permet`), `serveur/base.go` (genre `webhook` dans la contrainte `tokens_kind_check` de `tokens`, réglage du compte, liste de comptes d'une rencontre), `serveur/api.go`, `serveur/debit.go`, `serveur/encounters.go`, `src/pages/compte/index.astro`, `src/lib/historique.js`, `serveur/LISEZMOI.md`.
+- **Jeton** : créé depuis `/compte/`, montré une seule fois, gardé en empreinte, révocable ; portée limitée aux rencontres de son compte, sans envoi ni gestion. La table `tokens` impose une date de fin : choisir la durée et la noter.
 - **Routes** : celles du lot 19, avec ce jeton, sauf la revendication, réservée au site (proposé). `guild` : facultatif si le détenteur n'a qu'une guilde admise, sinon obligatoire. `accounts` facultatif : liste comparée à 60 % aux joueurs du log, en plus de « le propriétaire joue ». `delete_logs` absent : valeur du profil, « non » par défaut. Proposé : une référence externe facultative, unique par compte, pour qu'un appel répété ne crée pas de doublon.
 - **Attention** : jeton dans l'en-tête `Authorization`, jamais dans l'adresse ni dans un journal. Débit limité par jeton. Ne jamais rendre les noms de compte. Retirer de `accounts` les joueurs anon. Compte supprimé ou détaché : jetons révoqués.
 - **Fini quand** : tests de chaque route, d'un jeton révoqué, d'un jeton sur une rencontre d'autrui et sur les autres routes (refusés), des deux valeurs du réglage et du paramètre qui l'emporte, d'un appel répété, d'une liste à 59 et 60 %, de `guild` absent avec une et plusieurs guildes ; exemple `curl` avec un jeton fictif dans la documentation ; captures de `/compte/`.

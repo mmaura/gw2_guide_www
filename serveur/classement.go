@@ -21,10 +21,10 @@ var errClassement = refus{http.StatusConflict, "not_assignable", "one of these f
 // candidates est la condition SQL « envoi e d'un log converti, sans guilde »,
 // avec la liste de ses guildes encore possibles : celles de l'envoi, toujours
 // admises ($2) et dont le compte ($1) est toujours membre.
-const candidates = `FROM envois e JOIN logs l ON l.id = e.log_id AND l.portees IS NOT NULL
-	CROSS JOIN LATERAL (SELECT array_agg(g.guilde_id ORDER BY g.guilde_id) AS ids FROM compte_guildes g
-		WHERE g.compte_id = e.compte_id AND g.guilde_id = ANY(e.guildes) AND g.guilde_id = ANY($2::text[])) possibles
-	WHERE e.compte_id = $1 AND e.guilde_id IS NULL`
+const candidates = `FROM uploads e JOIN logs l ON l.id = e.log_id AND l.represented_guilds IS NOT NULL
+	CROSS JOIN LATERAL (SELECT array_agg(g.guild_id ORDER BY g.guild_id) AS ids FROM account_guilds g
+		WHERE g.account_id = e.account_id AND g.guild_id = ANY(e.guild_ids) AND g.guild_id = ANY($2::text[])) possibles
+	WHERE e.account_id = $1 AND e.guild_id IS NULL`
 
 type faiseur interface {
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
@@ -32,9 +32,9 @@ type faiseur interface {
 
 // classerSeules règle les envois auxquels il ne reste qu'une guilde possible.
 func classerSeules(ctx context.Context, e faiseur, compte int64, admises []string) error {
-	_, err := e.Exec(ctx, `UPDATE envois SET guilde_id = seule.id FROM (SELECT e.log_id, possibles.ids[1] AS id `+candidates+`
+	_, err := e.Exec(ctx, `UPDATE uploads SET guild_id = seule.id FROM (SELECT e.log_id, possibles.ids[1] AS id `+candidates+`
 		AND cardinality(possibles.ids) = 1) seule
-		WHERE envois.log_id = seule.log_id AND envois.compte_id = $1 AND envois.guilde_id IS NULL`, compte, admises)
+		WHERE uploads.log_id = seule.log_id AND uploads.account_id = $1 AND uploads.guild_id IS NULL`, compte, admises)
 	return err
 }
 
@@ -65,9 +65,9 @@ func (a *API) classements(w http.ResponseWriter, r *http.Request) {
 			err = l.Scan(&c.LogID, &c.BossID, &c.BossNom, &c.Resultat, &debut, &c.DureeMS, &c.Guildes, &total)
 			c.Debut = date(debut)
 			return
-		}, `SELECT s.log_id, c.boss_id, c.boss_nom, c.resultat, c.debut, c.duree_ms, s.ids, count(*) OVER ()
-			FROM (SELECT e.log_id, l.combat_id, possibles.ids `+candidates+` AND cardinality(possibles.ids) > 1) s
-			JOIN combats c ON c.id = s.combat_id ORDER BY c.debut DESC, s.log_id DESC LIMIT $3`, *j.Compte, a.config.Guildes, maxClassement)
+		}, `SELECT s.log_id, c.boss_id, c.boss_name, c.result, c.started_at, c.duration_ms, s.ids, count(*) OVER ()
+			FROM (SELECT e.log_id, l.fight_id, possibles.ids `+candidates+` AND cardinality(possibles.ids) > 1) s
+			JOIN fights c ON c.id = s.fight_id ORDER BY c.started_at DESC, s.log_id DESC LIMIT $3`, *j.Compte, a.config.Guildes, maxClassement)
 	}
 	if err != nil {
 		a.interne(w, r, err)
@@ -98,8 +98,8 @@ func (a *API) classer(w http.ResponseWriter, r *http.Request) {
 		if _, err := a.guildesLisibles(ctx, tx, j); err != nil {
 			return err
 		}
-		res, err := tx.Exec(ctx, `UPDATE envois SET guilde_id = $4 FROM (SELECT e.log_id, possibles.ids `+candidates+`) s
-			WHERE envois.log_id = s.log_id AND envois.compte_id = $1 AND envois.guilde_id IS NULL
+		res, err := tx.Exec(ctx, `UPDATE uploads SET guild_id = $4 FROM (SELECT e.log_id, possibles.ids `+candidates+`) s
+			WHERE uploads.log_id = s.log_id AND uploads.account_id = $1 AND uploads.guild_id IS NULL
 			AND s.log_id = ANY($3) AND $4 = ANY(s.ids)`, c.ID, a.config.Guildes, q.Logs, strings.ToUpper(q.Guilde))
 		if err == nil && res.RowsAffected() != int64(len(q.Logs)) {
 			err = errClassement

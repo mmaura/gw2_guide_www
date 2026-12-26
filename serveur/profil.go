@@ -73,7 +73,7 @@ type compte struct {
 // verrouiller passe avant toute écriture sur un compte : deux demandes sur le
 // même compte se suivent, et prennent leurs verrous dans le même ordre.
 func verrouiller(ctx context.Context, tx pgx.Tx, id int64) (c compte, err error) {
-	err = tx.QueryRow(ctx, "SELECT id, gw2_id, nom, courriel, preuve, coffre FROM comptes WHERE id = $1 FOR UPDATE", id).
+	err = tx.QueryRow(ctx, "SELECT id, gw2_id, name, email, password_hash, vault FROM accounts WHERE id = $1 FOR UPDATE", id).
 		Scan(&c.ID, &c.GW2ID, &c.Nom, &c.Courriel, &c.Preuve, &c.Coffre)
 	return
 }
@@ -87,7 +87,7 @@ func (a *API) avecCompte(ctx context.Context, j Jeton, faire func(pgx.Tx, compte
 			return err
 		}
 		var active bool
-		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM jetons WHERE id = $1 AND "+jetonActif+")", j.ID).Scan(&active); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM tokens WHERE id = $1 AND "+jetonActif+")", j.ID).Scan(&active); err != nil {
 			return err
 		}
 		if !active {
@@ -114,17 +114,17 @@ func (a *API) ouvrirSession(ctx context.Context, tx pgx.Tx, c compte) (sessionOu
 
 // fermerSessions ferme les sessions du site, sauf une. Les appareils restent.
 func fermerSessions(ctx context.Context, tx pgx.Tx, compte, sauf int64) error {
-	_, err := tx.Exec(ctx, "UPDATE jetons SET revoque_le = now() WHERE compte_id = $1 AND id <> $2 AND genre = 'password' AND revoque_le IS NULL", compte, sauf)
+	_, err := tx.Exec(ctx, "UPDATE tokens SET revoked_at = now() WHERE account_id = $1 AND id <> $2 AND kind = 'password' AND revoked_at IS NULL", compte, sauf)
 	return err
 }
 
 // detacher refait d'un compte un compte non vérifié, sans aucun accès.
 func detacher(ctx context.Context, tx pgx.Tx, id int64) error {
 	for _, requete := range []string{
-		"UPDATE comptes SET courriel = NULL, preuve = NULL, coffre = NULL, initial_password = false WHERE id = $1",
-		"DELETE FROM liens WHERE compte_id = $1",
-		"DELETE FROM compte_guildes WHERE compte_id = $1",
-		"UPDATE jetons SET revoque_le = now() WHERE compte_id = $1 AND revoque_le IS NULL",
+		"UPDATE accounts SET email = NULL, password_hash = NULL, vault = NULL, initial_password = false WHERE id = $1",
+		"DELETE FROM email_links WHERE account_id = $1",
+		"DELETE FROM account_guilds WHERE account_id = $1",
+		"UPDATE tokens SET revoked_at = now() WHERE account_id = $1 AND revoked_at IS NULL",
 	} {
 		if _, err := tx.Exec(ctx, requete, id); err != nil {
 			return err
@@ -136,7 +136,7 @@ func detacher(ctx context.Context, tx pgx.Tx, id int64) error {
 func (b *Base) detacherNom(ctx context.Context, nom string) error {
 	return pgx.BeginFunc(ctx, b, func(tx pgx.Tx) error {
 		var id int64
-		err := tx.QueryRow(ctx, "SELECT id FROM comptes WHERE nom = $1 FOR UPDATE", nom).Scan(&id)
+		err := tx.QueryRow(ctx, "SELECT id FROM accounts WHERE name = $1 FOR UPDATE", nom).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errors.New("aucun compte de ce nom (attendu : Nom.1234)")
 		} else if err != nil {
@@ -158,7 +158,7 @@ func (a *API) profil(w http.ResponseWriter, r *http.Request) {
 		Guildes   int     `json:"guild_count"`
 		ExpireLe  string  `json:"membership_expires_at"`
 	}{CompteID: strconv.FormatInt(*j.Compte, 10), Connexion: j.Genre}
-	err := a.base.QueryRow(r.Context(), "SELECT nom, preuve IS NOT NULL, courriel, coffre IS NOT NULL FROM comptes WHERE id = $1", *j.Compte).
+	err := a.base.QueryRow(r.Context(), "SELECT name, password_hash IS NOT NULL, email, vault IS NOT NULL FROM accounts WHERE id = $1", *j.Compte).
 		Scan(&p.Compte, &p.Verifie, &p.Courriel, &p.Coffre)
 	guildes, prouveesLe, errGuildes := a.guildesDe(r.Context(), a.base, *j.Compte)
 	if err := errors.Join(err, errGuildes); err != nil {
@@ -238,11 +238,11 @@ func (a *API) demanderCompte(w http.ResponseWriter, r *http.Request) {
 			}
 			// Dans les deux cas : sinon, un ancien lien encore valable dirait
 			// que la nouvelle adresse est connue.
-			if _, err := tx.Exec(ctx, "DELETE FROM liens WHERE compte_id = $1", c.ID); err != nil {
+			if _, err := tx.Exec(ctx, "DELETE FROM email_links WHERE account_id = $1", c.ID); err != nil {
 				return err
 			}
 			var prise bool
-			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM comptes WHERE courriel = $1)", courriel).Scan(&prise); err != nil {
+			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM accounts WHERE email = $1)", courriel).Scan(&prise); err != nil {
 				return err
 			}
 			if prise {
@@ -262,7 +262,7 @@ func (a *API) registerUnverified(ctx context.Context, g compteGW2) (id int64, er
 	guilds := a.admises(*g.Guildes)
 	err = pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
 		var verified bool
-		err := tx.QueryRow(ctx, "SELECT id, preuve IS NOT NULL FROM comptes WHERE gw2_id = $1 FOR UPDATE", g.ID).Scan(&id, &verified)
+		err := tx.QueryRow(ctx, "SELECT id, password_hash IS NOT NULL FROM accounts WHERE gw2_id = $1 FOR UPDATE", g.ID).Scan(&id, &verified)
 		known := err == nil
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
@@ -305,7 +305,7 @@ func (a *API) oublier(w http.ResponseWriter, r *http.Request) {
 		err = pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
 			var id int64
 			var nom *string
-			err := tx.QueryRow(ctx, "SELECT id, nom FROM comptes WHERE courriel = $1 FOR UPDATE", courriel).Scan(&id, &nom)
+			err := tx.QueryRow(ctx, "SELECT id, name FROM accounts WHERE email = $1 FOR UPDATE", courriel).Scan(&id, &nom)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil // adresse inconnue : aucun mail
 			} else if err != nil {
@@ -322,9 +322,9 @@ func (a *API) lien(jeton string) string { return a.config.SMTP.Site + "/compte/#
 
 // creerLien annule le lien précédent du même compte.
 func creerLien(ctx context.Context, tx pgx.Tx, compte int64, but, courriel, lien string, duree time.Duration) error {
-	_, err := tx.Exec(ctx, `INSERT INTO liens (compte_id, empreinte, but, courriel, expire_le) VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (compte_id) DO UPDATE SET empreinte = excluded.empreinte, but = excluded.but,
-			courriel = excluded.courriel, expire_le = excluded.expire_le`,
+	_, err := tx.Exec(ctx, `INSERT INTO email_links (account_id, secret_hash, purpose, email, expires_at) VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (account_id) DO UPDATE SET secret_hash = excluded.secret_hash, purpose = excluded.purpose,
+			email = excluded.email, expires_at = excluded.expires_at`,
 		compte, empreinte(lien), but, courriel, time.Now().Add(duree))
 	return err
 }
@@ -365,8 +365,8 @@ func (a *API) apercuLien(w http.ResponseWriter, r *http.Request) {
 	}
 	var courriel, but string
 	var nom *string
-	err := a.base.QueryRow(r.Context(), `SELECT l.courriel, c.nom, l.but FROM liens l JOIN comptes c ON c.id = l.compte_id
-		WHERE l.empreinte = $1 AND l.expire_le > now()`, empreinte(q.Jeton)).Scan(&courriel, &nom, &but)
+	err := a.base.QueryRow(r.Context(), `SELECT l.email, c.name, l.purpose FROM email_links l JOIN accounts c ON c.id = l.account_id
+		WHERE l.secret_hash = $1 AND l.expires_at > now()`, empreinte(q.Jeton)).Scan(&courriel, &nom, &but)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = errLien
 	}
@@ -394,7 +394,7 @@ func (a *API) confirmer(w http.ResponseWriter, r *http.Request) {
 	// Lu d'abord : un lien inventé ne coûte pas de calcul, et le compte peut
 	// être verrouillé avant le lien, comme partout ailleurs.
 	var id int64
-	err := a.base.QueryRow(ctx, "SELECT compte_id FROM liens WHERE empreinte = $1 AND expire_le > now()", empreinte(q.Jeton)).Scan(&id)
+	err := a.base.QueryRow(ctx, "SELECT account_id FROM email_links WHERE secret_hash = $1 AND expires_at > now()", empreinte(q.Jeton)).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = errLien
 	}
@@ -414,7 +414,7 @@ func (a *API) confirmer(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		var but, courriel string
-		err = tx.QueryRow(ctx, "DELETE FROM liens WHERE empreinte = $1 AND expire_le > now() RETURNING but, courriel", empreinte(q.Jeton)).Scan(&but, &courriel)
+		err = tx.QueryRow(ctx, "DELETE FROM email_links WHERE secret_hash = $1 AND expires_at > now() RETURNING purpose, email", empreinte(q.Jeton)).Scan(&but, &courriel)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errLien
 		} else if err != nil {
@@ -427,13 +427,13 @@ func (a *API) confirmer(w http.ResponseWriter, r *http.Request) {
 			if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1, hashtext($2))", verrouCourriels, courriel); err != nil {
 				return err
 			}
-			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM comptes WHERE courriel = $1)", courriel).Scan(&pris); err != nil || pris {
+			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM accounts WHERE email = $1)", courriel).Scan(&pris); err != nil || pris {
 				return err // pris : le lien est consommé quand même
 			}
-			_, err = tx.Exec(ctx, "UPDATE comptes SET courriel = $2, preuve = $3 WHERE id = $1", id, courriel, nouvelle)
+			_, err = tx.Exec(ctx, "UPDATE accounts SET email = $2, password_hash = $3 WHERE id = $1", id, courriel, nouvelle)
 		case but == reinitialisation && c.Courriel != nil && *c.Courriel == courriel:
 			// L'ancienne clé de chiffrement est perdue : le coffre ne sert plus.
-			if _, err = tx.Exec(ctx, "UPDATE comptes SET preuve = $2, coffre = NULL, initial_password = false WHERE id = $1", id, nouvelle); err == nil {
+			if _, err = tx.Exec(ctx, "UPDATE accounts SET password_hash = $2, vault = NULL, initial_password = false WHERE id = $1", id, nouvelle); err == nil {
 				err = fermerSessions(ctx, tx, id, 0)
 			}
 		default:
@@ -476,7 +476,7 @@ func (a *API) entrer(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var id int64
 	var connue string
-	err := a.base.QueryRow(ctx, "SELECT id, preuve FROM comptes WHERE courriel = $1", courriel).Scan(&id, &connue)
+	err := a.base.QueryRow(ctx, "SELECT id, password_hash FROM accounts WHERE email = $1", courriel).Scan(&id, &connue)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		a.interne(w, r, err)
 		return
@@ -515,7 +515,7 @@ func (a *API) apresPreuve(w http.ResponseWriter, r *http.Request, texte string, 
 	}
 	ctx := r.Context()
 	var connue *string
-	err := a.base.QueryRow(ctx, "SELECT preuve FROM comptes WHERE id = $1", *j.Compte).Scan(&connue)
+	err := a.base.QueryRow(ctx, "SELECT password_hash FROM accounts WHERE id = $1", *j.Compte).Scan(&connue)
 	if err == nil && connue == nil {
 		err = errJeton // compte supprimé entre-temps
 	}
@@ -565,11 +565,11 @@ func (a *API) changerMotDePasse(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		// Sending the initial password again does not make it a chosen one.
-		if _, err := tx.Exec(ctx, "UPDATE comptes SET preuve = $2, coffre = $3, initial_password = initial_password AND $4 WHERE id = $1",
+		if _, err := tx.Exec(ctx, "UPDATE accounts SET password_hash = $2, vault = $3, initial_password = initial_password AND $4 WHERE id = $1",
 			c.ID, empreinte, coffre, q.Nouvelle == q.Preuve); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "DELETE FROM liens WHERE compte_id = $1", c.ID); err != nil {
+		if _, err := tx.Exec(ctx, "DELETE FROM email_links WHERE account_id = $1", c.ID); err != nil {
 			return err
 		}
 		return fermerSessions(ctx, tx, c.ID, jetonDe(r).ID)
@@ -592,7 +592,7 @@ func (a *API) supprimer(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) lireCoffre(w http.ResponseWriter, r *http.Request) {
 	var coffre *string
-	err := a.base.QueryRow(r.Context(), "SELECT coffre FROM comptes WHERE id = $1", *jetonDe(r).Compte).Scan(&coffre)
+	err := a.base.QueryRow(r.Context(), "SELECT vault FROM accounts WHERE id = $1", *jetonDe(r).Compte).Scan(&coffre)
 	if err == nil && coffre == nil {
 		err = errCoffreVide
 	}
@@ -621,7 +621,7 @@ func (a *API) effacerCoffre(w http.ResponseWriter, r *http.Request) { a.changerC
 
 func (a *API) changerCoffre(w http.ResponseWriter, r *http.Request, coffre *string) {
 	err := a.avecCompte(r.Context(), jetonDe(r), func(tx pgx.Tx, c compte) error {
-		_, err := tx.Exec(r.Context(), "UPDATE comptes SET coffre = $2 WHERE id = $1", c.ID, coffre)
+		_, err := tx.Exec(r.Context(), "UPDATE accounts SET vault = $2 WHERE id = $1", c.ID, coffre)
 		return err
 	})
 	if err != nil {

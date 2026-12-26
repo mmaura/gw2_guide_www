@@ -116,9 +116,9 @@ func monter(t *testing.T, regler func(*Config)) *banc {
 	t.Cleanup(func() { b.Close() })
 	var account int64
 	if err := b.QueryRow(context.Background(), `WITH c AS (
-			INSERT INTO comptes (gw2_id, nom, verifie_le, courriel, preuve)
+			INSERT INTO accounts (gw2_id, name, membership_verified_at, email, password_hash)
 			VALUES ('BENCH', 'Bench.0000', now(), 'bench@exemple.test', 'x') RETURNING id)
-		INSERT INTO compte_guildes (compte_id, guilde_id) SELECT id, $1 FROM c RETURNING compte_id`, guilde).Scan(&account); err != nil {
+		INSERT INTO account_guilds (account_id, guild_id) SELECT id, $1 FROM c RETURNING account_id`, guilde).Scan(&account); err != nil {
 		t.Fatal(err)
 	}
 	_, jeton, err := creerJeton(context.Background(), b, "password", &account, "Bench", time.Hour)
@@ -413,7 +413,7 @@ func TestReprise(t *testing.T) {
 	b.attendu("pris", b.etat(id)["status"], enCours)
 	b.vider()
 	b.attendu("bail en cours : log laissé", b.etat(id)["status"], enCours)
-	b.sql("UPDATE logs SET bail_fin = now() - interval '1 second'")
+	b.sql("UPDATE logs SET lease_expires_at = now() - interval '1 second'")
 	repris, err := b.file.prendre(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -425,7 +425,7 @@ func TestReprise(t *testing.T) {
 
 	// Un log interrompu à chaque essai n'est pas repris sans fin.
 	id = b.envoyer("PANNE")
-	b.sql("UPDATE logs SET etat = $1, essais = 2, bail = 'x', bail_fin = now() - interval '1 second' WHERE etat = $2", enCours, enAttente)
+	b.sql("UPDATE logs SET status = $1, attempts = 2, lease = 'x', lease_expires_at = now() - interval '1 second' WHERE status = $2", enCours, enAttente)
 	b.vider()
 	b.attendu("écarté", b.etat(id)["status"], echec)
 
@@ -451,9 +451,9 @@ func TestBailRenouvele(t *testing.T) {
 	<-fini
 	b.attendu("délai dépassé", b.etat(id)["status"], echec)
 
-	b.sql("UPDATE logs SET etat = $1, essais = 0", enAttente)
+	b.sql("UPDATE logs SET status = $1, attempts = 0", enAttente)
 	p, _ = b.file.prendre(context.Background())
-	time.AfterFunc(300*time.Millisecond, func() { b.sql("UPDATE logs SET bail = 'autre', bail_fin = now() + interval '1 hour'") })
+	time.AfterFunc(300*time.Millisecond, func() { b.sql("UPDATE logs SET lease = 'autre', lease_expires_at = now() + interval '1 hour'") })
 	debut := time.Now()
 	b.file.traiter(context.Background(), p)
 	if d := time.Since(debut); d > 1200*time.Millisecond {

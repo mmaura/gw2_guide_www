@@ -42,11 +42,11 @@ sql() { local_ psql -Atqc "$1"; }
 nouveau_jeton() {
 	token=gw2h_$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
 	printf 'Authorization: Bearer %s\n' "$token" >"$tmp/entete"
-	sql "INSERT INTO comptes (gw2_id, nom, verifie_le, courriel, preuve) VALUES ('SENDER', 'Sender.5678', now(), 'sender@exemple.test', 'x');
-		INSERT INTO compte_guildes (compte_id, guilde_id) SELECT id, '$guild' FROM comptes WHERE gw2_id = 'SENDER';
-		INSERT INTO jetons (genre, compte_id, nom, portees, empreinte, expire_le)
+	sql "INSERT INTO accounts (gw2_id, name, membership_verified_at, email, password_hash) VALUES ('SENDER', 'Sender.5678', now(), 'sender@exemple.test', 'x');
+		INSERT INTO account_guilds (account_id, guild_id) SELECT id, '$guild' FROM accounts WHERE gw2_id = 'SENDER';
+		INSERT INTO tokens (kind, account_id, name, scopes, secret_hash, expires_at)
 			SELECT 'password', id, 'Sender', '{upload,manage}', '$(printf %s "$token" | sha256sum | cut -d ' ' -f 1)', now() + interval '1 day'
-			FROM comptes WHERE gw2_id = 'SENDER'"
+			FROM accounts WHERE gw2_id = 'SENDER'"
 }
 envoyer() { api --data-binary "@$1" -H 'Content-Type: application/octet-stream' "$api/logs"; }
 attendre() { # tous les logs de 1 à $1
@@ -110,7 +110,7 @@ effacer
 MAIL_MODE=test demarrer b
 nouveau_jeton
 # Mot de passe oublié, par un vrai serveur de mails.
-sql "INSERT INTO comptes (gw2_id, nom, verifie_le, courriel, preuve) VALUES ('ESSAI', 'Essai.1234', now(), 'essai@exemple.test', 'x')"
+sql "INSERT INTO accounts (gw2_id, name, membership_verified_at, email, password_hash) VALUES ('ESSAI', 'Essai.1234', now(), 'essai@exemple.test', 'x')"
 poster() { curl -sS -H 'Content-Type: application/json' -d "$2" "$api/$1"; }
 controle "oubli demandé" "$(poster password-resets '{"email":"essai@exemple.test"}' | jq -r .requested)" true
 i=0
@@ -126,12 +126,12 @@ controle "compte détaché" "$(poster sessions "{\"email\":\"essai@exemple.test\
 controle "adresse, preuve et lien absents des journaux" "$( (podman logs "$CONTAINER_NAME"; podman logs "$CONTAINER_NAME-bd") 2>&1 | grep -cF -e exemple.test -e "$preuve" -e "$lien" || true)" 0
 for f in "$@"; do envoyer "$f" >/dev/null; done
 i=0
-until [ "$(sql "SELECT count(*) FROM logs WHERE etat = 'processing'")" = 1 ] || [ $i -gt 100 ]; do i=$((i + 1)); done
+until [ "$(sql "SELECT count(*) FROM logs WHERE status = 'processing'")" = 1 ] || [ $i -gt 100 ]; do i=$((i + 1)); done
 podman kill "$CONTAINER_NAME" >/dev/null
-reste=$(sql "SELECT count(*) FROM logs WHERE etat IN ('pending', 'processing')")
-echo "      arrêt brutal avec $reste log(s) non convertis, dont $(sql "SELECT count(*) FROM logs WHERE etat = 'processing'") en cours"
+reste=$(sql "SELECT count(*) FROM logs WHERE status IN ('pending', 'processing')")
+echo "      arrêt brutal avec $reste log(s) non convertis, dont $(sql "SELECT count(*) FROM logs WHERE status = 'processing'") en cours"
 [ "$reste" -gt 0 ] || { echo "ECHEC rien à reprendre"; exit 1; }
 demarrer b
 attendre $#
-controle "reprise après arrêt brutal" "$(sql "SELECT count(*) FROM logs WHERE etat = 'done'")" $#
+controle "reprise après arrêt brutal" "$(sql "SELECT count(*) FROM logs WHERE status = 'done'")" $#
 echo "Tout est bon."

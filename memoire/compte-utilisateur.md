@@ -46,7 +46,7 @@ Demande d'anonymat et suppression de compte sont **deux démarches distinctes** 
 - **Seule trace gardée** : l'empreinte HMAC du nom de compte, calculée avec un secret du serveur gardé hors de la base. Elle fait reconnaître le joueur dans les combats futurs. Ni adresse IP de la demande, ni empreinte de la clé.
 - **Logs d'origine (choisi par nous, annoncé au responsable)** : les fichiers où il apparaît sont supprimés, quel que soit leur expéditeur. Le combat reste, avec son JSON anonymisé, mais ne peut plus être recalculé. Même traitement pour les logs futurs.
 - **Compte créé plus tard** : possible. Le joueur redevient visible dans les nouveaux combats seulement ; les anciens restent « anon ». Il en est prévenu avant de créer le compte. Déduit : l'empreinte HMAC est alors retirée.
-- Déduit : la ligne `comptes` laissée par un compte supprimé garde le nom ; la demande d'anonymat l'efface aussi.
+- Déduit : la ligne `accounts` laissée par un compte supprimé garde le nom ; la demande d'anonymat l'efface aussi.
 - Les sauvegardes gardent les noms jusqu'à leur échéance : le préciser au joueur.
 
 ## Suppression du compte (décidé le 26 décembre 2026)
@@ -98,7 +98,7 @@ Le mot de passe ne quitte jamais le navigateur. Le serveur ne garde de la preuve
 
 ## Identité et sessions
 
-`comptes.id` est l'identifiant unique. `gw2_id` et `nom` sont des attributs. Deux genres de jeton, toujours liés à un compte vérifié :
+`accounts.id` est l'identifiant unique. `gw2_id` et `name` sont des attributs. Deux genres de jeton, toujours liés à un compte vérifié :
 
 | Jeton | Portées |
 |---|---|
@@ -156,7 +156,7 @@ Règles :
 - Une nouvelle demande annule le lien précédent du même compte, même si l'adresse demandée est déjà prise : sinon, l'ancien lien le révélerait.
 - Seules les guildes admises du joueur sont enregistrées, pas les autres. Envoyer des logs ne demande pas une preuve de moins de 30 jours.
 - Réinitialiser efface le coffre et ferme toutes les sessions du site. Changer de mot de passe remplace le coffre dans la même transaction (`vault` nul : effacé) et ferme les autres sessions.
-- Supprimer le compte efface adresse, empreinte, coffre et guildes, et ferme tous les accès. La ligne `comptes` redevient un compte non vérifié, qui garde le nom. Règles : « Suppression du compte ».
+- Supprimer le compte efface adresse, empreinte, coffre et guildes, et ferme tous les accès. La ligne `accounts` redevient un compte non vérifié, qui garde le nom. Règles : « Suppression du compte ».
 - Débit limité par IP, et par adresse mail pour les connexions et les mails.
 - Ni adresse mail, ni preuve, ni coffre, ni lien dans un journal. Seule exception : le mot de passe d'un compte initial, ci-dessous.
 
@@ -166,7 +166,7 @@ Règles :
 
 - `local.sh lancer` fabrique une sous-clé de 5 minutes (permission `account`, limitée à `/v2/tokeninfo` et `/v2/account`). Le serveur reçoit l'adresse et la sous-clé par un fichier (`INITIAL_ACCOUNT_FILE`), jamais la clé. Aucune route HTTP.
 - Compte GW2 et guildes admises vérifiés comme pour toute création, mais sans mail : l'adresse n'est pas confirmée.
-- `comptes.initial_password` dit que le mot de passe est encore celui du journal. Il n'est pas gardé en clair : chaque démarrage en tire un autre, même sans sous-clé valable, efface le coffre et ferme les sessions du site, comme une réinitialisation. Les appareils restent.
+- `accounts.initial_password` dit que le mot de passe est encore celui du journal. Il n'est pas gardé en clair : chaque démarrage en tire un autre, même sans sous-clé valable, efface le coffre et ferme les sessions du site, comme une réinitialisation. Les appareils restent.
 - Changement, réinitialisation, détachement et suppression retirent l'indicateur. Changer pour le même mot de passe ne le retire pas.
 - Un mot de passe choisi n'est jamais remplacé, que le compte soit trouvé par l'adresse ou par le compte GW2. Tant qu'il est initial, une nouvelle valeur de `FIRST_MAIL` corrige l'adresse.
 - **Choisi par nous, à valider** : un compte supprimé par son joueur est recréé au `lancer` suivant ; pour l'éviter, retirer les variables de `.env.local`.

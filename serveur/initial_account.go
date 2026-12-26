@@ -70,7 +70,7 @@ func (a *API) prepareInitialAccount(ctx context.Context, wanted InitialAccount) 
 	var id int64
 	var initial bool
 	proven := false
-	err = a.base.QueryRow(ctx, "SELECT id, initial_password FROM comptes WHERE courriel = $1", email).Scan(&id, &initial)
+	err = a.base.QueryRow(ctx, "SELECT id, initial_password FROM accounts WHERE email = $1", email).Scan(&id, &initial)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		if id, err = a.proveInitialAccount(ctx, wanted.Subtoken); err != nil {
@@ -98,7 +98,7 @@ func (a *API) prepareInitialAccount(ctx context.Context, wanted InitialAccount) 
 			return err
 		}
 		// Read again under the lock: the owner may have acted in the meantime.
-		if err := tx.QueryRow(ctx, "SELECT initial_password FROM comptes WHERE id = $1", id).Scan(&initial); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT initial_password FROM accounts WHERE id = $1", id).Scan(&initial); err != nil {
 			return err
 		}
 		if c.Preuve != nil && !initial {
@@ -113,17 +113,17 @@ func (a *API) prepareInitialAccount(ctx context.Context, wanted InitialAccount) 
 			return err
 		}
 		var taken bool
-		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM comptes WHERE courriel = $1 AND id <> $2)", email, id).Scan(&taken); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM accounts WHERE email = $1 AND id <> $2)", email, id).Scan(&taken); err != nil {
 			return err
 		}
 		if taken {
 			return errCourrielPris
 		}
 		// As for a reset: the previous password opened the vault and the sessions.
-		if _, err := tx.Exec(ctx, "UPDATE comptes SET courriel = $2, preuve = $3, coffre = NULL, initial_password = true WHERE id = $1", id, email, hash); err != nil {
+		if _, err := tx.Exec(ctx, "UPDATE accounts SET email = $2, password_hash = $3, vault = NULL, initial_password = true WHERE id = $1", id, email, hash); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "DELETE FROM liens WHERE compte_id = $1", id); err != nil {
+		if _, err := tx.Exec(ctx, "DELETE FROM email_links WHERE account_id = $1", id); err != nil {
 			return err
 		}
 		return fermerSessions(ctx, tx, id, 0)

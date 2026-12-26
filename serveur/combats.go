@@ -29,8 +29,8 @@ func (b *Base) enregistrerCombat(ctx context.Context, t travail, r Resume, toler
 		if err != nil {
 			return err
 		}
-		res, err := tx.Exec(ctx, `UPDATE logs SET etat = $1, erreur = '', version_ei = $2, combat_id = $3, chemin_json = $4,
-			bail = NULL, bail_fin = NULL, portees = $7 WHERE id = $5 AND bail = $6`, termine, r.VersionEI, id, cheminJSON(t.sha), t.id, t.bail, string(portees))
+		res, err := tx.Exec(ctx, `UPDATE logs SET status = $1, error = '', ei_version = $2, fight_id = $3, json_path = $4,
+			lease = NULL, lease_expires_at = NULL, represented_guilds = $7 WHERE id = $5 AND lease = $6`, termine, r.VersionEI, id, cheminJSON(t.sha), t.id, t.bail, string(portees))
 		if err == nil && res.RowsAffected() == 0 {
 			err = errBailPerdu
 		}
@@ -45,9 +45,9 @@ func rattacher(ctx context.Context, tx pgx.Tx, logID int64, r Resume, tolerance 
 	comptes := r.Comptes()
 	var duree int64
 	var resultat string
-	err = tx.QueryRow(ctx, `SELECT id, resultat, duree_ms FROM combats
-		WHERE boss_id = $1 AND debut BETWEEN $2 AND $3 AND comptes = $4
-		ORDER BY greatest(debut - $5::timestamptz, $5::timestamptz - debut), id LIMIT 1`,
+	err = tx.QueryRow(ctx, `SELECT id, result, duration_ms FROM fights
+		WHERE boss_id = $1 AND started_at BETWEEN $2 AND $3 AND account_names = $4
+		ORDER BY greatest(started_at - $5::timestamptz, $5::timestamptz - started_at), id LIMIT 1`,
 		r.BossID, r.Debut.Add(-tolerance), r.Debut.Add(tolerance), comptes, r.Debut).
 		Scan(&id, &resultat, &duree)
 	nouveau := errors.Is(err, pgx.ErrNoRows)
@@ -71,22 +71,22 @@ func rattacher(ctx context.Context, tx pgx.Tx, logID int64, r Resume, tolerance 
 	valeurs := []any{r.BossID, r.BossNom, sien, r.CM, r.CMLegendaire, r.Echelle, r.Debut, r.DureeMS,
 		r.VieRestante, string(cibles), comptes, logID}
 	if nouveau {
-		err = tx.QueryRow(ctx, `INSERT INTO combats (boss_id, boss_nom, resultat, cm, cm_legendaire, echelle,
-			debut, duree_ms, vie_restante, cibles, comptes, log_id)
+		err = tx.QueryRow(ctx, `INSERT INTO fights (boss_id, boss_name, result, cm, legendary_cm, fractal_scale,
+			started_at, duration_ms, health_left, targets, account_names, log_id)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`, valeurs...).Scan(&id)
 	} else {
-		_, err = tx.Exec(ctx, `UPDATE combats SET boss_id = $1, boss_nom = $2, resultat = $3, cm = $4,
-			cm_legendaire = $5, echelle = $6, debut = $7, duree_ms = $8, vie_restante = $9, cibles = $10,
-			comptes = $11, log_id = $12 WHERE id = $13`, append(valeurs, id)...)
+		_, err = tx.Exec(ctx, `UPDATE fights SET boss_id = $1, boss_name = $2, result = $3, cm = $4,
+			legendary_cm = $5, fractal_scale = $6, started_at = $7, duration_ms = $8, health_left = $9, targets = $10,
+			account_names = $11, log_id = $12 WHERE id = $13`, append(valeurs, id)...)
 	}
 	if err != nil {
 		return 0, err
 	}
-	if _, err := tx.Exec(ctx, "DELETE FROM joueurs WHERE combat_id = $1", id); err != nil {
+	if _, err := tx.Exec(ctx, "DELETE FROM players WHERE fight_id = $1", id); err != nil {
 		return 0, err
 	}
 	for _, j := range r.Joueurs {
-		if _, err := tx.Exec(ctx, `INSERT INTO joueurs (combat_id, compte, personnage, specialisation, groupe)
+		if _, err := tx.Exec(ctx, `INSERT INTO players (fight_id, account_name, character_name, specialization, subgroup)
 			VALUES ($1, $2, $3, $4, $5)`, id, j.Compte, j.Personnage, j.Specialisation, j.Groupe); err != nil {
 			return 0, err
 		}
@@ -112,8 +112,8 @@ type Combat struct {
 	Logs         []int64         `json:"logs,omitempty"`
 }
 
-const colonnesCombat = `id, boss_id, boss_nom, resultat, cm, cm_legendaire, echelle, debut, duree_ms,
-	vie_restante, cibles, (SELECT count(*) FROM logs WHERE combat_id = combats.id)`
+const colonnesCombat = `id, boss_id, boss_name, result, cm, legendary_cm, fractal_scale, started_at, duration_ms,
+	health_left, targets, (SELECT count(*) FROM logs WHERE fight_id = fights.id)`
 
 type ligne interface{ Scan(...any) error }
 

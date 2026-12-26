@@ -93,16 +93,16 @@ func (c *Convertisseur) Tourner(ctx context.Context) {
 
 func (c *Convertisseur) prendre(ctx context.Context) (t travail, err error) {
 	// Un log interrompu à chaque essai fait sans doute tomber le serveur.
-	if _, err = c.base.Exec(ctx, `UPDATE logs SET etat = $1, erreur = 'conversion interrompue', bail = NULL, bail_fin = NULL
-		WHERE etat = $2 AND bail_fin < now() AND essais >= $3`, echec, enCours, c.config.EssaisMax); err != nil {
+	if _, err = c.base.Exec(ctx, `UPDATE logs SET status = $1, error = 'conversion interrompue', lease = NULL, lease_expires_at = NULL
+		WHERE status = $2 AND lease_expires_at < now() AND attempts >= $3`, echec, enCours, c.config.EssaisMax); err != nil {
 		return
 	}
 	t.bail = secret("")
-	err = c.base.QueryRow(ctx, `UPDATE logs SET etat = $1, essais = essais + 1, bail = $2, bail_fin = now() + $3::bigint * interval '1 millisecond'
+	err = c.base.QueryRow(ctx, `UPDATE logs SET status = $1, attempts = attempts + 1, lease = $2, lease_expires_at = now() + $3::bigint * interval '1 millisecond'
 		WHERE id = (SELECT id FROM logs
-			WHERE (etat = $4 AND prochain_essai <= now()) OR (etat = $1 AND bail_fin < now())
+			WHERE (status = $4 AND next_attempt_at <= now()) OR (status = $1 AND lease_expires_at < now())
 			ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
-		RETURNING id, sha256, chemin, essais`,
+		RETURNING id, sha256, path, attempts`,
 		enCours, t.bail, c.config.Bail.Milliseconds(), enAttente).Scan(&t.id, &t.sha, &t.chemin, &t.essais)
 	return
 }
@@ -116,8 +116,8 @@ func (c *Convertisseur) tenir(ctx context.Context, t travail, abandonner context
 		case <-ctx.Done():
 			return
 		case <-tic.C:
-			r, err := c.base.Exec(ctx, `UPDATE logs SET bail_fin = now() + $1::bigint * interval '1 millisecond'
-				WHERE id = $2 AND bail = $3`, c.config.Bail.Milliseconds(), t.id, t.bail)
+			r, err := c.base.Exec(ctx, `UPDATE logs SET lease_expires_at = now() + $1::bigint * interval '1 millisecond'
+				WHERE id = $2 AND lease = $3`, c.config.Bail.Milliseconds(), t.id, t.bail)
 			if err == nil && r.RowsAffected() == 0 {
 				abandonner(errBailPerdu)
 				return
@@ -147,9 +147,9 @@ func (c *Convertisseur) traiter(ctx context.Context, t travail) {
 	ctxFin, annuler := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer annuler()
 	liberer := func(etat, message string, attente time.Duration, rendu int) {
-		if _, err := c.base.Exec(ctxFin, `UPDATE logs SET etat = $1, erreur = $2, essais = essais - $3,
-			prochain_essai = now() + $4::bigint * interval '1 millisecond', bail = NULL, bail_fin = NULL
-			WHERE id = $5 AND bail = $6`, etat, message, rendu, attente.Milliseconds(), t.id, t.bail); err != nil {
+		if _, err := c.base.Exec(ctxFin, `UPDATE logs SET status = $1, error = $2, attempts = attempts - $3,
+			next_attempt_at = now() + $4::bigint * interval '1 millisecond', lease = NULL, lease_expires_at = NULL
+			WHERE id = $5 AND lease = $6`, etat, message, rendu, attente.Milliseconds(), t.id, t.bail); err != nil {
 			slog.Error("état du log non enregistré", "log", t.id, "erreur", err)
 		}
 	}

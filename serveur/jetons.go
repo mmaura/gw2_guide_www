@@ -47,29 +47,29 @@ func creerJeton(ctx context.Context, e executeur, genre string, compte *int64, n
 	clair = secret("gw2h_")
 	fin := time.Now().Add(duree)
 	j = Jeton{Genre: genre, Compte: compte, Portees: portees[genre], ExpireLe: &fin}
-	err = e.QueryRow(ctx, `INSERT INTO jetons (genre, compte_id, nom, portees, empreinte, expire_le)
+	err = e.QueryRow(ctx, `INSERT INTO tokens (kind, account_id, name, scopes, secret_hash, expires_at)
 		VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
 		genre, compte, nom, j.Portees, empreinte(clair), j.ExpireLe).Scan(&j.ID)
 	return j, clair, err
 }
 
-const jetonActif = "revoque_le IS NULL AND (expire_le IS NULL OR expire_le > now())"
+const jetonActif = "revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())"
 
 func (b *Base) verifierJeton(ctx context.Context, clair string) (j Jeton, valide bool, err error) {
-	err = b.QueryRow(ctx, `SELECT j.id, genre, compte_id, portees, expire_le, c.preuve IS NOT NULL
-		FROM jetons j LEFT JOIN comptes c ON c.id = compte_id WHERE empreinte = $1 AND `+jetonActif,
+	err = b.QueryRow(ctx, `SELECT j.id, kind, account_id, scopes, expires_at, c.password_hash IS NOT NULL
+		FROM tokens j LEFT JOIN accounts c ON c.id = account_id WHERE secret_hash = $1 AND `+jetonActif,
 		empreinte(clair)).Scan(&j.ID, &j.Genre, &j.Compte, &j.Portees, &j.ExpireLe, &j.Verifie)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return j, false, nil
 	}
 	if err == nil { // à l'heure près : une écriture par appel serait inutile
-		_, err = b.Exec(ctx, "UPDATE jetons SET vu_le = now() WHERE id = $1 AND (vu_le IS NULL OR vu_le < now() - interval '1 hour')", j.ID)
+		_, err = b.Exec(ctx, "UPDATE tokens SET last_seen_at = now() WHERE id = $1 AND (last_seen_at IS NULL OR last_seen_at < now() - interval '1 hour')", j.ID)
 	}
 	return j, err == nil, err
 }
 
 func (b *Base) revoquerJeton(ctx context.Context, id int64) error {
-	r, err := b.Exec(ctx, "UPDATE jetons SET revoque_le = now() WHERE id = $1 AND revoque_le IS NULL", id)
+	r, err := b.Exec(ctx, "UPDATE tokens SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL", id)
 	if err == nil && r.RowsAffected() == 0 {
 		err = fmt.Errorf("aucun jeton actif n° %d", id)
 	}

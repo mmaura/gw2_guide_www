@@ -200,6 +200,146 @@ UPDATE combats SET cibles = (
 	SELECT jsonb_agg(jsonb_build_object('id', c -> 'id', 'name', c -> 'nom', 'health_left', c -> 'vie_restante') ORDER BY n)
 	FROM jsonb_array_elements(cibles) WITH ORDINALITY AS t (c, n)
 ) WHERE jsonb_typeof(cibles) = 'array' AND cibles <> '[]';
+`, `
+-- Every table, column, constraint, index and sequence gets its English name. Nothing is copied:
+-- the conditions of the CHECK constraints and of the partial indexes follow the columns by themselves.
+ALTER TABLE comptes RENAME TO accounts;
+ALTER TABLE accounts RENAME nom TO name;
+ALTER TABLE accounts RENAME verifie_le TO membership_verified_at;
+ALTER TABLE accounts RENAME courriel TO email;
+ALTER TABLE accounts RENAME preuve TO password_hash;
+ALTER TABLE accounts RENAME coffre TO vault;
+ALTER TABLE jetons RENAME TO tokens;
+ALTER TABLE tokens RENAME genre TO kind;
+ALTER TABLE tokens RENAME compte_id TO account_id;
+ALTER TABLE tokens RENAME nom TO name;
+ALTER TABLE tokens RENAME portees TO scopes;
+ALTER TABLE tokens RENAME empreinte TO secret_hash;
+ALTER TABLE tokens RENAME cree_le TO created_at;
+ALTER TABLE tokens RENAME expire_le TO expires_at;
+ALTER TABLE tokens RENAME vu_le TO last_seen_at;
+ALTER TABLE tokens RENAME revoque_le TO revoked_at;
+ALTER TABLE defis RENAME TO challenges;
+ALTER TABLE challenges RENAME empreinte TO secret_hash;
+ALTER TABLE challenges RENAME cree_le TO created_at;
+ALTER TABLE challenges RENAME expire_le TO expires_at;
+ALTER TABLE codes RENAME TO pairing_codes;
+ALTER TABLE pairing_codes RENAME empreinte TO secret_hash;
+ALTER TABLE pairing_codes RENAME jeton_id TO token_id;
+ALTER TABLE pairing_codes RENAME expire_le TO expires_at;
+ALTER TABLE combats RENAME TO fights;
+ALTER TABLE fights RENAME boss_nom TO boss_name;
+ALTER TABLE fights RENAME resultat TO result;
+ALTER TABLE fights RENAME cm_legendaire TO legendary_cm;
+ALTER TABLE fights RENAME echelle TO fractal_scale;
+ALTER TABLE fights RENAME debut TO started_at;
+ALTER TABLE fights RENAME duree_ms TO duration_ms;
+ALTER TABLE fights RENAME vie_restante TO health_left;
+ALTER TABLE fights RENAME cibles TO targets;
+ALTER TABLE fights RENAME comptes TO account_names;
+ALTER TABLE joueurs RENAME TO players;
+ALTER TABLE players RENAME combat_id TO fight_id;
+ALTER TABLE players RENAME compte TO account_name;
+ALTER TABLE players RENAME personnage TO character_name;
+ALTER TABLE players RENAME specialisation TO specialization;
+ALTER TABLE players RENAME groupe TO subgroup;
+ALTER TABLE logs RENAME chemin TO path;
+ALTER TABLE logs RENAME chemin_json TO json_path;
+ALTER TABLE logs RENAME taille TO size_bytes;
+ALTER TABLE logs RENAME jeton_id TO token_id;
+ALTER TABLE logs RENAME recu_le TO received_at;
+ALTER TABLE logs RENAME etat TO status;
+ALTER TABLE logs RENAME essais TO attempts;
+ALTER TABLE logs RENAME prochain_essai TO next_attempt_at;
+ALTER TABLE logs RENAME bail TO lease;
+ALTER TABLE logs RENAME bail_fin TO lease_expires_at;
+ALTER TABLE logs RENAME erreur TO error;
+ALTER TABLE logs RENAME version_ei TO ei_version;
+ALTER TABLE logs RENAME combat_id TO fight_id;
+ALTER TABLE logs RENAME portees TO represented_guilds;
+ALTER TABLE compte_guildes RENAME TO account_guilds;
+ALTER TABLE account_guilds RENAME compte_id TO account_id;
+ALTER TABLE account_guilds RENAME guilde_id TO guild_id;
+ALTER TABLE liens RENAME TO email_links;
+ALTER TABLE email_links RENAME compte_id TO account_id;
+ALTER TABLE email_links RENAME empreinte TO secret_hash;
+ALTER TABLE email_links RENAME but TO purpose;
+ALTER TABLE email_links RENAME courriel TO email;
+ALTER TABLE email_links RENAME expire_le TO expires_at;
+ALTER TABLE envois RENAME TO uploads;
+ALTER TABLE uploads RENAME compte_id TO account_id;
+ALTER TABLE uploads RENAME nom TO account_name;
+ALTER TABLE uploads RENAME guildes TO guild_ids;
+ALTER TABLE uploads RENAME guilde_id TO guild_id;
+ALTER TABLE accounts RENAME CONSTRAINT comptes_pkey TO accounts_pkey;
+ALTER TABLE tokens RENAME CONSTRAINT jetons_pkey TO tokens_pkey;
+ALTER TABLE challenges RENAME CONSTRAINT defis_pkey TO challenges_pkey;
+ALTER TABLE pairing_codes RENAME CONSTRAINT codes_pkey TO pairing_codes_pkey;
+ALTER TABLE fights RENAME CONSTRAINT combats_pkey TO fights_pkey;
+ALTER TABLE players RENAME CONSTRAINT joueurs_pkey TO players_pkey;
+ALTER TABLE account_guilds RENAME CONSTRAINT compte_guildes_pkey TO account_guilds_pkey;
+ALTER TABLE email_links RENAME CONSTRAINT liens_pkey TO email_links_pkey;
+ALTER TABLE uploads RENAME CONSTRAINT envois_pkey TO uploads_pkey;
+ALTER TABLE accounts RENAME CONSTRAINT comptes_gw2_id_key TO accounts_gw2_id_key;
+ALTER TABLE accounts RENAME CONSTRAINT comptes_nom_key TO accounts_name_key;
+ALTER TABLE accounts RENAME CONSTRAINT comptes_courriel_key TO accounts_email_key;
+ALTER TABLE tokens RENAME CONSTRAINT jetons_empreinte_key TO tokens_secret_hash_key;
+ALTER TABLE email_links RENAME CONSTRAINT liens_empreinte_key TO email_links_secret_hash_key;
+ALTER TABLE tokens RENAME CONSTRAINT jetons_compte_id_fkey TO tokens_account_id_fkey;
+ALTER TABLE pairing_codes RENAME CONSTRAINT codes_jeton_id_fkey TO pairing_codes_token_id_fkey;
+ALTER TABLE players RENAME CONSTRAINT joueurs_combat_id_fkey TO players_fight_id_fkey;
+ALTER TABLE logs RENAME CONSTRAINT logs_jeton_id_fkey TO logs_token_id_fkey;
+ALTER TABLE logs RENAME CONSTRAINT logs_combat_id_fkey TO logs_fight_id_fkey;
+ALTER TABLE account_guilds RENAME CONSTRAINT compte_guildes_compte_id_fkey TO account_guilds_account_id_fkey;
+ALTER TABLE email_links RENAME CONSTRAINT liens_compte_id_fkey TO email_links_account_id_fkey;
+ALTER TABLE uploads RENAME CONSTRAINT envois_log_id_fkey TO uploads_log_id_fkey;
+ALTER TABLE uploads RENAME CONSTRAINT envois_compte_id_fkey TO uploads_account_id_fkey;
+ALTER TABLE accounts RENAME CONSTRAINT comptes_check TO accounts_email_password_check;
+ALTER TABLE accounts RENAME CONSTRAINT comptes_check1 TO accounts_vault_check;
+ALTER TABLE accounts RENAME CONSTRAINT comptes_check2 TO accounts_initial_password_check;
+ALTER TABLE tokens RENAME CONSTRAINT jetons_check TO tokens_account_check;
+ALTER TABLE fights RENAME CONSTRAINT combats_resultat_check TO fights_result_check;
+ALTER TABLE tokens RENAME CONSTRAINT jetons_genre_check TO tokens_kind_check;
+ALTER TABLE email_links RENAME CONSTRAINT liens_but_check TO email_links_purpose_check;
+ALTER TABLE logs RENAME CONSTRAINT logs_etat_check TO logs_status_check;
+ALTER INDEX jetons_compte RENAME TO tokens_account;
+ALTER INDEX combats_debut RENAME TO fights_started_at;
+ALTER INDEX combats_boss RENAME TO fights_boss;
+ALTER INDEX joueurs_combat RENAME TO players_fight;
+ALTER INDEX logs_combat RENAME TO logs_fight;
+ALTER INDEX envois_sans_guilde RENAME TO uploads_unassigned;
+ALTER INDEX logs_file RENAME TO logs_queue;
+ALTER SEQUENCE comptes_id_seq RENAME TO accounts_id_seq;
+ALTER SEQUENCE jetons_id_seq RENAME TO tokens_id_seq;
+ALTER SEQUENCE combats_id_seq RENAME TO fights_id_seq;
+ALTER SEQUENCE joueurs_id_seq RENAME TO players_id_seq;
+-- 'migrations' is created before any migration: in a new database, its column already has the new name.
+-- PostgreSQL 18 also names the NOT NULL constraints, after their table and their column.
+-- An index keeps its own copy of the names of its columns, which does not follow the table.
+DO $$
+DECLARE r record;
+BEGIN
+	IF EXISTS (SELECT FROM pg_attribute WHERE attrelid = 'migrations'::regclass AND attname = 'faite_le') THEN
+		ALTER TABLE migrations RENAME faite_le TO applied_at;
+	END IF;
+	FOR r IN SELECT t.oid::regclass AS relation, c.conname AS old_name, t.relname || '_' || a.attname || '_not_null' AS new_name
+		FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid
+		JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = c.conkey[1]
+		WHERE c.contype = 'n' AND t.relnamespace = (SELECT relnamespace FROM pg_class WHERE oid = 'migrations'::regclass)
+	LOOP
+		IF r.old_name <> r.new_name THEN
+			EXECUTE format('ALTER TABLE %s RENAME CONSTRAINT %I TO %I', r.relation, r.old_name, r.new_name);
+		END IF;
+	END LOOP;
+	FOR r IN SELECT i.indexrelid::regclass AS relation, k.attname AS old_name, a.attname AS new_name
+		FROM pg_index i JOIN pg_class t ON t.oid = i.indrelid
+		JOIN pg_attribute k ON k.attrelid = i.indexrelid
+		JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[k.attnum - 1] AND a.attname <> k.attname
+		WHERE t.relnamespace = (SELECT relnamespace FROM pg_class WHERE oid = 'migrations'::regclass)
+	LOOP
+		EXECUTE format('ALTER TABLE %s RENAME COLUMN %I TO %I', r.relation, r.old_name, r.new_name);
+	END LOOP;
+END $$;
 `}
 
 type Base struct {
@@ -248,7 +388,7 @@ func migrer(ctx context.Context, tx pgx.Tx) error {
 	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", verrouMigration); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, "CREATE TABLE IF NOT EXISTS migrations (version integer PRIMARY KEY, faite_le timestamptz NOT NULL DEFAULT now())"); err != nil {
+	if _, err := tx.Exec(ctx, "CREATE TABLE IF NOT EXISTS migrations (version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"); err != nil {
 		return err
 	}
 	var version int

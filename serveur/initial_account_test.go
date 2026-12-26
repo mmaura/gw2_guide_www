@@ -82,7 +82,7 @@ func (b *bancComptes) login(email, password string) (int, string) {
 	return code, token
 }
 
-const accountRow = "SELECT concat_ws(' ', courriel, preuve, coffre, initial_password) FROM comptes WHERE gw2_id = $1"
+const accountRow = "SELECT concat_ws(' ', email, password_hash, vault, initial_password) FROM accounts WHERE gw2_id = $1"
 
 func TestInitialAccount(t *testing.T) {
 	b := mountInitial(t)
@@ -90,8 +90,8 @@ func TestInitialAccount(t *testing.T) {
 	if first == "" {
 		t.Fatal("no password in the log")
 	}
-	b.attendu("guild kept", b.scan("SELECT string_agg(guilde_id, ' ') FROM compte_guildes g JOIN comptes c ON c.id = g.compte_id WHERE gw2_id = 'ID-1'"), guilde)
-	b.attendu("clear password in the base", strings.Contains(b.scan("SELECT string_agg(c::text, ' ') FROM comptes c"), first), false)
+	b.attendu("guild kept", b.scan("SELECT string_agg(guild_id, ' ') FROM account_guilds g JOIN accounts c ON c.id = g.account_id WHERE gw2_id = 'ID-1'"), guilde)
+	b.attendu("clear password in the base", strings.Contains(b.scan("SELECT string_agg(c::text, ' ') FROM accounts c"), first), false)
 	code, site := b.login(firstMail, first)
 	b.attendu("login", code, 201)
 	b.attendu("upload allowed", b.demander("POST", "/api/logs", site, nil), "422 invalid_log")
@@ -153,7 +153,7 @@ func TestInitialAccount(t *testing.T) {
 // Every way out of the initial password clears the mark.
 func TestInitialPasswordCleared(t *testing.T) {
 	b := mountInitial(t)
-	flag := func() string { return b.scan("SELECT initial_password::text FROM comptes WHERE gw2_id = 'ID-1'") }
+	flag := func() string { return b.scan("SELECT initial_password::text FROM accounts WHERE gw2_id = 'ID-1'") }
 	key := func() string { return b.initialSubtoken("ID-1", "First.1234", nil, guilde) }
 
 	b.start(firstMail, key())
@@ -186,7 +186,7 @@ func TestInitialPasswordCleared(t *testing.T) {
 	password, _ = b.start(firstMail, key())
 	code, _ := b.login(firstMail, password)
 	b.attendu("corrected address", code, 201)
-	b.attendu("one account", b.scan("SELECT count(*)::text FROM comptes WHERE gw2_id = 'ID-1'"), "1")
+	b.attendu("one account", b.scan("SELECT count(*)::text FROM accounts WHERE gw2_id = 'ID-1'"), "1")
 }
 
 func TestInitialAccountRefused(t *testing.T) {
@@ -226,7 +226,7 @@ func TestInitialAccountRefused(t *testing.T) {
 		}
 		api.config, b.gw2.panne = config, 0
 	}
-	b.attendu("nothing created", b.scan("SELECT count(*)::text FROM comptes WHERE gw2_id = 'ID-1'"), "0")
+	b.attendu("nothing created", b.scan("SELECT count(*)::text FROM accounts WHERE gw2_id = 'ID-1'"), "0")
 
 	// Address of another account, itself still initial or not.
 	b.start(firstMail, good())

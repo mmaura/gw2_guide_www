@@ -265,7 +265,7 @@ func (a *API) envoyer(w http.ResponseWriter, r *http.Request) {
 	}
 	var id int64
 	err = pgx.BeginFunc(r.Context(), a.base, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(r.Context(), `INSERT INTO logs (sha256, chemin, taille, jeton_id)
+		if err := tx.QueryRow(r.Context(), `INSERT INTO logs (sha256, path, size_bytes, token_id)
 			VALUES ($1, $2, $3, $4) ON CONFLICT (sha256) DO NOTHING RETURNING id`,
 			sha, chemin, taille, jeton).Scan(&id); err != nil {
 			return err
@@ -291,7 +291,7 @@ func (a *API) dejaRecu(w http.ResponseWriter, r *http.Request, sha string) bool 
 	var id int64
 	var etat string
 	err := pgx.BeginFunc(r.Context(), a.base, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(r.Context(), "SELECT id, etat FROM logs WHERE sha256 = $1", sha).Scan(&id, &etat); err != nil {
+		if err := tx.QueryRow(r.Context(), "SELECT id, status FROM logs WHERE sha256 = $1", sha).Scan(&id, &etat); err != nil {
 			return err
 		}
 		return a.noterEnvoi(r.Context(), tx, id, jetonDe(r))
@@ -324,10 +324,10 @@ func (a *API) log(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var recu time.Time
-	err = a.base.QueryRow(r.Context(), `SELECT id, etat, recu_le, essais, erreur, combat_id FROM logs
-		WHERE id = $1 AND (jeton_id = $2 OR $3 AND (
-			EXISTS (SELECT 1 FROM envois WHERE log_id = logs.id AND compte_id = $4)
-			OR EXISTS (SELECT 1 FROM combats WHERE combats.id = logs.combat_id AND `+combatVisible(5)+`)))`,
+	err = a.base.QueryRow(r.Context(), `SELECT id, status, received_at, attempts, error, fight_id FROM logs
+		WHERE id = $1 AND (token_id = $2 OR $3 AND (
+			EXISTS (SELECT 1 FROM uploads WHERE log_id = logs.id AND account_id = $4)
+			OR EXISTS (SELECT 1 FROM fights WHERE fights.id = logs.fight_id AND `+combatVisible(5)+`)))`,
 		identifiant(r), j.ID, j.duSite(), j.Compte, guildes).
 		Scan(&l.ID, &l.Etat, &recu, &l.Essais, &l.Erreur, &l.CombatID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -354,13 +354,13 @@ func (a *API) combat(w http.ResponseWriter, r *http.Request) {
 		c.Joueurs, err = lister(ctx, a.base, func(l ligne) (j Joueur, err error) {
 			err = l.Scan(&j.Compte, &j.Personnage, &j.Specialisation, &j.Groupe)
 			return
-		}, "SELECT compte, personnage, specialisation, groupe FROM joueurs WHERE combat_id = $1 ORDER BY groupe, id", id)
+		}, "SELECT account_name, character_name, specialization, subgroup FROM players WHERE fight_id = $1 ORDER BY subgroup, id", id)
 	}
 	if err == nil {
 		c.Logs, err = lister(ctx, a.base, func(l ligne) (n int64, err error) {
 			err = l.Scan(&n)
 			return
-		}, "SELECT id FROM logs WHERE combat_id = $1 ORDER BY id", id)
+		}, "SELECT id FROM logs WHERE fight_id = $1 ORDER BY id", id)
 	}
 	if err != nil {
 		a.echec(w, r, err)
@@ -401,12 +401,12 @@ func (a *API) combats(w http.ResponseWriter, r *http.Request) {
 	args = append(args, guildes)
 	condition += " AND " + combatVisible(len(args))
 	var total int
-	if err := a.base.QueryRow(r.Context(), "SELECT count(*) FROM combats WHERE "+condition, args...).Scan(&total); err != nil {
+	if err := a.base.QueryRow(r.Context(), "SELECT count(*) FROM fights WHERE "+condition, args...).Scan(&total); err != nil {
 		a.interne(w, r, err)
 		return
 	}
 	liste, err := lister(r.Context(), a.base, lireCombat,
-		"SELECT "+colonnesCombat+" FROM combats WHERE "+condition+fmt.Sprintf(" ORDER BY debut DESC, id DESC LIMIT %d OFFSET %d", parPage, (page-1)*parPage), args...)
+		"SELECT "+colonnesCombat+" FROM fights WHERE "+condition+fmt.Sprintf(" ORDER BY started_at DESC, id DESC LIMIT %d OFFSET %d", parPage, (page-1)*parPage), args...)
 	if err != nil {
 		a.interne(w, r, err)
 		return
@@ -449,7 +449,7 @@ func filtres(q url.Values) (condition string, args []any, page, parPage int, err
 		if v != "down" && v != "try" {
 			err = errors.New("invalid parameter result: down or try expected")
 		}
-		ajouter("resultat = $%d", v)
+		ajouter("result = $%d", v)
 	}
 	// "from" is inclusive, "to" is exclusive.
 	for nom, operateur := range map[string]string{"from": ">=", "to": "<"} {
@@ -461,7 +461,7 @@ func filtres(q url.Values) (condition string, args []any, page, parPage int, err
 			if e != nil {
 				err = errors.New("invalid parameter " + nom + ": YYYY-MM-DD or RFC 3339 date expected")
 			}
-			ajouter("debut "+operateur+" $%d", t)
+			ajouter("started_at "+operateur+" $%d", t)
 		}
 	}
 	return strings.Join(conditions, " AND "), args, page, parPage, err

@@ -289,7 +289,7 @@ Migrations : 16d pour `jetons.genre`, `jetons.portees` et `liens.but` ; 16e pour
 | `jetons.genre` : `admin` | non, même mot en anglais ; lignes révoquées gardées pour `logs.jeton_id` |
 | `combats.resultat` : `down`, `try` | non |
 | `combats.cibles`, JSON `[{id, nom, vie_restante}]` | **oui**, 16e : `[{id, name, health_left}]`, même ordre, `[]` reste `[]` |
-| `logs.portees`, JSON `{compte: guilde}` | non : les clés sont des noms de compte. La colonne change de nom en 16f |
+| `logs.represented_guilds` (avant 16f : `logs.portees`), JSON `{compte: guilde}` | non : les clés sont des noms de compte |
 | `logs.erreur`, texte libre en français | non : anciennes phrases gardées. Les nouvelles seront en anglais à partir de 16i |
 | `jetons.nom` (« Site, avec le mot de passe », nom du PC) | non : texte affiché ou choisi par le joueur. À traiter au lot 17 |
 | `logs.chemin`, `logs.chemin_json` | non : dossiers `logs/` et `json/` gardés |
@@ -373,9 +373,12 @@ La note donne les tables. Un nom absent d'ici reste : voir « Noms gardés ».
 
 ### Contraintes, index et séquences
 
-Les noms donnés d'office par PostgreSQL sont **déduits de ses règles, pas lus dans une base** : avant d'écrire la migration, les vérifier sur la base de test (`SELECT conrelid::regclass, conname FROM pg_constraint`). PostgreSQL 18 nomme aussi les `NOT NULL` (`comptes_nom_not_null`) : même règle, nouvelle table et nouvelle colonne, par une boucle sur `pg_constraint`.
+Renommés par la migration 9 (`serveur/base.go`). Noms vérifiés sur PostgreSQL 18, base neuve et base migrée (`TestMigrationFromV8`).
 
-Au lot 16f, `ALTER INDEX` ne change pas la condition d'un index partiel : PostgreSQL suit seul la colonne renommée. Les contraintes retouchées par 16d et 16e y gardent leur ancien nom (`jetons_genre_check`, `liens_but_check`, `logs_etat_check`, index `logs_file`) ; 16f les renomme.
+- Les conditions des `CHECK` et des index partiels suivent seules les colonnes renommées.
+- PostgreSQL 18 nomme aussi les `NOT NULL` (`accounts_gw2_id_not_null`) : même règle, table puis colonne, par une boucle sur `pg_constraint`.
+- Un index garde sa propre copie du nom de ses colonnes, qui ne suit pas la table : une boucle sur `pg_index` les renomme aussi.
+- `migrations` est créée par `migrer` avant toute migration, avec `applied_at` ; la migration 9 ne renomme `faite_le` que s'il existe.
 
 <!-- names: constraint -->
 
@@ -1962,7 +1965,8 @@ Lots séparés par des espaces.
 | `*` | `tests/chiffrement.test.mjs` | 16c 16d | vecteurs fixes de chiffrement |
 | `mot_de_passe` | `src/lib/compte.js` `tests/session.test.mjs` | 16d | ancienne session du navigateur, relue puis réécrite ; test de cette reprise |
 | `resultat` | `tests/combats.test.mjs` | 16e | paramètre de l'adresse `/historique/`, qui reste en français |
-| `*` | `serveur/profil_test.go#TestMigrationDepuisV1` `serveur/profil_test.go#TestMigrationDepuisV2` `serveur/profil_test.go#TestMigrationFromV4` `serveur/profil_test.go#TestMigrationFromV6` `serveur/profil_test.go#TestMigrationFromV7` | 16c 16d 16e 16f | bases anciennes écrites avec les anciens noms ; ce que ces tests lisent **après** migration change, et seul le contrôle S le voit |
+| `duree_ms` | `serveur/api.go` `serveur/file.go` | 16f | champ d'une ligne de journal, pas une colonne ; traduit avec les journaux (16g, 16i) |
+| `*` | `serveur/profil_test.go#TestMigrationDepuisV1` `serveur/profil_test.go#TestMigrationDepuisV2` `serveur/profil_test.go#TestMigrationFromV4` `serveur/profil_test.go#TestMigrationFromV6` `serveur/profil_test.go#TestMigrationFromV7` `serveur/profil_test.go#TestMigrationFromV8` | 16c 16d 16e 16f | bases anciennes écrites avec les anciens noms ; ce que ces tests lisent **après** migration change, et seul le contrôle S le voit |
 | `*` | `gw2_arcdps_loader/src/tests.rs#reprise_de_gw2_surveillance` | 16o 16p 16q | ancien programme, jusqu'au retrait de sa reprise |
 
 `fichier#fonction`, avec le nom `*`, cache au contrôle une fonction de test entière, pour tous les lots.

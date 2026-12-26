@@ -36,8 +36,8 @@ func (a *API) admises(guildes []string) (l []string) {
 // combatVisible est la condition SQL « combat d'une des guildes du paramètre
 // $n » : un de ses logs lui appartient.
 func combatVisible(n int) string {
-	return fmt.Sprintf(`EXISTS (SELECT 1 FROM logs l JOIN envois e ON e.log_id = l.id
-		WHERE l.combat_id = combats.id AND e.guilde_id = ANY($%d::text[]))`, n)
+	return fmt.Sprintf(`EXISTS (SELECT 1 FROM logs l JOIN uploads e ON e.log_id = l.id
+		WHERE l.fight_id = fights.id AND e.guild_id = ANY($%d::text[]))`, n)
 }
 
 // guildeDuLog est la guilde que l'expéditeur portait en jeu, s'il en était
@@ -59,7 +59,7 @@ func guildeDuLog(nom *string, membre []string, portees map[string]string) string
 // le second voit toujours le travail du premier.
 func etiqueter(ctx context.Context, tx pgx.Tx, log int64) error {
 	var portees map[string]string
-	if err := tx.QueryRow(ctx, "SELECT portees FROM logs WHERE id = $1", log).Scan(&portees); err != nil || portees == nil {
+	if err := tx.QueryRow(ctx, "SELECT represented_guilds FROM logs WHERE id = $1", log).Scan(&portees); err != nil || portees == nil {
 		return err
 	}
 	type envoye struct {
@@ -67,7 +67,7 @@ func etiqueter(ctx context.Context, tx pgx.Tx, log int64) error {
 		nom     *string
 		guildes []string
 	}
-	lignes, err := tx.Query(ctx, "SELECT compte_id, nom, guildes FROM envois WHERE log_id = $1 AND guilde_id IS NULL", log)
+	lignes, err := tx.Query(ctx, "SELECT account_id, account_name, guild_ids FROM uploads WHERE log_id = $1 AND guild_id IS NULL", log)
 	if err != nil {
 		return err
 	}
@@ -79,7 +79,7 @@ func etiqueter(ctx context.Context, tx pgx.Tx, log int64) error {
 		return err
 	}
 	for _, e := range envois {
-		if _, err := tx.Exec(ctx, "UPDATE envois SET guilde_id = nullif($3, '') WHERE log_id = $1 AND compte_id = $2 AND guilde_id IS NULL",
+		if _, err := tx.Exec(ctx, "UPDATE uploads SET guild_id = nullif($3, '') WHERE log_id = $1 AND account_id = $2 AND guild_id IS NULL",
 			log, e.compte, guildeDuLog(e.nom, e.guildes, portees)); err != nil {
 			return err
 		}
@@ -94,8 +94,8 @@ func (a *API) noterEnvoi(ctx context.Context, tx pgx.Tx, log int64, j Jeton) err
 	}
 	var nom *string
 	var guildes []string
-	if err := tx.QueryRow(ctx, `SELECT nom, ARRAY(SELECT guilde_id FROM compte_guildes
-		WHERE compte_id = comptes.id AND guilde_id = ANY($2::text[])) FROM comptes WHERE id = $1`,
+	if err := tx.QueryRow(ctx, `SELECT name, ARRAY(SELECT guild_id FROM account_guilds
+		WHERE account_id = accounts.id AND guild_id = ANY($2::text[])) FROM accounts WHERE id = $1`,
 		*j.Compte, a.config.Guildes).Scan(&nom, &guildes); err != nil {
 		return err
 	}
@@ -104,9 +104,9 @@ func (a *API) noterEnvoi(ctx context.Context, tx pgx.Tx, log int64, j Jeton) err
 	}
 	// Renvoyé par le même joueur : un log déjà attribué ne change plus. Sinon,
 	// l'envoi compte de nouveau, par exemple après avoir prouvé une autre guilde.
-	if _, err := tx.Exec(ctx, `INSERT INTO envois (log_id, compte_id, nom, guildes) VALUES ($1, $2, $3, $4)
-		ON CONFLICT (log_id, compte_id) DO UPDATE SET nom = excluded.nom, guildes = excluded.guildes
-		WHERE envois.guilde_id IS NULL AND (SELECT portees IS NOT NULL FROM logs WHERE id = $1)`, log, *j.Compte, nom, guildes); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO uploads (log_id, account_id, account_name, guild_ids) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (log_id, account_id) DO UPDATE SET account_name = excluded.account_name, guild_ids = excluded.guild_ids
+		WHERE uploads.guild_id IS NULL AND (SELECT represented_guilds IS NOT NULL FROM logs WHERE id = $1)`, log, *j.Compte, nom, guildes); err != nil {
 		return err
 	}
 	return etiqueter(ctx, tx, log)
@@ -116,8 +116,8 @@ func (a *API) noterEnvoi(ctx context.Context, tx pgx.Tx, log int64, j Jeton) err
 // Inside a transaction, e must be that transaction: asking the pool for a second
 // connection while holding one blocks everybody once the pool is empty.
 func (a *API) guildesDe(ctx context.Context, e executeur, compte int64) (guildes []string, prouveesLe time.Time, err error) {
-	err = e.QueryRow(ctx, `SELECT verifie_le, ARRAY(SELECT guilde_id FROM compte_guildes
-		WHERE compte_id = comptes.id AND guilde_id = ANY($2::text[])) FROM comptes WHERE id = $1`,
+	err = e.QueryRow(ctx, `SELECT membership_verified_at, ARRAY(SELECT guild_id FROM account_guilds
+		WHERE account_id = accounts.id AND guild_id = ANY($2::text[])) FROM accounts WHERE id = $1`,
 		compte, a.config.Guildes).Scan(&prouveesLe, &guildes)
 	return
 }
@@ -152,24 +152,24 @@ func (a *API) peutEnvoyer(ctx context.Context, j Jeton) error {
 // enregistrerGuildes note les guildes prouvées. Sans guilde admise, le joueur
 // est parti : ses appareils s'arrêtent.
 func (a *API) enregistrerGuildes(ctx context.Context, tx pgx.Tx, compte int64, guildes []string) error {
-	if _, err := tx.Exec(ctx, "UPDATE comptes SET verifie_le = now() WHERE id = $1", compte); err != nil {
+	if _, err := tx.Exec(ctx, "UPDATE accounts SET membership_verified_at = now() WHERE id = $1", compte); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, "DELETE FROM compte_guildes WHERE compte_id = $1", compte); err != nil {
+	if _, err := tx.Exec(ctx, "DELETE FROM account_guilds WHERE account_id = $1", compte); err != nil {
 		return err
 	}
 	if len(guildes) == 0 {
-		_, err := tx.Exec(ctx, "UPDATE jetons SET revoque_le = now() WHERE compte_id = $1 AND genre = 'device' AND revoque_le IS NULL", compte)
+		_, err := tx.Exec(ctx, "UPDATE tokens SET revoked_at = now() WHERE account_id = $1 AND kind = 'device' AND revoked_at IS NULL", compte)
 		return err
 	}
-	if _, err := tx.Exec(ctx, "INSERT INTO compte_guildes (compte_id, guilde_id) SELECT $1, unnest($2::text[])", compte, guildes); err != nil {
+	if _, err := tx.Exec(ctx, "INSERT INTO account_guilds (account_id, guild_id) SELECT $1, unnest($2::text[])", compte, guildes); err != nil {
 		return err
 	}
 	if err := classerSeules(ctx, tx, compte, a.config.Guildes); err != nil {
 		return err
 	}
 	// Appartenance prouvée : les appareils encore actifs sont prolongés.
-	_, err := tx.Exec(ctx, "UPDATE jetons SET expire_le = $2 WHERE compte_id = $1 AND genre = 'device' AND "+jetonActif,
+	_, err := tx.Exec(ctx, "UPDATE tokens SET expires_at = $2 WHERE account_id = $1 AND kind = 'device' AND "+jetonActif,
 		compte, time.Now().Add(a.config.DureeAppareil))
 	return err
 }

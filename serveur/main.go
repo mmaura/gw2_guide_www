@@ -81,8 +81,8 @@ func executer(args []string) error {
 				s += "\trévoqué " + date(*revoque)
 			}
 			return
-		}, `SELECT j.id, genre, j.nom, c.nom, cree_le, expire_le, revoque_le
-			FROM jetons j LEFT JOIN comptes c ON c.id = j.compte_id ORDER BY j.id`)
+		}, `SELECT j.id, kind, j.name, c.name, created_at, expires_at, revoked_at
+			FROM tokens j LEFT JOIN accounts c ON c.id = j.account_id ORDER BY j.id`)
 		for _, l := range lignes {
 			fmt.Println(l)
 		}
@@ -94,7 +94,7 @@ func executer(args []string) error {
 		}
 		return base.revoquerJeton(ctx, id)
 	case "log relancer-echecs":
-		r, err := base.Exec(ctx, "UPDATE logs SET etat = $1, essais = 0, prochain_essai = now(), erreur = '' WHERE etat = $2", enAttente, echec)
+		r, err := base.Exec(ctx, "UPDATE logs SET status = $1, attempts = 0, next_attempt_at = now(), error = '' WHERE status = $2", enAttente, echec)
 		if err != nil {
 			return err
 		}

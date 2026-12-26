@@ -138,21 +138,21 @@ func TestAccountIdentity(t *testing.T) {
 		b.attendu("demande de "+nom, fmt.Sprint(code, v), "202 map[requested:true]") // no token
 	}
 	request("id-1", "Un.1111")
-	b.attendu("guildes admises seules", b.scan("SELECT string_agg(guilde_id, ' ') FROM compte_guildes WHERE compte_id <> $1", b.account), guilde)
+	b.attendu("guildes admises seules", b.scan("SELECT string_agg(guild_id, ' ') FROM account_guilds WHERE account_id <> $1", b.account), guilde)
 
 	// Nom changé : même compte. Nom repris par un autre compte : permis.
 	request("ID-1", "Nouveau.2222")
 	request("id-2", "Un.1111")
-	b.attendu("comptes", b.scan("SELECT count(*)::text FROM comptes WHERE nom IN ('Nouveau.2222', 'Un.1111')"), "2")
+	b.attendu("comptes", b.scan("SELECT count(*)::text FROM accounts WHERE name IN ('Nouveau.2222', 'Un.1111')"), "2")
 	request("id-3", "Nouveau.2222") // id-1 n'a pas encore été relu
-	b.attendu("nom repris", b.scan("SELECT count(*)::text FROM comptes WHERE nom IS NULL"), "1")
-	b.attendu("aucun jeton créé", b.scan("SELECT count(*)::text FROM jetons WHERE compte_id <> $1", b.account), "0")
+	b.attendu("nom repris", b.scan("SELECT count(*)::text FROM accounts WHERE name IS NULL"), "1")
+	b.attendu("aucun jeton créé", b.scan("SELECT count(*)::text FROM tokens WHERE account_id <> $1", b.account), "0")
 
 	b.interne().facteur.Attendre()
 	if s := b.journal.String(); strings.Contains(s, "signature") || strings.Contains(s, "gw2h_") || strings.Contains(s, "1111") {
 		t.Error("donnée sensible dans le journal")
 	}
-	b.sql("UPDATE jetons SET expire_le = now() - interval '1 second'")
+	b.sql("UPDATE tokens SET expires_at = now() - interval '1 second'")
 	code, _ := b.appel("GET", "/api/fights", b.jeton, nil)
 	b.attendu("jeton expiré", code, 401)
 }
@@ -215,7 +215,7 @@ func proofRefused(t *testing.T, route string, success int) {
 	defi, fin = b.defi()
 	refuser("rejeu avec un autre défi", 403, "invalid_subtoken", map[string]string{"challenge": defi, "subtoken": bonne["subtoken"]})
 	defi, fin = b.defi()
-	b.sql("UPDATE defis SET expire_le = now() - interval '1 second'")
+	b.sql("UPDATE challenges SET expires_at = now() - interval '1 second'")
 	refuser("défi expiré", 403, "invalid_challenge", map[string]string{"challenge": defi, "subtoken": b.sousCle(defi, fin, "id-1", "Un.1111", ok, nil)})
 	refuser("défi inventé", 403, "invalid_challenge", map[string]string{"challenge": "x", "subtoken": "x.y.z"})
 	code, _ = b.appel("POST", route, session, []byte("{"))
@@ -296,7 +296,7 @@ func TestAssociation(t *testing.T) {
 	b.attendu("aperçu après usage", apercu(code), "403 <nil>")
 
 	code = demander()
-	b.sql("UPDATE codes SET expire_le = now() - interval '1 second'")
+	b.sql("UPDATE pairing_codes SET expires_at = now() - interval '1 second'")
 	b.attendu("aperçu d'un code expiré", apercu(code), "403 <nil>")
 	c, _ = echanger(code, "PC")
 	b.attendu("code expiré", c, 403)
@@ -335,17 +335,17 @@ func TestAssociation(t *testing.T) {
 
 	// Une nouvelle preuve prolonge les appareils actifs, pas les révoqués.
 	pc2 := b.associer(site, "PC 2")
-	b.sql("UPDATE jetons SET expire_le = now() + interval '1 minute' WHERE genre = 'device'")
+	b.sql("UPDATE tokens SET expires_at = now() + interval '1 minute' WHERE kind = 'device'")
 	b.prove("id-1", "Un.1111", guilde)
 	var n int
-	b.base.QueryRow(context.Background(), "SELECT count(*) FROM jetons WHERE genre = 'device' AND expire_le > now() + interval '1 day'").Scan(&n)
+	b.base.QueryRow(context.Background(), "SELECT count(*) FROM tokens WHERE kind = 'device' AND expires_at > now() + interval '1 day'").Scan(&n)
 	b.attendu("appareils prolongés", n, 1)
 	c, _ = b.appel("POST", "/api/logs", pc2, []byte("EVTC4"))
 	b.attendu("appareil prolongé", c, 202)
 
 	// Session du site fermée : son code en attente ne vaut plus rien.
 	code = demander()
-	b.sql("UPDATE jetons SET revoque_le = now() WHERE genre = 'password'")
+	b.sql("UPDATE tokens SET revoked_at = now() WHERE kind = 'password'")
 	b.attendu("aperçu, session fermée", apercu(code), "403 <nil>")
 	c, _ = echanger(code, "PC")
 	b.attendu("échange, session fermée", c, 403)

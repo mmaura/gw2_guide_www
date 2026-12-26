@@ -191,10 +191,10 @@ func TestCompteVerifie(t *testing.T) {
 		code, v := b.request("id-1", "Un.1111", faux, guilde)
 		b.attendu("adresse "+faux, fmt.Sprint(code, v["code"]), "400invalid_email")
 	}
-	b.attendu("adresse refusée : rien d'enregistré", b.scan("SELECT count(*)::text FROM comptes WHERE id <> $1", b.account), "0")
+	b.attendu("adresse refusée : rien d'enregistré", b.scan("SELECT count(*)::text FROM accounts WHERE id <> $1", b.account), "0")
 	code, v := b.request("id-1", "Un.1111", "  Un@Exemple.TEST ", guilde)
 	b.attendu("demande", fmt.Sprint(code, v), "202 map[requested:true]")
-	account := b.scan("SELECT id::text FROM comptes WHERE nom = 'Un.1111'")
+	account := b.scan("SELECT id::text FROM accounts WHERE name = 'Un.1111'")
 	sujet, texte, lien := b.dernier("un@exemple.test")
 	b.attendu("sujet", sujet, "Confirmez votre adresse mail")
 	b.attendu("mail", strings.Contains(texte, "Un.1111") && strings.Contains(texte, "24 heures"), true)
@@ -257,7 +257,7 @@ func TestCompteVerifie(t *testing.T) {
 		}
 	}
 	var n int
-	b.base.QueryRow(context.Background(), "SELECT count(*) FROM comptes WHERE preuve LIKE '19456$2$1$%' AND preuve NOT LIKE '%' || $1 || '%'", preuveDe("mdp")).Scan(&n)
+	b.base.QueryRow(context.Background(), "SELECT count(*) FROM accounts WHERE password_hash LIKE '19456$2$1$%' AND password_hash NOT LIKE '%' || $1 || '%'", preuveDe("mdp")).Scan(&n)
 	b.attendu("empreinte Argon2id", n, 1)
 }
 
@@ -269,11 +269,11 @@ func TestCreationWithoutGuild(t *testing.T) {
 		b.attendu(what, fmt.Sprint(code, v["code"]), "403not_in_guild")
 	}
 	refused("inconnu, sans guilde")
-	b.attendu("inconnu non enregistré", b.scan("SELECT count(*)::text FROM comptes WHERE gw2_id <> 'BENCH'"), "0")
+	b.attendu("inconnu non enregistré", b.scan("SELECT count(*)::text FROM accounts WHERE gw2_id <> 'BENCH'"), "0")
 	b.request("id-1", "Un.1111", "un@exemple.test", guilde)
 	b.interne().facteur.Attendre()
 	refused("connu, guilde quittée")
-	b.attendu("départ noté", b.scan("SELECT count(*)::text FROM compte_guildes WHERE compte_id <> $1", b.account), "0")
+	b.attendu("départ noté", b.scan("SELECT count(*)::text FROM account_guilds WHERE account_id <> $1", b.account), "0")
 	b.interne().facteur.Attendre()
 	b.attendu("un seul mail", b.smtp.nombre("un@exemple.test"), 1)
 }
@@ -321,7 +321,7 @@ func TestLiens(t *testing.T) {
 	b.attendu("lien d'oubli", oubli != "", true)
 
 	lien = demander(deux, "deux@exemple.test")
-	b.sql("UPDATE liens SET expire_le = now() - interval '1 second'")
+	b.sql("UPDATE email_links SET expires_at = now() - interval '1 second'")
 	b.attendu("lien expiré", apercu(lien)+" "+confirmer(lien), "403 invalid_link 403 invalid_link")
 	b.attendu("lien inventé", confirmer("x"), "403 invalid_link")
 
@@ -386,13 +386,13 @@ func TestSuppression(t *testing.T) {
 			b.attendu(quoi+" : accès fermé", b.demander("GET", "/api/logs/1", j, nil), "401 invalid_token")
 		}
 		var n int
-		b.base.QueryRow(context.Background(), `SELECT (SELECT count(*) FROM comptes WHERE id <> $1 AND (courriel IS NOT NULL OR preuve IS NOT NULL OR coffre IS NOT NULL))
-			+ (SELECT count(*) FROM compte_guildes WHERE compte_id <> $1) + (SELECT count(*) FROM liens)`, b.account).Scan(&n)
+		b.base.QueryRow(context.Background(), `SELECT (SELECT count(*) FROM accounts WHERE id <> $1 AND (email IS NOT NULL OR password_hash IS NOT NULL OR vault IS NOT NULL))
+			+ (SELECT count(*) FROM account_guilds WHERE account_id <> $1) + (SELECT count(*) FROM email_links)`, b.account).Scan(&n)
 		b.attendu(quoi+" : données restantes", n, 0)
 	}
 	site := b.joueur("id-1", "Un.1111", "un@exemple.test")
 	var account string
-	b.base.QueryRow(context.Background(), "SELECT id::text FROM comptes WHERE nom = 'Un.1111'").Scan(&account)
+	b.base.QueryRow(context.Background(), "SELECT id::text FROM accounts WHERE name = 'Un.1111'").Scan(&account)
 	pc := b.associer(site, "PC")
 	b.demander("PUT", "/api/vault", site, map[string]string{"vault": coffreA})
 	b.demander("POST", "/api/password-resets", "", map[string]string{"email": "un@exemple.test"})
@@ -405,7 +405,7 @@ func TestSuppression(t *testing.T) {
 	b.interne().limiteCourriels.nombre, b.interne().limiteCourriels.reserves = 100, nil
 	b.request("id-1", "Un.1111", "un@exemple.test", guilde)
 	b.interne().facteur.Attendre()
-	b.attendu("compte retrouvé", b.scan("SELECT id || ' ' || (preuve IS NOT NULL) FROM comptes WHERE nom = 'Un.1111'"), account+" false")
+	b.attendu("compte retrouvé", b.scan("SELECT id || ' ' || (password_hash IS NOT NULL) FROM accounts WHERE name = 'Un.1111'"), account+" false")
 	site = b.joueur("id-1", "Un.1111", "un@exemple.test")
 	pc = b.associer(site, "PC")
 	if err := b.base.detacherNom(context.Background(), "Un.1111"); err != nil {
@@ -505,7 +505,7 @@ func TestGuildePortee(t *testing.T) {
 	_, inconnu := b.appel("GET", "/api/fights/99", un, nil)
 	b.attendu("interdit comme inconnu", interdit, inconnu)
 	var brute string
-	b.base.QueryRow(context.Background(), "SELECT portees->>'Un.1111' FROM logs WHERE id = 1").Scan(&brute)
+	b.base.QueryRow(context.Background(), "SELECT represented_guilds->>'Un.1111' FROM logs WHERE id = 1").Scan(&brute)
 	b.attendu("guilde portée gardée telle quelle", brute, strings.ToLower(guilde))
 
 	// Un log déjà attribué ne change plus.
@@ -559,7 +559,7 @@ func TestDoublonsEtDeparts(t *testing.T) {
 	b.attendu("guilde retirée", b.demander("GET", "/api/fights/3", quatre, nil), "403 not_in_guild")
 	b.interne().config.Guildes = []string{guilde, guildeC}
 
-	b.sql("UPDATE comptes SET verifie_le = now() - interval '31 days'")
+	b.sql("UPDATE accounts SET membership_verified_at = now() - interval '31 days'")
 	for _, chemin := range []string{"/api/fights", "/api/fights/3", "/api/fights/99"} {
 		b.attendu(chemin+" périmé", b.demander("GET", chemin, quatre, nil), "403 membership_expired")
 	}
@@ -637,7 +637,7 @@ func TestClassement(t *testing.T) {
 	b.attendu("double choix", fmt.Sprint(codes), "map[200:1 409 not_assignable:9]")
 
 	// Preuve périmée, puis guilde quittée : il n'en reste qu'une, elle est choisie seule.
-	b.sql("UPDATE comptes SET verifie_le = now() - interval '31 days' WHERE nom = 'Un.1111'")
+	b.sql("UPDATE accounts SET membership_verified_at = now() - interval '31 days' WHERE name = 'Un.1111'")
 	b.attendu("preuve périmée", choisir(un, guilde, 1), "403 membership_expired")
 	b.attendu("liste périmée", b.demander("GET", "/api/assignments", un, nil), "403 membership_expired")
 	b.prove("id-1", "Un.1111", guilde, guildeD)
@@ -693,8 +693,8 @@ func TestDoublonsSimultanes(t *testing.T) {
 	close(fini)
 	conversion.Wait()
 	var combats, a, c int
-	b.base.QueryRow(context.Background(), `SELECT (SELECT count(*) FROM combats), count(*) FILTER (WHERE nom = 'Un.1111' AND guilde_id = $1),
-		count(*) FILTER (WHERE nom = 'Deux.2222' AND guilde_id = $2) FROM envois`, guilde, guildeC).Scan(&combats, &a, &c)
+	b.base.QueryRow(context.Background(), `SELECT (SELECT count(*) FROM fights), count(*) FILTER (WHERE account_name = 'Un.1111' AND guild_id = $1),
+		count(*) FILTER (WHERE account_name = 'Deux.2222' AND guild_id = $2) FROM uploads`, guilde, guildeC).Scan(&combats, &a, &c)
 	b.attendu("combats, envois à A, envois à C", fmt.Sprint(combats, a, c), "20 20 20")
 }
 
@@ -702,7 +702,7 @@ func TestAppartenance(t *testing.T) {
 	b := monterComptes(t, nil)
 	site := b.joueur("id-1", "Un.1111", "un@exemple.test")
 	pc := b.associer(site, "PC")
-	b.sql("UPDATE comptes SET verifie_le = now() - interval '31 days'")
+	b.sql("UPDATE accounts SET membership_verified_at = now() - interval '31 days'")
 	b.attendu("lecture périmée", b.demander("GET", "/api/fights", site, nil), "403 membership_expired")
 	b.attendu("détails périmés", b.demander("GET", "/api/fights/1/details", site, nil), "403 membership_expired")
 	b.attendu("détails avec un appareil", b.demander("GET", "/api/fights/1/details", pc, nil), "403 insufficient_scope")
@@ -724,11 +724,11 @@ func TestAppartenance(t *testing.T) {
 
 	// La preuve prolonge un appareil actif, pas un appareil expiré.
 	expire := b.associer(site, "Vieux PC")
-	b.sql("UPDATE jetons SET expire_le = now() + interval '1 hour' WHERE nom = 'PC'")
-	b.sql("UPDATE jetons SET expire_le = now() - interval '1 second' WHERE nom = 'Vieux PC'")
+	b.sql("UPDATE tokens SET expires_at = now() + interval '1 hour' WHERE name = 'PC'")
+	b.sql("UPDATE tokens SET expires_at = now() - interval '1 second' WHERE name = 'Vieux PC'")
 	prouver("id-1", guilde)
 	var long bool
-	b.base.QueryRow(context.Background(), "SELECT expire_le > now() + interval '47 hours' FROM jetons WHERE nom = 'PC'").Scan(&long)
+	b.base.QueryRow(context.Background(), "SELECT expires_at > now() + interval '47 hours' FROM tokens WHERE name = 'PC'").Scan(&long)
 	b.attendu("appareil prolongé", long, true)
 	b.attendu("appareil expiré", b.demander("POST", "/api/logs", expire, nil), "401 invalid_token")
 
@@ -744,13 +744,13 @@ func TestEnvoiNonVerifie(t *testing.T) {
 	b.request("id-1", "Un.1111", "un@exemple.test", guilde)
 	b.interne().facteur.Attendre()
 	var compte int64
-	b.base.QueryRow(context.Background(), "SELECT id FROM comptes WHERE nom = 'Un.1111'").Scan(&compte)
+	b.base.QueryRow(context.Background(), "SELECT id FROM accounts WHERE name = 'Un.1111'").Scan(&compte)
 	_, pc, err := creerJeton(context.Background(), b.base, "device", &compte, "PC", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	b.attendu("compte non vérifié", b.demander("POST", "/api/logs", pc, nil), "403 account_not_verified")
-	b.sql("UPDATE comptes SET courriel = 'un@exemple.test', preuve = 'x' WHERE id = $1", compte)
+	b.sql("UPDATE accounts SET email = 'un@exemple.test', password_hash = 'x' WHERE id = $1", compte)
 	b.attendu("compte vérifié", b.demander("POST", "/api/logs", pc, nil), "422 invalid_log")
 }
 
@@ -832,7 +832,7 @@ func TestPannesDeMail(t *testing.T) {
 	ferme := monterComptes(t, func(c *Config) { c.SMTP = ConfigSMTP{} })
 	code, v := ferme.request("id-1", "Un.1111", "un@exemple.test", guilde)
 	ferme.attendu("création fermée", fmt.Sprint(code, v["code"]), "503email_disabled")
-	ferme.attendu("défi non consommé", ferme.scan("SELECT count(*)::text FROM defis"), "1")
+	ferme.attendu("défi non consommé", ferme.scan("SELECT count(*)::text FROM challenges"), "1")
 	ferme.attendu("oubli fermé", ferme.demander("POST", "/api/password-resets", "", map[string]string{"email": "un@exemple.test"}), "503 email_disabled")
 	ferme.attendu("le reste marche", ferme.demander("GET", "/api/fights", ferme.jeton, nil), 200)
 }
@@ -916,7 +916,7 @@ func TestMigrationDepuisV1(t *testing.T) {
 
 	// The admin log is kept and converted, but belongs to no guild.
 	var kept string
-	b.base.QueryRow(ctx, "SELECT etat || ' ' || combat_id FROM logs WHERE jeton_id = 1").Scan(&kept)
+	b.base.QueryRow(ctx, "SELECT status || ' ' || fight_id FROM logs WHERE token_id = 1").Scan(&kept)
 	b.attendu("admin log kept", kept, "done 2")
 	b.attendu("admin log hidden", b.visibles(site, 2), "1")
 }
@@ -955,7 +955,7 @@ func TestMigrationDepuisV2(t *testing.T) {
 	_, v := b.appel("GET", "/api/account", "site", nil)
 	b.attendu("compte vérifié gardé", fmt.Sprint(v["verified"], v["email"], v["vault"]), "trueun@exemple.testtrue")
 	jours := func(nom string) (n float64) {
-		b.base.QueryRow(ctx, "SELECT round(extract(epoch FROM expire_le - now()) / 86400)::float8 FROM jetons WHERE nom = $1", nom).Scan(&n)
+		b.base.QueryRow(ctx, "SELECT round(extract(epoch FROM expires_at - now()) / 86400)::float8 FROM tokens WHERE name = $1", nom).Scan(&n)
 		return
 	}
 	b.attendu("fin des accès", fmt.Sprint(jours("S"), jours("P"), jours("Q")), "20 30 3")
@@ -1027,9 +1027,9 @@ func TestMigrationFromV4(t *testing.T) {
 		}
 	}
 	b := monterComptes(t, func(conf *Config) { conf.BD = adresse })
-	b.attendu("scopes", b.scan("SELECT string_agg(genre || array_to_string(portees, ',', '') || (revoque_le IS NOT NULL), ' ' ORDER BY id) FROM jetons WHERE compte_id = 1"),
+	b.attendu("scopes", b.scan("SELECT string_agg(kind || array_to_string(scopes, ',', '') || (revoked_at IS NOT NULL), ' ' ORDER BY id) FROM tokens WHERE account_id = 1"),
 		"api_keytrue passwordupload,managefalse deviceuploadfalse")
-	b.attendu("log kept", b.scan("SELECT jeton_id::text FROM logs"), "1")
+	b.attendu("log kept", b.scan("SELECT token_id::text FROM logs"), "1")
 	for route, wanted := range map[string][3]string{ // key, password, device
 		"GET /api/fights":    {"401 invalid_token", "200", "403 insufficient_scope"},
 		"GET /api/account":   {"401 invalid_token", "200", "403 insufficient_scope"},
@@ -1077,9 +1077,9 @@ func TestMigrationFromV6(t *testing.T) {
 		}
 	}
 	b := monterComptes(t, func(conf *Config) { conf.BD = adresse })
-	b.attendu("tokens", b.scan("SELECT string_agg(concat_ws(' ', genre, portees::text, revoque_le IS NOT NULL), ', ' ORDER BY id) FROM jetons WHERE nom IN ('A', 'J')"),
+	b.attendu("tokens", b.scan("SELECT string_agg(concat_ws(' ', kind, scopes::text, revoked_at IS NOT NULL), ', ' ORDER BY id) FROM tokens WHERE name IN ('A', 'J')"),
 		"admin {upload} t, api_key {} t, password {upload,manage} f, device {upload} f, device {upload} t")
-	b.attendu("links", b.scan("SELECT string_agg(but, ' ' ORDER BY compte_id) FROM liens"), "password_reset signup")
+	b.attendu("links", b.scan("SELECT string_agg(purpose, ' ' ORDER BY account_id) FROM email_links"), "password_reset signup")
 	b.attendu("migrated once", b.scan("SELECT max(version)::text FROM migrations"), fmt.Sprint(len(migrations)))
 
 	const site, pc = "mot_de_passeNULL", "appareilNULL"
@@ -1096,7 +1096,7 @@ func TestMigrationFromV6(t *testing.T) {
 	}
 
 	// The constraints are back, with the new values only.
-	for _, requete := range []string{"UPDATE jetons SET genre = 'appareil' WHERE genre = 'device'", "INSERT INTO liens VALUES (1, 'z', 'creation', 'x', now())"} {
+	for _, requete := range []string{"UPDATE tokens SET kind = 'appareil' WHERE kind = 'device'", "INSERT INTO email_links VALUES (1, 'z', 'creation', 'x', now())"} {
 		if _, err := c.Exec(ctx, requete); err == nil || !strings.Contains(err.Error(), "_check") {
 			t.Errorf("old value accepted: %v, %s", err, requete)
 		}
@@ -1179,11 +1179,154 @@ func TestMigrationFromV7(t *testing.T) {
 	b.vider()
 	b.attendu("states after conversion", states(), "done1 done2 done1 done1 done1 failed3 processing1")
 
-	b.attendu("default state", b.scan("INSERT INTO logs (sha256, chemin, taille, jeton_id) VALUES ('x', 'x', 1, 1) RETURNING etat"), "pending")
-	b.attendu("index", b.scan("SELECT (indexdef LIKE '%pending%processing%')::text FROM pg_indexes WHERE indexname = 'logs_file'"), "true")
+	b.attendu("default state", b.scan("INSERT INTO logs (sha256, path, size_bytes, token_id) VALUES ('x', 'x', 1, 1) RETURNING status"), "pending")
+	b.attendu("index", b.scan("SELECT (indexdef LIKE '%pending%processing%')::text FROM pg_indexes WHERE indexname = 'logs_queue'"), "true")
 	for _, old := range []string{"en_attente", "en_cours", "termine", "echec"} {
-		if _, err := c.Exec(ctx, "UPDATE logs SET etat = $1 WHERE id = 1", old); err == nil || !strings.Contains(err.Error(), "logs_etat_check") {
+		if _, err := c.Exec(ctx, "UPDATE logs SET status = $1 WHERE id = 1", old); err == nil || !strings.Contains(err.Error(), "logs_status_check") {
 			t.Errorf("old value accepted: %v, %s", err, old)
+		}
+	}
+}
+
+// TestMigrationFromV8: every name of the database becomes English. All the tables hold
+// data, which stays as it is, and a new database ends up with the very same schema.
+func TestMigrationFromV8(t *testing.T) {
+	ctx, dossier := context.Background(), t.TempDir()
+	open := func(address string) *pgx.Conn {
+		c, err := pgx.Connect(ctx, address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.Close(ctx) })
+		return c
+	}
+	text := func(c *pgx.Conn, query string) (s string) {
+		t.Helper()
+		if err := c.QueryRow(ctx, query).Scan(&s); err != nil {
+			t.Fatalf("%v : %.80s", err, query)
+		}
+		return
+	}
+	start := func(address string) {
+		t.Helper()
+		base, err := ouvrirBase(ctx, address, dossier)
+		if err != nil {
+			t.Fatal(err)
+		}
+		base.Close()
+	}
+
+	old := baseVide(t)
+	c := open(old)
+	requetes := append([]string{"CREATE TABLE migrations (version integer PRIMARY KEY, faite_le timestamptz NOT NULL DEFAULT now())"}, migrations[:8]...)
+	requetes = append(requetes, "INSERT INTO migrations (version) SELECT generate_series(1, 8)",
+		`INSERT INTO comptes (gw2_id, nom, verifie_le, courriel, preuve, coffre, initial_password) VALUES
+			('ID-1', 'Un.1111', now(), 'un@exemple.test', 'x', 'y', false), ('ID-2', NULL, now() - interval '40 days', NULL, NULL, NULL, false),
+			('ID-3', 'Trois.3333', now(), 'trois@exemple.test', 'z', NULL, true)`,
+		`INSERT INTO jetons (genre, compte_id, nom, portees, empreinte, expire_le, vu_le, revoque_le) VALUES
+			('admin', NULL, 'A', '{}', 'a', NULL, NULL, now()), ('password', 1, 'S', '{upload,manage}', 'b', now() + interval '1 day', now(), NULL),
+			('device', 1, 'P', '{upload}', 'c', now() + interval '30 days', NULL, NULL), ('api_key', 2, 'K', '{}', 'd', now(), now(), now())`,
+		"INSERT INTO defis (empreinte, expire_le) VALUES ('e', now() + interval '5 minutes')",
+		"INSERT INTO codes VALUES ('f', 2, now() + interval '1 minute')",
+		`INSERT INTO combats (boss_id, boss_nom, resultat, cm, cm_legendaire, echelle, debut, duree_ms, vie_restante, cibles, comptes, log_id) VALUES
+			(7, 'Boss « A »', 'down', true, false, 97, '2026-01-01 20:00:00+00', 9000, NULL, '[]', 'Un.1111', 1),
+			(8, 'B', 'try', false, true, 0, '2026-01-02 20:00:00+00', 8000, 40.5, '[{"id": 8, "name": "B", "health_left": 40.5}]', 'Trois.3333 Un.1111', 2)`,
+		`INSERT INTO joueurs (combat_id, compte, personnage, specialisation, groupe) VALUES
+			(1, 'Un.1111', 'Élan', 'Herald', 1), (2, 'Un.1111', 'Élan', 'Herald', 2), (2, 'Trois.3333', 'T', 'Scourge', 1)`,
+		`INSERT INTO logs (sha256, chemin, chemin_json, taille, jeton_id, etat, essais, bail, bail_fin, erreur, version_ei, combat_id, portees) VALUES
+			('1', 'logs/1.zevtc', 'json/1.json.gz', 11, 2, 'done', 1, NULL, NULL, '', '3.7', 1, '{"Un.1111": "G"}'),
+			('2', 'logs/2.zevtc', 'json/2.json.gz', 12, 3, 'done', 2, NULL, NULL, '', '3.7', 2, '{}'),
+			('3', 'logs/3.zevtc', NULL, 13, 3, 'processing', 1, 'host', now() + interval '1 hour', '', '', NULL, NULL),
+			('4', 'logs/4.zevtc', NULL, 14, 1, 'failed', 3, NULL, NULL, 'ancienne phrase', '', NULL, NULL),
+			('5', 'logs/5.zevtc', NULL, 15, 3, 'pending', 0, NULL, NULL, '', '', NULL, NULL)`,
+		"INSERT INTO compte_guildes VALUES (1, 'G'), (1, 'H'), (3, 'G')",
+		"INSERT INTO liens VALUES (1, 'g', 'password_reset', 'un@exemple.test', now() + interval '1 hour'), (2, 'h', 'signup', 'deux@exemple.test', now())",
+		"INSERT INTO envois VALUES (1, 1, 'Un.1111', '{G,H}', 'G'), (2, 3, NULL, '{G}', NULL), (5, 1, 'Un.1111', '{}', NULL)")
+	for _, requete := range requetes {
+		if _, err := c.Exec(ctx, requete); err != nil {
+			t.Fatalf("%v : %.60s", err, requete)
+		}
+	}
+
+	// A row written as text has the values of all its columns, without their names.
+	// The file of a table changes if PostgreSQL copies it.
+	const listTables = "SELECT string_agg(relname, ' ' ORDER BY relname) FROM pg_class WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace"
+	renamed := map[string]string{"comptes": "accounts", "jetons": "tokens", "defis": "challenges", "codes": "pairing_codes", "combats": "fights", "joueurs": "players",
+		"compte_guildes": "account_guilds", "liens": "email_links", "envois": "uploads", "logs": "logs", "migrations": "migrations"}
+	content := func(table, condition string) string {
+		return text(c, "SELECT pg_relation_filenode('"+table+"') || E'\\n' || coalesce(string_agg(r::text, E'\\n' ORDER BY r::text), '') FROM "+table+" r"+condition)
+	}
+	sequence := func(table string) string {
+		return text(c, "SELECT coalesce((SELECT last_value::text FROM pg_sequences WHERE sequencename = '"+table+"_id_seq'), 'none')")
+	}
+	oldTables := strings.Fields(text(c, listTables))
+	if len(oldTables) != len(renamed) {
+		t.Errorf("tables: %v", oldTables)
+	}
+	before, sequences := map[string]string{}, map[string]string{}
+	for _, table := range oldTables {
+		before[table], sequences[table] = content(table, ""), sequence(table)
+		if !strings.Contains(before[table], "\n(") {
+			t.Errorf("table without data: %s", table)
+		}
+	}
+	const catalogue = `SELECT string_agg(name, ' ' ORDER BY name) FROM (
+		SELECT relname::text AS name FROM pg_class WHERE relnamespace = 'public'::regnamespace
+		UNION SELECT attname FROM pg_attribute a JOIN pg_class c ON c.oid = attrelid WHERE relnamespace = 'public'::regnamespace AND relkind <> 'S' AND attnum > 0 AND NOT attisdropped
+		UNION SELECT conname FROM pg_constraint WHERE connamespace = 'public'::regnamespace
+		UNION SELECT typname FROM pg_type WHERE typnamespace = 'public'::regnamespace
+		UNION SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace
+		UNION SELECT tgname FROM pg_trigger t JOIN pg_class c ON c.oid = tgrelid WHERE relnamespace = 'public'::regnamespace AND NOT tgisinternal)`
+	oldNames := text(c, catalogue)
+
+	start(old)
+	for _, table := range oldTables {
+		condition := ""
+		if table == "migrations" {
+			condition = " WHERE version <= 8"
+		}
+		if after := content(renamed[table], condition); after != before[table] {
+			t.Errorf("%s changed:\n%s\n%s", table, before[table], after)
+		}
+		if after := sequence(renamed[table]); after != sequences[table] {
+			t.Errorf("sequence of %s: %s, then %s", table, sequences[table], after)
+		}
+	}
+
+	// No old word is left, except the ones that are the same in English.
+	same := " account boss check cm codes ei fkey gw2 id initial json key log logs migrations ms not null password pkey seq sha256 version "
+	oldWords := " " + strings.ReplaceAll(oldNames, "_", " ") + " "
+	for _, name := range strings.Fields(text(c, catalogue)) {
+		for _, word := range strings.Split(name, "_") {
+			if word != "" && !strings.Contains(same, " "+word+" ") && strings.Contains(oldWords, " "+word+" ") {
+				t.Errorf("old word %q left in %s", word, name)
+			}
+		}
+	}
+
+	// Columns in their order, constraints, indexes and sequences, with their names.
+	const schema = `SELECT string_agg(line, E'\n' ORDER BY line) FROM (
+		SELECT concat_ws(' ', 'column', c.relname, attnum, attname, format_type(atttypid, atttypmod), attnotnull, attidentity, pg_get_expr(adbin, adrelid)) AS line
+			FROM pg_attribute a JOIN pg_class c ON c.oid = attrelid LEFT JOIN pg_attrdef ON adrelid = attrelid AND adnum = attnum
+			WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND attnum > 0 AND NOT attisdropped
+		UNION ALL SELECT concat_ws(' ', 'constraint', conrelid::regclass, conname, contype, pg_get_constraintdef(oid)) FROM pg_constraint WHERE connamespace = 'public'::regnamespace
+		UNION ALL SELECT concat_ws(' ', 'index', indexdef) FROM pg_indexes WHERE schemaname = 'public'
+		UNION ALL SELECT concat_ws(' ', 'sequence', s.relname, d.refobjid::regclass, d.refobjsubid) FROM pg_class s
+			JOIN pg_depend d ON d.objid = s.oid AND d.deptype = 'i' WHERE s.relkind = 'S' AND s.relnamespace = 'public'::regnamespace)`
+	migrated := text(c, schema)
+	recent := baseVide(t)
+	start(recent)
+	n := open(recent)
+	if created := text(n, schema); created != migrated {
+		t.Errorf("schemas differ, new database:\n%s\nmigrated database:\n%s", created, migrated)
+	}
+
+	// Both start again without any change.
+	for address, c := range map[string]*pgx.Conn{old: c, recent: n} {
+		versions := text(c, "SELECT string_agg(r::text, ' ' ORDER BY version) FROM migrations r")
+		start(address)
+		if text(c, schema) != migrated || text(c, "SELECT string_agg(r::text, ' ' ORDER BY version) FROM migrations r") != versions {
+			t.Error("a restart changed the database")
 		}
 	}
 }

@@ -539,7 +539,7 @@ func (a *API) combatLisible(ctx context.Context, j Jeton, id int64) (Combat, err
 	if err != nil {
 		return Combat{}, err
 	}
-	c, err := lireCombat(a.base.QueryRow(ctx, "SELECT "+colonnesCombat+" FROM combats WHERE id = $1 AND "+combatVisible(2), id, guildes))
+	c, err := lireCombat(a.base.QueryRow(ctx, "SELECT "+colonnesCombat+" FROM fights WHERE id = $1 AND "+combatVisible(2), id, guildes))
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = errCombat
 	}
@@ -554,7 +554,7 @@ func (a *API) details(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var chemin *string
-	if err := a.base.QueryRow(ctx, "SELECT l.chemin_json FROM combats c JOIN logs l ON l.id = c.log_id WHERE c.id = $1", c.ID).
+	if err := a.base.QueryRow(ctx, "SELECT l.json_path FROM fights c JOIN logs l ON l.id = c.log_id WHERE c.id = $1", c.ID).
 		Scan(&chemin); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		a.interne(w, r, err)
 		return

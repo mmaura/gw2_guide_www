@@ -49,13 +49,13 @@ func (a *API) defi(w http.ResponseWriter, r *http.Request) {
 	defi := secret("")
 	// À la seconde : c'est la précision des dates d'une sous-clé.
 	expire := time.Now().Add(dureeDefi).Truncate(time.Second)
-	_, err := a.base.Exec(r.Context(), "DELETE FROM defis WHERE expire_le < now()")
+	_, err := a.base.Exec(r.Context(), "DELETE FROM challenges WHERE expires_at < now()")
 	if err == nil {
 		// Les adresses jamais confirmées ne restent pas en base.
-		_, err = a.base.Exec(r.Context(), "DELETE FROM liens WHERE expire_le < now()")
+		_, err = a.base.Exec(r.Context(), "DELETE FROM email_links WHERE expires_at < now()")
 	}
 	if err == nil {
-		_, err = a.base.Exec(r.Context(), "INSERT INTO defis (empreinte, expire_le) VALUES ($1, $2)", empreinte(defi), expire)
+		_, err = a.base.Exec(r.Context(), "INSERT INTO challenges (secret_hash, expires_at) VALUES ($1, $2)", empreinte(defi), expire)
 	}
 	if err != nil {
 		a.interne(w, r, err)
@@ -84,7 +84,7 @@ func (a *API) prouver(w http.ResponseWriter, r *http.Request, q accountProof) (c
 	// Le défi est consommé avant tout appel : il ne sert qu'une fois, même si
 	// deux exemplaires du serveur le reçoivent en même temps.
 	var cree, expire time.Time
-	err := a.base.QueryRow(ctx, "DELETE FROM defis WHERE empreinte = $1 RETURNING cree_le, expire_le", empreinte(q.Defi)).Scan(&cree, &expire)
+	err := a.base.QueryRow(ctx, "DELETE FROM challenges WHERE secret_hash = $1 RETURNING created_at, expires_at", empreinte(q.Defi)).Scan(&cree, &expire)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && time.Now().After(expire) {
 		erreurCode(w, http.StatusForbidden, "invalid_challenge", "unknown, expired or already used challenge")
 		return
@@ -111,11 +111,11 @@ func (a *API) prouver(w http.ResponseWriter, r *http.Request, q accountProof) (c
 // enregistrerCompte crée le compte ou met à jour son nom.
 func enregistrerCompte(ctx context.Context, tx pgx.Tx, c compteGW2) (id int64, err error) {
 	// Un nom libéré par un changement de nom peut être repris par un autre.
-	if _, err = tx.Exec(ctx, "UPDATE comptes SET nom = NULL WHERE nom = $1 AND gw2_id <> $2", c.Nom, c.ID); err != nil {
+	if _, err = tx.Exec(ctx, "UPDATE accounts SET name = NULL WHERE name = $1 AND gw2_id <> $2", c.Nom, c.ID); err != nil {
 		return
 	}
-	err = tx.QueryRow(ctx, `INSERT INTO comptes (gw2_id, nom, verifie_le) VALUES ($1, $2, now())
-		ON CONFLICT (gw2_id) DO UPDATE SET nom = excluded.nom RETURNING id`, c.ID, c.Nom).Scan(&id)
+	err = tx.QueryRow(ctx, `INSERT INTO accounts (gw2_id, name, membership_verified_at) VALUES ($1, $2, now())
+		ON CONFLICT (gw2_id) DO UPDATE SET name = excluded.name RETURNING id`, c.ID, c.Nom).Scan(&id)
 	return
 }
 
@@ -137,8 +137,8 @@ func (a *API) jetons(w http.ResponseWriter, r *http.Request) {
 		err = l.Scan(&v.ID, &v.Genre, &v.Nom, &cree, &expire, &vu)
 		v.CreeLe, v.ExpireLe, v.VuLe, v.Actuel = date(cree), dateOuNul(expire), dateOuNul(vu), v.ID == j.ID
 		return
-	}, `SELECT id, CASE WHEN genre = 'device' THEN genre ELSE 'site' END, nom, cree_le, expire_le, vu_le
-		FROM jetons WHERE compte_id = $1 AND `+jetonActif+" ORDER BY id", j.Compte)
+	}, `SELECT id, CASE WHEN kind = 'device' THEN kind ELSE 'site' END, name, created_at, expires_at, last_seen_at
+		FROM tokens WHERE account_id = $1 AND `+jetonActif+" ORDER BY id", j.Compte)
 	if err != nil {
 		a.interne(w, r, err)
 		return
@@ -147,7 +147,7 @@ func (a *API) jetons(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) revoquer(w http.ResponseWriter, r *http.Request) {
-	res, err := a.base.Exec(r.Context(), "UPDATE jetons SET revoque_le = now() WHERE id = $1 AND compte_id = $2 AND revoque_le IS NULL",
+	res, err := a.base.Exec(r.Context(), "UPDATE tokens SET revoked_at = now() WHERE id = $1 AND account_id = $2 AND revoked_at IS NULL",
 		identifiant(r), jetonDe(r).Compte)
 	if err != nil {
 		a.interne(w, r, err)
@@ -166,9 +166,9 @@ func (a *API) associer(w http.ResponseWriter, r *http.Request) {
 	}
 	code := secret("")
 	expire := time.Now().Add(dureeCode)
-	_, err := a.base.Exec(r.Context(), "DELETE FROM codes WHERE expire_le < now()")
+	_, err := a.base.Exec(r.Context(), "DELETE FROM pairing_codes WHERE expires_at < now()")
 	if err == nil {
-		_, err = a.base.Exec(r.Context(), "INSERT INTO codes (empreinte, jeton_id, expire_le) VALUES ($1, $2, $3)", empreinte(code), jetonDe(r).ID, expire)
+		_, err = a.base.Exec(r.Context(), "INSERT INTO pairing_codes (secret_hash, token_id, expires_at) VALUES ($1, $2, $3)", empreinte(code), jetonDe(r).ID, expire)
 	}
 	if err != nil {
 		a.interne(w, r, err)
@@ -191,10 +191,10 @@ func (a *API) apercu(w http.ResponseWriter, r *http.Request) {
 	}
 	var nom *string
 	var expire time.Time
-	err := a.base.QueryRow(r.Context(), `SELECT c.nom, codes.expire_le FROM codes
-		JOIN jetons j ON j.id = codes.jeton_id AND j.revoque_le IS NULL AND j.expire_le > now()
-		JOIN comptes c ON c.id = j.compte_id
-		WHERE codes.empreinte = $1 AND codes.expire_le > now()`, empreinte(q.Code)).Scan(&nom, &expire)
+	err := a.base.QueryRow(r.Context(), `SELECT c.name, pairing_codes.expires_at FROM pairing_codes
+		JOIN tokens j ON j.id = pairing_codes.token_id AND j.revoked_at IS NULL AND j.expires_at > now()
+		JOIN accounts c ON c.id = j.account_id
+		WHERE pairing_codes.secret_hash = $1 AND pairing_codes.expires_at > now()`, empreinte(q.Code)).Scan(&nom, &expire)
 	if errors.Is(err, pgx.ErrNoRows) {
 		codeRefuse(w)
 	} else if err != nil {
@@ -224,10 +224,10 @@ func (a *API) echanger(w http.ResponseWriter, r *http.Request) {
 	err := pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
 		var compte int64
 		// DELETE … RETURNING : un seul échange peut réussir.
-		if err := tx.QueryRow(ctx, `WITH pris AS (DELETE FROM codes WHERE empreinte = $1 AND expire_le > now() RETURNING jeton_id)
-			SELECT c.id, c.nom FROM pris
-			JOIN jetons j ON j.id = pris.jeton_id AND j.revoque_le IS NULL AND j.expire_le > now()
-			JOIN comptes c ON c.id = j.compte_id`, empreinte(q.Code)).Scan(&compte, &nom); err != nil {
+		if err := tx.QueryRow(ctx, `WITH pris AS (DELETE FROM pairing_codes WHERE secret_hash = $1 AND expires_at > now() RETURNING token_id)
+			SELECT c.id, c.name FROM pris
+			JOIN tokens j ON j.id = pris.token_id AND j.revoked_at IS NULL AND j.expires_at > now()
+			JOIN accounts c ON c.id = j.account_id`, empreinte(q.Code)).Scan(&compte, &nom); err != nil {
 			return err
 		}
 		var err error

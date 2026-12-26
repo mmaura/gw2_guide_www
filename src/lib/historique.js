@@ -26,6 +26,8 @@ export const MESSAGES_HISTORIQUE = {
   lien: "Ce lien ne fonctionne plus : il a expiré, a déjà servi, ou un mail plus récent le remplace. En demander un nouveau.",
   classement: "Un de ces combats n'est plus à classer, ou cette guilde n'est plus possible. La liste est à jour, recommencer.",
   coffre_vide: "Aucune clé n'est gardée sur le serveur.",
+  combat: "Ce combat n'existe pas, ou votre compte ne peut pas le lire.",
+  details: "Le détail de ce combat n'est pas disponible sur le serveur.",
   chiffrement: "Ce navigateur ne peut pas chiffrer ici. Ouvrir le site avec une adresse qui commence par « https », dans un navigateur à jour.",
 };
 export const expliquer = (e) => MESSAGES_HISTORIQUE[e.code] || MESSAGES[e.code] || MESSAGES_HISTORIQUE.absent;
@@ -262,6 +264,9 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
     // Combats dont le joueur doit choisir la guilde : { total, combats }, cent au plus à la fois.
     aClasser: async () => avecSession("GET", "classements", undefined, gestion()),
     classer: async (logs, guilde) => avecSession("POST", "classements", { logs: logs.map(Number), guilde }, gestion()),
+    combats: ({ page = 1, resultat = "" } = {}) => avecSession("GET", `combats?${new URLSearchParams({ page, ...(resultat && { resultat }) })}`),
+    combat: (id) => avecSession("GET", `combats/${Number(id)}`),
+    detailsCombat: (id) => avecSession("GET", `combats/${Number(id)}/details`),
     appareils: async () => (await avecSession("GET", "jetons")).jetons,
     revoquer: (id) => avecSession("DELETE", `jetons/${Number(id)}`),
     // Adresse à ouvrir dans un onglet : le programme du PC y attend le code.

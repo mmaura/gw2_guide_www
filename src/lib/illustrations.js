@@ -10,6 +10,9 @@ const FORMATS = {
   vignette: { ratio: 9 / 11, largeurs: [180, 360] },
   mini: { ratio: 1, largeurs: [96] },
   icone: { ratio: 1, largeurs: [32] },
+  // Repères des joueurs, dessinés par marques.js.
+  marque: { ratio: 1, largeurs: [72] },
+  contour: { ratio: 1, largeurs: [72] },
 };
 const variantes = new Map();
 

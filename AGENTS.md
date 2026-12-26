@@ -6,7 +6,7 @@ Un site web en français, évolutif et intégrable en iframe, avec trois fonctio
 
 1. **Guides PVE** (en cours) : pages statiques des guides de boss (raids, strikes, fractales CM).
 2. **Activity mentor** (à venir).
-3. **Historique et statistiques de raid** (à venir).
+3. **Historique et statistiques de raid** (en cours) : liste et rendu des combats.
 
 S'y ajoutent un moteur de recherche, un espace joueur par clé API et l'export PDF.
 
@@ -49,7 +49,7 @@ Ne lire que le fichier utile, sans l'importer ici.
 
 ## Décidé (25 et 26 décembre 2026)
 
-- Historique : hébergé par nous avec Elite Insights, sans `dps.report`, base PostgreSQL. Programme du PC : `gw2_arcdps_loader`, en Rust, avec icône de notification et ses propres fenêtres. Affichage des combats et déploiement à faire. Voir `memoire/historique.md`.
+- Historique : hébergé par nous avec Elite Insights, sans `dps.report`, base PostgreSQL. Programme du PC : `gw2_arcdps_loader`, en Rust, avec icône de notification et ses propres fenêtres. Liste et rendu des combats en place, à valider ; bilan par boss et déploiement à faire. Voir `memoire/historique.md`.
 - Comptes utilisateur : lecture avec la seule clé API, envoi de logs avec un compte vérifié (mail et mot de passe). Un log appartient à la guilde représentée en jeu par son expéditeur. Voir `memoire/compte-utilisateur.md`.
 - Clé API : succès et points de maîtrise affichés dans les guides. Tableau de bord à faire.
 - Killproofs : non inclus, sans intérêt pour ce projet. Ne pas les reproposer.

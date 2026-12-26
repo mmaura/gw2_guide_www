@@ -12,6 +12,7 @@ import rehypeStringify from "rehype-stringify";
 import GithubSlugger from "github-slugger";
 import { dimensions } from "./dimensions.js";
 import maitrises from "../data/maitrises.json" with { type: "json" };
+import { marques } from "./marques.js";
 import { controlerTableaux, lireDonnees, relierSucces } from "./donnees.js";
 import { extraireSources, marquerDate, retirerSuivi, texteACote } from "./mise-en-page.js";
 import { illustration, images } from "./illustrations.js";
@@ -345,6 +346,16 @@ export function ariane(page) {
   });
 }
 
+// Ce que la page Historique montre d'une fiche de boss. L'instance est la page parente : aile ou fractale.
+// Une fiche de mission d'attaque porte le nom de la mission, sa page parente n'est qu'un regroupement.
+export function rencontre(page) {
+  const parents = ariane(page);
+  return {
+    nom: page.titreCourt.replace(/\*$/, ""), en: page.donnees.nom_en ?? "", route: page.route, mission: page.source.startsWith("fiches/strikes/"),
+    instance: parents.length > 1 ? parents.at(-1).titre.replace(/, mode défi$/, "") : "",
+  };
+}
+
 // Métadonnées facultatives de la section (index.json)
 export function section(page) {
   const f = path.join(RACINE, "fiches", page.route.split("/")[2] || "", "index.json");
@@ -358,6 +369,7 @@ export const banniere = (x) => illustration(x.banniere, "banniere");
 export const vignette = (p) => illustration(p?.vignette, "vignette");
 // Déclarée au chargement : la liste des images à produire est lue avant le rendu des pages.
 export const iconeSucces = illustration(existsSync(path.join(RACINE, "icones/divers/ap.png")) && "icones/divers/ap.png", "icone");
+export const reperes = marques(RACINE);
 export const mini = (p) => illustration(p.vignette || p.banniere, "mini");
 // Déclarées ici pour que la liste des fichiers à produire soit complète avant la génération.
 for (const p of pages) { banniere(p); vignette(p); mini(p); }

@@ -33,12 +33,14 @@ type API struct {
 	limiteConnexions, limiteCourriels, limiteCourrielsCompte limites
 	preuves                                                  *preuves
 	facteur                                                  *facteur
+	lectures                                                 chan struct{} // JSON en cours de lecture (details.go)
 	http.Handler
 }
 
 func nouvelleAPI(b *Base, c Config, f *Convertisseur) *API {
 	a := &API{base: b, config: c, file: f, gw2: nouveauClientGW2(c.APIGW2),
-		preuves: nouvellesPreuves(), facteur: nouveauFacteur(c.SMTP)}
+		preuves: nouvellesPreuves(), facteur: nouveauFacteur(c.SMTP),
+		lectures: make(chan struct{}, 1)}
 	a.limiteEnvois.nombre = c.EnvoisParMin
 	a.limiteIP.nombre = c.DemandesParIP
 	// L'API officielle admet 300 demandes par minute et par IP ; une connexion en fait deux.
@@ -53,6 +55,7 @@ func nouvelleAPI(b *Base, c Config, f *Convertisseur) *API {
 	m.HandleFunc("GET /api/logs/{id}", a.protege(suivi, a.log))
 	m.HandleFunc("GET /api/combats", a.protege(lecture, a.combats))
 	m.HandleFunc("GET /api/combats/{id}", a.protege(lecture, a.combat))
+	m.HandleFunc("GET /api/combats/{id}/details", a.protege(lecture, a.details))
 	m.HandleFunc("POST /api/defis", a.limite(a.defi))
 	m.HandleFunc("POST /api/connexions", a.limite(a.connexion))
 	m.HandleFunc("GET /api/jetons", a.protege(session, a.jetons))
@@ -350,19 +353,7 @@ func identifiant(r *http.Request) int64 {
 
 func (a *API) combat(w http.ResponseWriter, r *http.Request) {
 	ctx, id := r.Context(), identifiant(r)
-	j := jetonDe(r)
-	guildes, err := a.guildesLisibles(ctx, j)
-	if err != nil {
-		a.echec(w, r, err)
-		return
-	}
-	// Un combat interdit répond comme un combat inconnu.
-	c, err := lireCombat(a.base.QueryRow(ctx, "SELECT "+colonnesCombat+" FROM combats WHERE id = $1 AND ($2 OR "+combatVisible(3)+")",
-		id, j.Compte == nil, guildes))
-	if errors.Is(err, pgx.ErrNoRows) {
-		erreur(w, http.StatusNotFound, "combat inconnu")
-		return
-	}
+	c, err := a.combatLisible(ctx, jetonDe(r), id)
 	if err == nil {
 		c.Joueurs, err = lister(ctx, a.base, func(l ligne) (j Joueur, err error) {
 			err = l.Scan(&j.Compte, &j.Personnage, &j.Specialisation, &j.Groupe)
@@ -376,7 +367,7 @@ func (a *API) combat(w http.ResponseWriter, r *http.Request) {
 		}, "SELECT id FROM logs WHERE combat_id = $1 ORDER BY id", id)
 	}
 	if err != nil {
-		a.interne(w, r, err)
+		a.echec(w, r, err)
 		return
 	}
 	repondre(w, http.StatusOK, c)

@@ -82,6 +82,18 @@ type jsonEI struct {
 	} `json:"phases"`
 }
 
+// ciblesPrincipales dit si la cible de rang i est un boss du combat. La première
+// phase couvre tout le combat et désigne les cibles principales. À défaut, on
+// prend celles qui portent l'identifiant du boss.
+func ciblesPrincipales(boss int, ids []int, priorites map[int]string) func(i int) bool {
+	for i, p := range priorites {
+		if p == "MAIN" && i >= 0 && i < len(ids) {
+			return func(i int) bool { return priorites[i] == "MAIN" }
+		}
+	}
+	return func(i int) bool { return ids[i] == boss }
+}
+
 // resumer extrait le résumé du JSON d'Elite Insights et rend ce JSON sans
 // l'adresse de l'instance de jeu, qui n'est gardée nulle part.
 func resumer(brut []byte) (Resume, []byte, error) {
@@ -107,17 +119,15 @@ func resumer(brut []byte) (Resume, []byte, error) {
 		r.BossNom = e.Name
 	}
 
-	// La première phase couvre tout le combat et désigne les cibles
-	// principales. À défaut, on prend celles qui portent l'identifiant du boss.
-	principale := func(i int) bool { return e.Targets[i].ID == e.TriggerID }
-	if len(e.Phases) > 0 {
-		for i, p := range e.Phases[0].TargetPriorities {
-			if p == "MAIN" && i >= 0 && i < len(e.Targets) {
-				principale = func(i int) bool { return e.Phases[0].TargetPriorities[i] == "MAIN" }
-				break
-			}
-		}
+	ids := make([]int, len(e.Targets))
+	for i, c := range e.Targets {
+		ids[i] = c.ID
 	}
+	var priorites map[int]string
+	if len(e.Phases) > 0 {
+		priorites = e.Phases[0].TargetPriorities
+	}
+	principale := ciblesPrincipales(e.TriggerID, ids, priorites)
 	somme := 0.0
 	for i, c := range e.Targets {
 		if c.IsFake || !principale(i) {

@@ -2,7 +2,7 @@
 
 ## Demandé
 
-- Trois fonctions principales : guides PVE (en cours), Activity mentor (à venir), historique et statistiques de raid (à venir).
+- Trois fonctions principales : guides PVE (en cours), Activity mentor (à venir), historique et statistiques de raid (en cours).
 - Chacune s'appelle de manière autonome, par sa route et avec des paramètres.
 - Ajouter une fonction principale doit être facile.
 - Le pod K3S existant ne sert que du statique. **Il devra être adapté pour exécuter aussi le code côté serveur** (serveur d'historique, voir [historique.md](historique.md)).
@@ -33,7 +33,7 @@ Astro 7, site statique. Commandes :
 | `GUIDES_DIR=../gw2_guides npm run dev` | prévisualisation d'une copie locale des guides |
 | `npm run verifier-succes` | compare les succès des `donnees.json` à l'API officielle, hors génération |
 | `npm run maitrises` | met à jour `src/data/maitrises.json` depuis l'API, hors génération |
-| `npm test` | teste les modules de compte, de session et de chiffrement |
+| `npm test` | teste les modules de compte, de session, de chiffrement et de rendu des combats |
 | `PUBLIC_API=https://… npm run build` | génère le site avec la fonction Historique et les comptes ouverts ; sans la variable, elle reste « à venir » |
 | `npm run build` | génère `dist/`, puis contrôle liens et ancres (`scripts/verifier.mjs`) |
 
@@ -44,4 +44,5 @@ Astro 7, site statique. Commandes :
 - **Illustrations** : `src/lib/illustrations.js` choisit les images d'après leur nom (`banniere-*`, `vignette-<boss>*`, puis `portrait-*`, `capture-*`) et `sharp` les réduit en WebP sous `/illustrations/`. Sans image, la page garde un titre simple et la carte affiche l'initiale du boss.
 - **Iframe** : hôtes autorisés dans `src/config.js`, à garder identiques à l'en-tête du serveur. En iframe, l'en-tête du site est masqué ; restent le fil d'Ariane et les crédits.
 - **Styles** : `theme.css` reprend `THEME-GUILDE.md`, `site.css` le complète, `impression.css` sert au papier et au PDF.
+- **Barre visible en iframe** : `position: sticky` n'y suit pas le défilement de l'hôte ; passer par `src/lib/barre-visible.js`.
 - **Hauteur d'iframe** : le code fourni à l'hôte plafonne à 10 000 px, trop peu. Le relever à 30 000 chez lui (maximum mesuré : environ 21 600 px à 320 px de large, 15 500 px à 880 px).

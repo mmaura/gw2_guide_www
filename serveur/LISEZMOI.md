@@ -17,6 +17,8 @@ sh serveur/local.sh arreter
 sh serveur/bout-en-bout.sh <log.zevtc>...  # contrôle l'image avec de vrais logs (curl, jq)
 ```
 
+Contrôler le détail des combats sur de vraies conversions : `TestDetailsReels` compare les tranches aux totaux d'Elite Insights, si `DETAILS_JSON` désigne des fichiers `.json.gz`.
+
 Les logs et les JSON sont dans `serveur/donnees/`, la base dans le volume podman `gw2-historique-bd`. PostgreSQL n'a aucun port ouvert ; son mot de passe, tiré au hasard au premier lancement, est dans les secrets de podman. Sans `GUILDES`, la connexion par le site est fermée.
 
 **Mise à jour** : la base migre au démarrage. La version 2 ferme les sessions du site et les appareils, pas les jetons créés en ligne de commande. La version 3 reconvertit tous les logs, pour lire la guilde représentée en jeu ; les combats réapparaissent aux joueurs au fur et à mesure.
@@ -35,6 +37,7 @@ Jeton dans `Authorization: Bearer <jeton>`, avec la portée indiquée. Erreur : 
 | `GET /api/logs/{id}` | envoi ou lecture | `etat` : `en_attente`, `en_cours`, `termine` ou `echec` ; `combat_id` une fois terminé ; un appareil ne voit que ses logs, une session du site ceux de son compte et des combats qu'elle peut lire |
 | `GET /api/combats` | lecture | combats des guildes du joueur, du plus récent au plus ancien ; `boss` (répétable), `resultat` (`down` ou `try`), `du` (inclus), `au` (exclu), `page`, `par_page` (25, 100 au plus) |
 | `GET /api/combats/{id}` | lecture | avec les joueurs et les logs rattachés |
+| `GET /api/combats/{id}/details` | lecture | dégâts et défiance par cible, boons, positions et mécaniques, tirés du JSON d'Elite Insights (format : `Details` dans `details.go`) ; mêmes droits que la route précédente ; 404 `details` si le JSON manque |
 | `GET /api/sante` | aucune | état du serveur et de la base |
 | `POST /api/defis` | aucune | défi pour fabriquer une sous-clé |
 | `POST /api/connexions` | aucune | `{defi, sous_cle}` ; 201 avec le jeton du site |

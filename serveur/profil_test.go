@@ -444,6 +444,8 @@ func (b *bancComptes) visibles(jeton string, n int) string {
 		}
 		code, _ := b.appel("GET", fmt.Sprint("/api/combats/", id), jeton, nil)
 		b.attendu(fmt.Sprint("combat ", id), code, voulu)
+		code, _ = b.appel("GET", fmt.Sprint("/api/combats/", id, "/details"), jeton, nil)
+		b.attendu(fmt.Sprint("détails ", id), code, voulu)
 	}
 	return strings.TrimSpace(s)
 }
@@ -486,7 +488,7 @@ func TestGuildePortee(t *testing.T) {
 	b.attendu("log d'un combat lisible", b.demander("GET", "/api/logs/9", un, nil), 200)
 	b.attendu("log d'un combat interdit", b.demander("GET", "/api/logs/8", un, nil), 404)
 	b.attendu("son log, combat à classer", b.demander("GET", "/api/logs/10", trois, nil), 200)
-	b.attendu("combat à classer, même pour lui", b.demander("GET", "/api/combats/10", trois, nil), 404)
+	b.attendu("combat à classer, même pour lui", b.demander("GET", "/api/combats/10", trois, nil), "404 combat")
 	_, interdit := b.appel("GET", "/api/combats/8", un, nil)
 	_, inconnu := b.appel("GET", "/api/combats/99", un, nil)
 	b.attendu("interdit comme inconnu", interdit, inconnu)
@@ -497,7 +499,7 @@ func TestGuildePortee(t *testing.T) {
 	// Un log déjà attribué ne change plus.
 	b.connecter("id-1", "Un.1111", guildeC)
 	b.envoi(pcUn, jour(4, append(tous, "Un.1111")...), "200 4 true")
-	b.attendu("attribution gardée", b.demander("GET", "/api/combats/4", deux, nil), 404)
+	b.attendu("attribution gardée", b.demander("GET", "/api/combats/4", deux, nil), "404 combat")
 }
 
 func TestDoublonsEtDeparts(t *testing.T) {
@@ -636,7 +638,7 @@ func TestClassement(t *testing.T) {
 	b.vider()
 	b.connecter("id-2", "Deux.2222", "autre")
 	b.attendu("parti de tout", b.demander("GET", "/api/classements", deux, nil), "403 guilde")
-	b.attendu("combat sans guilde", b.demander("GET", "/api/combats/7", trois, nil), 404)
+	b.attendu("combat sans guilde", b.demander("GET", "/api/combats/7", trois, nil), "404 combat")
 
 	// Guilde retirée des réglages : la liste règle ce qui n'a plus qu'une possibilité.
 	b.connecter("id-2", "Deux.2222", guilde, guildeC)
@@ -691,6 +693,9 @@ func TestAppartenance(t *testing.T) {
 	pc := b.associer(site, "PC")
 	b.sql("UPDATE comptes SET verifie_le = now() - interval '31 days'")
 	b.attendu("lecture périmée", b.demander("GET", "/api/combats", site, nil), "403 appartenance")
+	b.attendu("détails périmés", b.demander("GET", "/api/combats/1/details", site, nil), "403 appartenance")
+	b.attendu("détails avec un appareil", b.demander("GET", "/api/combats/1/details", pc, nil), "403 portee")
+	b.attendu("détails sans jeton", b.demander("GET", "/api/combats/1/details", "", nil), "401 jeton")
 	code, v := b.appel("POST", "/api/logs", pc, []byte("EVTC1"))
 	b.attendu("envoi toujours permis", code, 202)
 	b.attendu("son log", b.demander("GET", fmt.Sprintf("/api/logs/%v", v["id"]), site, nil), 200)
@@ -891,7 +896,7 @@ func TestMigrationDepuisV1(t *testing.T) {
 
 	b.vider()
 	// Le compte n'avait pas de guilde connue à l'envoi : renvoyer le log suffit.
-	b.attendu("ancien combat caché", b.demander("GET", "/api/combats/1", site, nil), 404)
+	b.attendu("ancien combat caché", b.demander("GET", "/api/combats/1", site, nil), "404 combat")
 	b.envoi(site, strings.TrimPrefix(string(contenu), "EVTC"), "200 1 true")
 	b.attendu("ancien combat visible", b.demander("GET", "/api/combats/1", site, nil), 200)
 }

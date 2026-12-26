@@ -1,14 +1,19 @@
 ---
 import Base from "../../layouts/Base.astro";
 import { HISTORIQUE_API } from "../../config.js";
+import { pages, rencontre, reperes } from "../../lib/guides.js";
+import "../../styles/combats.css";
+
+// Boss des guides : nom français, instance et fiche, par identifiant de combat.
+const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.donnees.boss_ids ?? []).map((id: number) => [id, rencontre(p)])));
 ---
 <Base titre="Historique" description="Historique des combats de la guilde, à partir des logs arcdps.">
   <section class="card">
-    <h1>Historique des combats</h1>
+    <h1 id="h-titre">Historique des combats</h1>
     {HISTORIQUE_API ? (
       <Fragment>
         <noscript><p>Cette page a besoin de JavaScript.</p></noscript>
-        <div id="historique" hidden>
+        <div id="historique" data-guides={JSON.stringify(guides)} data-reperes={JSON.stringify(reperes)} hidden>
           <p class="compte-message" id="h-message" role="status"></p>
           <div id="h-deconnecte" hidden>
             <p>L'historique est réservé aux membres des guildes admises. Connectez-vous avec votre clé API ou votre adresse mail.</p>
@@ -18,25 +23,32 @@ import { HISTORIQUE_API } from "../../config.js";
             </p>
           </div>
           <div id="h-connecte" hidden>
-            <p>Connecté : <strong id="h-compte"></strong>, jusqu'au <span id="h-fin"></span>.</p>
-            <p class="avertissement" id="h-classer" hidden><span></span> <a href="/compte/#a-classer">Choisir la guilde</a></p>
-            <p>Les combats s'afficheront ici dans une prochaine version.</p>
-            <p><a href="/compte/">Gérer mon compte et mes appareils</a></p>
+            <div id="h-session">
+              <p>Connecté : <strong id="h-compte"></strong>, jusqu'au <span id="h-fin"></span>. <a href="/compte/">Gérer mon compte et mes appareils</a></p>
+              <p class="avertissement" id="h-classer" hidden><span></span> <a href="/compte/#a-classer">Choisir la guilde</a></p>
+            </div>
+            <div id="h-contenu"></div>
           </div>
         </div>
       </Fragment>
     ) : <p>L'historique n'est pas encore ouvert.</p>}
   </section>
+  <div id="h-details"></div>
 </Base>
 <script>
-  import { compte, historique } from "../../lib/compte-navigateur.js";
+  import { compte, historique, magasin } from "../../lib/compte-navigateur.js";
+  import { ecrireAdresse, ecrireNombre, intituler, joindre, lireAdresse, temps } from "../../lib/combats.js";
   import { expliquer } from "../../lib/historique.js";
+  import { el, rendreCombat } from "../../lib/rendu-combat.js";
 
   const racine = document.getElementById("historique");
   if (racine && historique) {
     const $ = (id: string) => document.getElementById(id)!;
     const bouton = $("h-connecter") as HTMLButtonElement;
+    const adresse = lireAdresse(location.search);
+    const guides = JSON.parse(racine.dataset.guides!);
     let verifiee: number | null = null; // session dont le profil a été lu
+    let arreter = () => {};
     const dire = (texte = "", erreur = false) => {
       $("h-message").textContent = texte;
       $("h-message").classList.toggle("erreur", erreur);
@@ -49,20 +61,27 @@ import { HISTORIQUE_API } from "../../config.js";
       bouton.hidden = !compte.etat().nom;
       $("h-compte").textContent = s?.compte ?? "";
       $("h-fin").textContent = s ? s.expire.toLocaleDateString("fr-FR", { dateStyle: "long" }) : "";
-      if (s && s.id !== verifiee) {
-        verifiee = s.id;
-        $("h-classer").hidden = true;
-        verifier();
-      }
+      if ((s?.id ?? null) === verifiee) return;
+      // Autre session, ou plus aucune : rien de ce que lisait la précédente ne reste affiché.
+      verifiee = s?.id ?? null;
+      arreter();
+      $("h-contenu").replaceChildren();
+      $("h-details").replaceChildren();
+      $("h-titre").textContent = "Historique des combats";
+      $("h-classer").hidden = true;
+      if (s) verifier(s.id);
     }
-    // Lire le profil renouvelle l'appartenance aux guildes, dont dépendra la lecture des combats.
-    async function verifier() {
+    // Lire le profil renouvelle l'appartenance aux guildes, dont dépend la lecture des combats.
+    async function verifier(id: number) {
+      const perimee = () => id !== verifiee;
+      dire("Lecture de l'historique…");
       try {
         const p = await historique!.profil();
-        if (Date.parse(p.appartenance_expire_le) > Date.now()) return await rappeler();
-        dire(expliquer({ code: p.echec ?? "appartenance" }), true);
+        if (perimee()) return;
+        if (!(Date.parse(p.appartenance_expire_le) > Date.now())) return dire(expliquer({ code: p.echec ?? "appartenance" }), true);
+        await (adresse.combat ? montrerCombat(adresse.combat, perimee) : Promise.all([montrerListe(perimee), rappeler()]));
       } catch (e) {
-        dire(expliquer(e), true);
+        if (!perimee() || !historique!.session()) dire(expliquer(e), true);
       }
     }
     async function rappeler() {
@@ -71,12 +90,69 @@ import { HISTORIQUE_API } from "../../config.js";
       $("h-classer").querySelector("span")!.textContent = total > 1 ? `${total} combats attendent d'être classés.` : "Un combat attend d'être classé.";
       $("h-classer").hidden = !total;
     }
+
+    const etiquettes = (c: any) => [
+      el("span", { class: `resultat ${c.resultat}` }, c.resultat === "down" ? "Down" : c.vie_restante === null ? "Try" : `Try, ${ecrireNombre(c.vie_restante)} % restants`),
+      c.cm || c.cm_legendaire ? el("span", { class: "chip" }, c.cm_legendaire ? "CM légendaire" : "CM") : null,
+      c.echelle ? el("span", { class: "chip" }, `Fractale ${c.echelle}`) : null,
+      el("span", { class: "chip" }, `Durée ${temps(c.duree_ms)}`),
+    ];
+
+    async function montrerListe(perimee: () => boolean) {
+      const { total, par_page, combats } = await historique!.combats(adresse);
+      if (perimee()) return;
+      dire();
+      const filtre = el("select", { onchange: () => location.assign(ecrireAdresse({ resultat: filtre.value })) },
+        ...[["", "Tous"], ["down", "Down"], ["try", "Try"]].map(([v, t]) => el("option", { value: v }, t))) as HTMLSelectElement;
+      filtre.value = adresse.resultat;
+      const jours = new Map<string, any[]>();
+      for (const c of combats) {
+        const jour = new Date(c.debut).toLocaleDateString("fr-FR", { dateStyle: "full" });
+        jours.set(jour, [...(jours.get(jour) ?? []), c]);
+      }
+      const pagesTotal = Math.max(1, Math.ceil(total / par_page));
+      const lien = (page: number, texte: string) => (page >= 1 && page <= pagesTotal ? el("a", { class: "bouton", href: ecrireAdresse({ ...adresse, page }) }, texte) : null);
+      $("h-contenu").replaceChildren(
+        el("label", { class: "filtre" }, el("span", null, "Résultat"), filtre),
+        ...(combats.length ? [...jours].flatMap(([jour, l]) => [
+          el("h2", { class: "jour" }, jour),
+          el("ul", { class: "combats" }, ...l.map((c) => el("li", null, el("a", { href: ecrireAdresse({ combat: c.id }) },
+            el("strong", null, intituler(c, guides[c.boss_id]).boss),
+            intituler(c, guides[c.boss_id]).instance ? el("span", { class: "discret" }, intituler(c, guides[c.boss_id]).instance) : null,
+            el("span", { class: "discret" }, new Date(c.debut).toLocaleTimeString("fr-FR", { timeStyle: "short" })),
+            el("span", { class: "etiquettes" }, ...etiquettes(c)))))),
+        ]) : [el("p", null, total ? "Cette page de l'historique est vide." : "Aucun combat à montrer.")]),
+        ...(pagesTotal > 1 ? [el("nav", { class: "pages", "aria-label": "Pages de l'historique" },
+          lien(Math.min(adresse.page - 1, pagesTotal), "Plus récents"), el("span", null, `Page ${adresse.page} sur ${pagesTotal}`), lien(adresse.page + 1, "Plus anciens"))] : []),
+      );
+    }
+
+    async function montrerCombat(id: number, perimee: () => boolean) {
+      const retour = el("p", null, el("a", { href: "/historique/" }, "Tous les combats"));
+      $("h-session").hidden = true;
+      $("h-contenu").replaceChildren(retour);
+      const c = await historique!.combat(id);
+      if (perimee()) return;
+      const titre = joindre(intituler(c, guides[c.boss_id]));
+      $("h-titre").textContent = titre;
+      document.title = `${titre} · ${document.title.split(" · ").at(-1)}`;
+      const guide = guides[c.boss_id];
+      $("h-contenu").replaceChildren(
+        el("p", null, new Date(c.debut).toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" })),
+        el("p", { class: "etiquettes" }, ...etiquettes(c)),
+        el("p", { class: "combat-liens" }, retour.firstChild!, guide ? el("a", { href: guide.route }, "Guide du boss") : null),
+      );
+      const d = await historique!.detailsCombat(id);
+      if (perimee()) return;
+      dire();
+      arreter = rendreCombat($("h-details"), d, JSON.parse(racine!.dataset.reperes!), magasin);
+    }
+
     bouton.addEventListener("click", async () => {
       bouton.disabled = true;
       dire("Vérification du compte…");
       try {
         await historique!.connecter();
-        dire("Connecté.");
       } catch (e) {
         dire(expliquer(e), true);
       }

@@ -6,8 +6,8 @@ Commandes, API et réglages du serveur : [serveur/LISEZMOI.md](../serveur/LISEZM
 
 Le serveur, les comptes utilisateur, la page `/compte/` et `gw2_arcdps_loader` fonctionnent en local. Rien n'est déployé ; la base locale est une base de test, sans sauvegarde nécessaire. À faire :
 
-1. Page Historique, **proposition non encore validée** : sessions ; bilan par boss (tries avant le down, meilleur temps, meilleur try) ; détail d'un combat avec lien vers le guide.
-2. Valider les points de la liste « À valider ».
+1. Faire valider la page de rendu d'un combat, en place et corrigée deux fois à la demande du responsable, et les autres points des listes « à valider ».
+2. Sessions et bilan par boss (tries avant le down, meilleur temps, meilleur try) : proposés, ni validés ni commencés.
 3. Installation sur K3S, avec un vrai serveur de mails (`SMTP_*`).
 
 ## Demandé
@@ -19,6 +19,9 @@ Le serveur, les comptes utilisateur, la page `/compte/` et `gw2_arcdps_loader` f
 - Jetons créés en ligne de commande, et aussi **par le site** : la clé API GW2 du joueur donne son compte. L'identifiant unique est interne : [compte-utilisateur.md](compte-utilisateur.md).
 - Le programme du PC reçoit du site, par le navigateur, l'adresse du serveur et de quoi obtenir son jeton, sur un port ouvert sur `localhost`.
 - Programme du PC : **`gw2_arcdps_loader`, en Rust**, dans la zone de notification, avec ses propres fenêtres plutôt que le navigateur.
+- Page de rendu d'un combat, première demande (26 décembre 2026), chaque mesure en total et en histogramme : DPS de chacun, boons reçus par chacun, boons donnés par les joueurs, positions selon le temps comme sur `dps.report`.
+- Page de rendu, deuxième demande (26 décembre 2026) : trait rouge au milieu de la tranche, devant les histogrammes ; lisible pour un combat de 10 minutes ; pas de valeurs en tableau ; joueurs montrés par l'icône de leur métier avec leur numéro (pleine, vide à terre, barrée à la mort) ; liste de cases à cocher pour les cibles, ennemis réunis par nom ; Alacrité et Célérité en premier, icônes officielles des boons ; section sur la défiance brisée.
+- Page de rendu, troisième demande (26 décembre 2026) : titre « <Boss> - <Instance> » ; une seule barre d'avancement et de commandes, toujours visible au défilement ; sections DPS, défiance, boons reçus, boons donnés et carte repliables ; zoom de la carte de 600 unités à toute la carte, manuel ou automatique selon les joueurs et l'apparition des monstres ; icônes distinctes pour le boss, les mécaniques et les trash.
 - Joueurs sous Windows et sous Linux. Pour le moment, seulement des logs de fractales.
 - Adapter le pod K3S existant : voir [architecture.md](architecture.md).
 
@@ -41,15 +44,32 @@ Annoncé au responsable du projet avant de commencer :
 - Programme du PC : la fenêtre est un second processus du même exécutable, lancé à la demande et relié par un tube privé. Elle s'ouvre ainsi toujours devant, et rien de graphique ne reste en mémoire une fois fermée. Bibliothèques : egui, ksni (icône Linux), tray-icon (icône Windows).
 - Parcours du dossier toutes les 3 secondes plutôt que les notifications du système, peu sûres sous Wine. Anciens logs envoyés seulement sur demande. Démarrage automatique désactivé par défaut.
 - Changer de serveur ne renvoie pas les logs déjà envoyés à l'ancien.
-- Pas de rapport HTML produit : il charge des scripts externes et rien ne l'affiche encore. Le log d'origine, conservé, permettra de le produire.
+- Pas de rapport HTML produit : il charge des scripts externes, et le site a sa propre page de rendu. Le log d'origine, conservé, permettra de le produire.
 - `instanceIP` est retiré du JSON gardé. Il reste dans le log d'origine, que l'API ne donne pas.
 - Vie restante d'un try : moyenne des cibles principales (`targetPriorities` = `MAIN` dans la première phase), avec le détail par cible. Un down vaut toujours 0.
 - Guilde d'un combat, droits de lecture et d'envoi : [compte-utilisateur.md](compte-utilisateur.md).
 - Même combat envoyé par deux joueurs : même `triggerID`, mêmes comptes, débuts à 10 s près. Le log le plus complet le décrit (down avant try, puis le plus long).
 
+Page de rendu, choix annoncés au responsable, sans réponse à ce jour (`src/lib/combats.js`, `src/lib/rendu-combat.js`, `serveur/details.go`) :
+
+- Adresses : `/historique/?combat=<id>`, et `?page=` et `?resultat=` pour la liste. Une valeur inconnue est ignorée.
+- Le serveur tire un détail léger du JSON gardé, à chaque lecture et sans cache. Il découpe le combat en 300 tranches au plus : 1 s jusqu'à 5 minutes, 2 s jusqu'à 10, 3 s au-delà. Le site les regroupe pour garder 2,5 px par barre : 6 s pour 10 minutes à 320 px.
+- Une ligne par joueur plutôt qu'un graphique à dix couleurs : total, barre, histogramme, tous à la même échelle. L'instant est commun à toute la page.
+- Repères des joueurs (`src/lib/marques.js`) : dessinés à la génération depuis `icones/specialisations` et `icones/professions` des guides, contour compris. Métier inconnu : disque numéroté.
+- Cibles : boss coché par défaut, choix séparé pour les dégâts et la défiance. Elite Insights ajoute une place et un rang aux ennemis de même nom (« Anomalie de flux NW 1 ») : ils sont retirés. Les noms restent dans la langue du log.
+- « Autres ennemis » : total moins cibles nommées. Absent si la différence est négative à un moment.
+- Boons donnés : moyenne par joueur qui reçoit, comme Elite Insights. Noms des boons en français, relevés dans l'API officielle.
+- Positions sur un fond neutre, avec une grille en unités du jeu. Le plan d'arène d'Elite Insights est une image d'`i.imgur.com` : le navigateur ne la charge pas. L'afficher demanderait de l'héberger nous-mêmes, droits à vérifier.
+- Instance : dernier niveau du fil d'Ariane du guide trouvé par `triggerID` (`rencontre`, dans `guides.js`). Une mission d'attaque a sa page pour instance. Boss sans guide : nom du log, sans instance.
+- Barre en `position: sticky`. Dans une iframe agrandie à la hauteur de son contenu, elle ne suivrait pas le défilement de l'hôte : `src/lib/barre-visible.js` la déplace d'après la partie visible que donne `IntersectionObserver`, même chez un autre site. L'hôte n'a rien à changer.
+- Sections ouvertes au départ ; celles que l'on replie sont gardées dans le navigateur (`historique-sections`). Repliée, la carte n'est plus dessinée.
+- Zoom automatique : cadre les joueurs vivants, tout ennemi pendant les 5 s qui suivent son apparition, puis seulement ceux à moins de 1 500 unités d'un joueur vivant. Un mort ou un ennemi resté loin ne l'élargit donc pas. Cadre lissé sur 2 s avant et après ; par paliers de 10 s si le système demande moins de mouvement.
+- Zoom manuel : curseur, Ctrl et molette, deux doigts, glisser à la souris, clavier (flèches, +, −, 0, A). La molette seule et un seul doigt font défiler la page.
+- Icônes de la carte dessinées pour le site, les guides n'en ayant pas de génériques. Boss : cible `MAIN` d'Elite Insights. « Trash et autres ennemis » : toutes les autres cibles. Mécaniques : celles propres au combat, sans les communes (`id >> 24 = 1` : à terre, repoussé…), pendant 2 s au-dessus de l'acteur touché, avec leur nom en anglais.
+
 ## Connexion par le site
 
-Ce qui suit est la connexion par clé, en lecture seule. Connexion par mot de passe, profil et droits : [compte-utilisateur.md](compte-utilisateur.md). La page Historique ne montre que l'état de connexion ; le reste est dans `/compte/`.
+Ce qui suit est la connexion par clé, en lecture seule. Connexion par mot de passe, profil et droits : [compte-utilisateur.md](compte-utilisateur.md). La page Historique montre l'état de connexion et les combats ; la gestion du compte est dans `/compte/`.
 
 **À valider : exception à la règle de la clé API.** La clé enregistrée ne va toujours qu'à `api.guildwars2.com`. Notre serveur reçoit une **sous-clé temporaire**, qui permet seulement de lire les informations générales du compte (`/v2/account` : nom, guildes, monde, date de création, temps de jeu…). Le serveur n'en garde que l'identifiant, le nom et les guildes admises.
 
@@ -103,8 +123,25 @@ Protections du programme, en place et testées :
 - Version Windows, sous Wine : fenêtre, icône, association, jeton chiffré, envoi, tests unitaires. Wine ne permet d'essayer ni les clics sur l'icône, ni les notifications.
 - Essai réel sur le PC du responsable (Linux), avec sa vraie clé et sa guilde, association depuis le navigateur comprise : 2 logs envoyés et convertis en `down`. Fait avec l'ancien client Go, supprimé depuis. Le client Rust a ensuite été lancé sur ce PC, a repris les réglages, et le responsable l'a validé.
 
+Rendu d'un combat, le 26 décembre 2026, sur les deux logs de Skorvald :
+
+- Le réglage actuel d'EI (`ParseCombatReplay=true`) suffit : rien à reconvertir.
+- `damage1S` et `targetDamage1S` : cumul à chaque seconde, puis à la fin du combat ; l'indice 0 contient déjà les premiers coups. `states` et `statesPerSource` (par nom de personnage) : `[instant, valeur]`, valeur tenue jusqu'au suivant.
+- `uptime` et `generation` : cumuls moyens si `stacking`, sinon % du temps. `groupBuffs` et `squadBuffs` ne comptent pas le joueur lui-même. `offGroupBuffs` manque dans un groupe de 5.
+- Positions en pixels du plan (`sizes`), y vers le bas, tous les `pollingRate` (300 ms), aux multiples de ce pas ; `inchToPixel` donne l'échelle. Superposées à l'image d'arène : elles suivent les plateformes.
+- `targets`, `dpsTargets` et `targetDamage1S` ne couvrent pas tout : 0,1 à 3 % des dégâts des joueurs vont à des ennemis que le JSON ne nomme pas. À chaque seconde, le total dépasse ou égale la somme des cibles : la différence est exacte.
+- `breakbarDamage`, `breakbarDamage1S` et `targetBreakbarDamage1S` suivent la même forme et donnent les mêmes totaux. Affichés sans facteur ; l'échelle par rapport à la barre du jeu n'est pas établie.
+- Les tranches redonnent les totaux d'EI : 0,009 au plus sur 342 mesures de boons, dégâts et défiance à l'unité, par cible et au total.
+- Détail d'un combat de 3 minutes : 149 Ko, 19 Ko compressé, 40 ms. Raid fictif de 10 minutes à 10 joueurs : 555 Ko, 174 Ko compressé, 50 ms.
+- Page essayée dans Brave sans fenêtre, à 1000, 880 et 320 px et dans une iframe de 880 px, avec ce raid fictif (2 groupes, 17 ennemis, morts et joueurs à terre) : 60 images par seconde en lecture 16 ×.
+- Mécaniques : `mechanicsData` donne l'instant et l'acteur, jamais un lieu. Zones au sol, orbes et projectiles, ainsi que les ennemis hors de `targets`, n'ont aucune position dans le JSON : ils ne sont pas montrés.
+- Barre unique, dans Brave : en haut de l'écran à toute position, à 320, 880 et 1000 px ; de même dans une iframe d'un autre site, à 1000 et 360 px, où elle se recale une image après le défilement. Au clavier, aucun élément ne reste dessous.
+
 ## À vérifier
 
+- Barre dans la vraie page hôte : un en-tête fixe de l'hôte la couvrirait. Iframe non essayée dans Firefox et Safari.
+- Rendu d'un vrai raid : 10 joueurs, plusieurs boss, durée de lecture et mémoire du serveur.
+- Rendu dans Firefox et Safari, sur un vrai téléphone et avec un lecteur d'écran.
 - `gw2_arcdps_loader` sous un vrai Windows : clics et menu de l'icône, notifications, passage au premier plan, avertissement SmartScreen (exécutable non signé), antivirus, dossier Documents dans OneDrive.
 - Le programme pendant une vraie partie, avec arcdps qui écrit.
 - Une association avec le client Rust depuis un vrai navigateur.
@@ -115,4 +152,4 @@ Protections du programme, en place et testées :
 ## Reste à faire
 
 - Mise à disposition du programme (téléchargement, licences des bibliothèques jointes, signature Windows, mises à jour). Le programme ne peut pas révoquer lui-même son jeton : le joueur le fait sur le site.
-- Affichage des combats sur la page Historique, installation sur K3S avec PostgreSQL, un volume persistant et des sauvegardes de la base et des fichiers.
+- Installation sur K3S avec PostgreSQL, un volume persistant et des sauvegardes de la base et des fichiers.

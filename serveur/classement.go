@@ -41,11 +41,11 @@ func classerSeules(ctx context.Context, e faiseur, compte int64, admises []strin
 type aClasser struct {
 	LogID    int64    `json:"log_id"`
 	BossID   int      `json:"boss_id"`
-	BossNom  string   `json:"boss_nom"`
-	Resultat string   `json:"resultat"`
-	Debut    string   `json:"debut"`
-	DureeMS  int64    `json:"duree_ms"`
-	Guildes  []string `json:"guildes"`
+	BossNom  string   `json:"boss_name"`
+	Resultat string   `json:"result"`
+	Debut    string   `json:"started_at"`
+	DureeMS  int64    `json:"duration_ms"`
+	Guildes  []string `json:"guild_ids"`
 }
 
 // classements liste les combats à classer du joueur, du plus récent au plus ancien.
@@ -73,14 +73,14 @@ func (a *API) classements(w http.ResponseWriter, r *http.Request) {
 		a.interne(w, r, err)
 		return
 	}
-	repondre(w, http.StatusOK, map[string]any{"total": total, "combats": liste})
+	repondre(w, http.StatusOK, map[string]any{"total": total, "fights": liste})
 }
 
 // classer donne une guilde à un ou plusieurs combats : tous, ou aucun.
 func (a *API) classer(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Logs   []int64 `json:"logs"`
-		Guilde string  `json:"guilde"`
+		Guilde string  `json:"guild_id"`
 	}
 	if !lireJSON(w, r, &q) {
 		return
@@ -110,5 +110,5 @@ func (a *API) classer(w http.ResponseWriter, r *http.Request) {
 		a.echec(w, r, err)
 		return
 	}
-	repondre(w, http.StatusOK, map[string]int{"classes": len(q.Logs)})
+	repondre(w, http.StatusOK, map[string]int{"assigned": len(q.Logs)})
 }

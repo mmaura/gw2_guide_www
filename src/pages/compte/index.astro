@@ -356,7 +356,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
     const lieu = choixLieu();
     const etats: Record<string, boolean> = {
       mdp, profil: !!profil, coffre: !!profil?.vault,
-      "a-classer": !!classement?.combats.length,
+      "a-classer": !!classement?.fights.length,
       cle: !!c.nom, changer, saisie: !c.nom || changer,
       "already-verified": !mdp && !!c.nom && c.nom === verifiedName,
       "lien-autre": !!lien && historique!.autreCompte(lien.compte),
@@ -409,16 +409,16 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
   async function listerAClasser() {
     classement = await historique!.aClasser().catch(() => null);
     const groupes = new Map<string, any[]>();
-    for (const c of classement?.combats ?? []) {
-      const k = c.guildes.join();
+    for (const c of classement?.fights ?? []) {
+      const k = c.guild_ids.join();
       groupes.set(k, [...(groupes.get(k) ?? []), c]);
     }
     $("classer-listes").replaceChildren(...[...groupes.values()].map(formulaireClasser));
-    const { total = 0, combats = [] } = classement ?? {};
-    $("classer-reste").textContent = total > combats.length ? `${total} combats à classer. Les ${combats.length} plus récents sont affichés, les autres viendront ensuite.` : "";
-    $("classer-reste").hidden = total <= combats.length;
+    const { total = 0, fights = [] } = classement ?? {};
+    $("classer-reste").textContent = total > fights.length ? `${total} combats à classer. Les ${fights.length} plus récents sont affichés, les autres viendront ensuite.` : "";
+    $("classer-reste").hidden = total <= fights.length;
     // Lien de la page Historique : la section n'existait pas encore à l'ouverture de la page.
-    if (combats.length && location.hash === "#a-classer" && !atteint) requestAnimationFrame(() => $("a-classer").scrollIntoView());
+    if (fights.length && location.hash === "#a-classer" && !atteint) requestAnimationFrame(() => $("a-classer").scrollIntoView());
     atteint = true;
   }
   const creer = <T extends keyof HTMLElementTagNameMap>(nom: T, props: Partial<HTMLElementTagNameMap[T]> = {}, ...enfants: (Node | string)[]) => {
@@ -429,18 +429,18 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
   function formulaireClasser(combats: any[], n: number) {
     const seul = combats.length === 1;
     const choix = creer("select", { name: "guilde", id: `classer-guilde-${n}`, required: true }, creer("option", { value: "", textContent: "Choisir une guilde" }));
-    for (const id of combats[0].guildes) {
+    for (const id of combats[0].guild_ids) {
       const o = creer("option", { value: id, textContent: guildes.repli(id) });
       guildes.nom(id).then((nom) => { if (nom) o.textContent = nom; });
       choix.append(o);
     }
     const liste = creer("fieldset", {}, creer("legend", { textContent: "Combats" }), ...combats.map((c) => {
-      const s = Math.round(c.duree_ms / 1000);
-      const quand = new Date(c.debut).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" });
+      const s = Math.round(c.duration_ms / 1000);
+      const quand = new Date(c.started_at).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" });
       return creer("label", { className: "choix" },
         creer("input", { type: "checkbox", name: "log", value: String(c.log_id), defaultChecked: seul }),
-        creer("span", {}, creer("strong", { textContent: c.boss_nom }),
-          creer("span", { className: "discret", textContent: `${quand}, ${c.resultat === "down" ? "vaincu" : "échec"}, ${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s` })));
+        creer("span", {}, creer("strong", { textContent: c.boss_name }),
+          creer("span", { className: "discret", textContent: `${quand}, ${c.result === "down" ? "vaincu" : "échec"}, ${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s` })));
     }));
     const f = creer("form", {}, liste);
     f.dataset.form = "classer";

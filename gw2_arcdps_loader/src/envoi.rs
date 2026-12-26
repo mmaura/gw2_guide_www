@@ -17,9 +17,9 @@ const DUREE_SUIVI: SignedDuration = SignedDuration::from_hours(24);
 #[serde(default)]
 struct Reponse {
     id: i64,
-    etat: String,
-    doublon: bool,
-    erreur: String,
+    status: String,
+    duplicate: bool,
+    error: String,
 }
 
 impl App {
@@ -57,7 +57,7 @@ impl App {
             Ok(v) => {
                 l.etat = Etape::Envoye;
                 l.id = v.id;
-                l.suivi = if v.doublon { "doublon".into() } else { v.etat };
+                l.suivi = if v.duplicate { "duplicate".into() } else { v.status };
                 l.erreur.clear();
                 l.essais = 0;
                 l.reprise = None;
@@ -136,10 +136,10 @@ impl App {
         let Some(l) = i.etat.logs.get_mut(&chemin).filter(|l| l.id == id) else { return true };
         match resultat {
             Ok(v) => {
-                l.suivi = v.etat;
-                l.erreur = v.erreur;
+                l.suivi = v.status;
+                l.erreur = v.error;
             }
-            Err(Erreur::Refus { code: 403 | 404, .. }) => l.suivi = "inconnu".into(),
+            Err(Erreur::Refus { code: 403 | 404, .. }) => l.suivi = "unknown".into(),
             Err(_) => {}
         }
         if l.en_conversion() {
@@ -149,9 +149,9 @@ impl App {
                 l.reprise = Some(Timestamp::now() + (age / 2).clamp(SignedDuration::from_secs(3), SignedDuration::from_mins(10)));
                 return true;
             }
-            l.suivi = "inconnu".into();
+            l.suivi = "unknown".into();
         }
-        if l.suivi == "echec" {
+        if l.suivi == "failed" {
             i.refus_a_dire += 1;
         }
         l.reprise = None;

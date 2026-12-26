@@ -282,12 +282,12 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
       compte.marquerCoffre(false);
       oublier();
     },
-    // Combats dont le joueur doit choisir la guilde : { total, combats }, cent au plus à la fois.
-    aClasser: async () => avecSession("GET", "classements", undefined, gestion()),
-    classer: async (logs, guilde) => avecSession("POST", "classements", { logs: logs.map(Number), guilde }, gestion()),
-    combats: ({ page = 1, resultat = "" } = {}) => avecSession("GET", `combats?${new URLSearchParams({ page, ...(resultat && { resultat }) })}`),
-    combat: (id) => avecSession("GET", `combats/${Number(id)}`),
-    detailsCombat: (id) => avecSession("GET", `combats/${Number(id)}/details`),
+    // Fights whose guild the player has to choose: { total, fights }, at most one hundred at a time.
+    aClasser: async () => avecSession("GET", "assignments", undefined, gestion()),
+    classer: async (logs, guilde) => avecSession("POST", "assignments", { logs: logs.map(Number), guild_id: guilde }, gestion()),
+    combats: ({ page = 1, result = "" } = {}) => avecSession("GET", `fights?${new URLSearchParams({ page, ...(result && { result }) })}`),
+    combat: (id) => avecSession("GET", `fights/${Number(id)}`),
+    detailsCombat: (id) => avecSession("GET", `fights/${Number(id)}/details`),
     appareils: async () => (await avecSession("GET", "tokens")).tokens,
     revoquer: (id) => avecSession("DELETE", `tokens/${Number(id)}`),
     // Adresse à ouvrir dans un onglet : le programme du PC y attend le code.

@@ -89,34 +89,34 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
     }
 
     const etiquettes = (c: any) => [
-      el("span", { class: `resultat ${c.resultat}` }, c.resultat === "down" ? "Down" : c.vie_restante === null ? "Try" : `Try, ${ecrireNombre(c.vie_restante)} % restants`),
-      c.cm || c.cm_legendaire ? el("span", { class: "chip" }, c.cm_legendaire ? "CM légendaire" : "CM") : null,
-      c.echelle ? el("span", { class: "chip" }, `Fractale ${c.echelle}`) : null,
-      el("span", { class: "chip" }, `Durée ${temps(c.duree_ms)}`),
+      el("span", { class: `resultat ${c.result}` }, c.result === "down" ? "Down" : c.health_left === null ? "Try" : `Try, ${ecrireNombre(c.health_left)} % restants`),
+      c.cm || c.legendary_cm ? el("span", { class: "chip" }, c.legendary_cm ? "CM légendaire" : "CM") : null,
+      c.fractal_scale ? el("span", { class: "chip" }, `Fractale ${c.fractal_scale}`) : null,
+      el("span", { class: "chip" }, `Durée ${temps(c.duration_ms)}`),
     ];
 
     async function montrerListe(perimee: () => boolean) {
-      const { total, par_page, combats } = await historique!.combats(adresse);
+      const { total, per_page, fights } = await historique!.combats(adresse);
       if (perimee()) return;
       dire();
-      const filtre = el("select", { onchange: () => location.assign(ecrireAdresse({ resultat: filtre.value })) },
+      const filtre = el("select", { onchange: () => location.assign(ecrireAdresse({ result: filtre.value })) },
         ...[["", "Tous"], ["down", "Down"], ["try", "Try"]].map(([v, t]) => el("option", { value: v }, t))) as HTMLSelectElement;
-      filtre.value = adresse.resultat;
+      filtre.value = adresse.result;
       const jours = new Map<string, any[]>();
-      for (const c of combats) {
-        const jour = new Date(c.debut).toLocaleDateString("fr-FR", { dateStyle: "full" });
+      for (const c of fights) {
+        const jour = new Date(c.started_at).toLocaleDateString("fr-FR", { dateStyle: "full" });
         jours.set(jour, [...(jours.get(jour) ?? []), c]);
       }
-      const pagesTotal = Math.max(1, Math.ceil(total / par_page));
+      const pagesTotal = Math.max(1, Math.ceil(total / per_page));
       const lien = (page: number, texte: string) => (page >= 1 && page <= pagesTotal ? el("a", { class: "bouton", href: ecrireAdresse({ ...adresse, page }) }, texte) : null);
       $("h-contenu").replaceChildren(
         el("label", { class: "filtre" }, el("span", null, "Résultat"), filtre),
-        ...(combats.length ? [...jours].flatMap(([jour, l]) => [
+        ...(fights.length ? [...jours].flatMap(([jour, l]) => [
           el("h2", { class: "jour" }, jour),
           el("ul", { class: "combats" }, ...l.map((c) => el("li", null, el("a", { href: ecrireAdresse({ combat: c.id }) },
             el("strong", null, intituler(c, guides[c.boss_id]).boss),
             intituler(c, guides[c.boss_id]).instance ? el("span", { class: "discret" }, intituler(c, guides[c.boss_id]).instance) : null,
-            el("span", { class: "discret" }, new Date(c.debut).toLocaleTimeString("fr-FR", { timeStyle: "short" })),
+            el("span", { class: "discret" }, new Date(c.started_at).toLocaleTimeString("fr-FR", { timeStyle: "short" })),
             el("span", { class: "etiquettes" }, ...etiquettes(c)))))),
         ]) : [el("p", null, total ? "Cette page de l'historique est vide." : "Aucun combat à montrer.")]),
         ...(pagesTotal > 1 ? [el("nav", { class: "pages", "aria-label": "Pages de l'historique" },
@@ -135,7 +135,7 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
       document.title = `${titre} · ${document.title.split(" · ").at(-1)}`;
       const guide = guides[c.boss_id];
       $("h-contenu").replaceChildren(
-        el("p", null, new Date(c.debut).toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" })),
+        el("p", null, new Date(c.started_at).toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" })),
         el("p", { class: "etiquettes" }, ...etiquettes(c)),
         el("p", { class: "combat-liens" }, retour.firstChild!, guide ? el("a", { href: guide.route }, "Guide du boss") : null),
       );

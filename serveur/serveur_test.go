@@ -211,21 +211,21 @@ func TestParcoursComplet(t *testing.T) {
 	b := monter(t, nil)
 	contenu := combatEI(7, false, "2026-01-02 21:00:00 +01:00", 5000, "a.1", "b.2")
 	id := b.envoyer(contenu)
-	b.attendu("état avant", b.etat(id)["etat"], enAttente)
+	b.attendu("état avant", b.etat(id)["status"], enAttente)
 	b.vider()
-	b.attendu("état après", b.etat(id)["etat"], termine)
+	b.attendu("état après", b.etat(id)["status"], termine)
 
-	code, c := b.appel("GET", "/api/combats/1", b.jeton, nil)
+	code, c := b.appel("GET", "/api/fights/1", b.jeton, nil)
 	b.attendu("code", code, 200)
-	b.attendu("résultat", c["resultat"], "try")
-	b.attendu("date UTC", c["debut"], "2026-01-02T20:00:00Z")
-	b.attendu("vie restante, moyenne des 2 cibles principales", c["vie_restante"], 29.75)
-	b.attendu("cibles", len(c["cibles"].([]any)), 2)
-	b.attendu("joueurs sans PNJ", len(c["joueurs"].([]any)), 2)
+	b.attendu("résultat", c["result"], "try")
+	b.attendu("date UTC", c["started_at"], "2026-01-02T20:00:00Z")
+	b.attendu("vie restante, moyenne des 2 cibles principales", c["health_left"], 29.75)
+	b.attendu("cibles", len(c["targets"].([]any)), 2)
+	b.attendu("joueurs sans PNJ", len(c["players"].([]any)), 2)
 	b.attendu("cm", c["cm"], true)
 
 	code, v := b.appel("POST", "/api/logs", b.jeton, []byte("EVTC"+contenu))
-	b.attendu("doublon exact", fmt.Sprint(code, v["id"], v["doublon"]), "200 1 true")
+	b.attendu("doublon exact", fmt.Sprint(code, v["id"], v["duplicate"]), "200 1 true")
 
 	// L'adresse de l'instance n'est pas dans le JSON gardé.
 	filepath.Walk(b.base.dossier, func(p string, i os.FileInfo, _ error) error {
@@ -261,10 +261,10 @@ func TestMemeCombat(t *testing.T) {
 	b.envoyer(combatEI(7, true, "2026-01-02 20:00:03 +00:00", 9000, "a.1", "c.3"))  // autre groupe
 	b.envoyer(combatEI(8, true, "2026-01-02 20:00:03 +00:00", 9000, "a.1", "b.2"))  // autre boss
 	b.vider()
-	_, v := b.appel("GET", "/api/combats", b.jeton, nil)
+	_, v := b.appel("GET", "/api/fights", b.jeton, nil)
 	b.attendu("combats", v["total"], 4)
-	_, c := b.appel("GET", "/api/combats/1", b.jeton, nil)
-	b.attendu("combat réuni", fmt.Sprint(c["resultat"], c["duree_ms"], c["vie_restante"], c["logs"], len(c["joueurs"].([]any))), "down9000 0 [1 2 3] 2")
+	_, c := b.appel("GET", "/api/fights/1", b.jeton, nil)
+	b.attendu("combat réuni", fmt.Sprint(c["result"], c["duration_ms"], c["health_left"], c["logs"], len(c["players"].([]any))), "down9000 0 [1 2 3] 2")
 }
 
 func TestFiltres(t *testing.T) {
@@ -279,19 +279,19 @@ func TestFiltres(t *testing.T) {
 		premier     string
 	}{
 		{"", 200, 3, "3"}, {"?boss=7", 200, 2, "2"}, {"?boss=7&boss=8", 200, 3, "3"},
-		{"?resultat=down", 200, 1, "1"}, {"?du=2026-01-02", 200, 2, "3"},
-		{"?du=2026-01-02&au=2026-01-03", 200, 1, "2"}, {"?boss=7&resultat=try&au=2026-01-02T20:00:01Z", 200, 1, "2"},
-		{"?par_page=1&page=2", 200, 3, "2"}, {"?page=9", 200, 3, ""},
-		{"?boss=x", 400, 0, ""}, {"?resultat=x", 400, 0, ""}, {"?du=hier", 400, 0, ""}, {"?par_page=1000", 400, 0, ""},
+		{"?result=down", 200, 1, "1"}, {"?from=2026-01-02", 200, 2, "3"},
+		{"?from=2026-01-02&to=2026-01-03", 200, 1, "2"}, {"?boss=7&result=try&to=2026-01-02T20:00:01Z", 200, 1, "2"},
+		{"?per_page=1&page=2", 200, 3, "2"}, {"?page=9", 200, 3, ""},
+		{"?boss=x", 400, 0, ""}, {"?result=x", 400, 0, ""}, {"?from=hier", 400, 0, ""}, {"?per_page=1000", 400, 0, ""},
 	} {
-		code, v := b.appel("GET", "/api/combats"+cas.q, b.jeton, nil)
+		code, v := b.appel("GET", "/api/fights"+cas.q, b.jeton, nil)
 		b.attendu(cas.q+" code", code, cas.code)
 		if code != 200 {
 			continue
 		}
 		b.attendu(cas.q+" total", v["total"], cas.total)
 		premier := ""
-		if l := v["combats"].([]any); len(l) > 0 {
+		if l := v["fights"].([]any); len(l) > 0 {
 			premier = fmt.Sprint(l[0].(map[string]any)["id"])
 		}
 		b.attendu(cas.q+" premier", premier, cas.premier)
@@ -300,23 +300,23 @@ func TestFiltres(t *testing.T) {
 
 func TestJetons(t *testing.T) {
 	b := monter(t, nil)
-	for _, route := range []string{"POST /api/logs", "GET /api/logs/1", "GET /api/combats", "GET /api/combats/1"} {
+	for _, route := range []string{"POST /api/logs", "GET /api/logs/1", "GET /api/fights", "GET /api/fights/1"} {
 		m, c, _ := strings.Cut(route, " ")
 		for _, j := range []string{"", "faux"} {
 			code, _ := b.appel(m, c, j, nil)
 			b.attendu(route+" sans jeton valide", code, 401)
 		}
 	}
-	code, _ := b.appel("GET", "/api/combats?jeton="+b.jeton, "", nil)
+	code, _ := b.appel("GET", "/api/fights?jeton="+b.jeton, "", nil)
 	b.attendu("jeton dans l'adresse", code, 401)
 	code, _ = b.appel("GET", "/api/health", "", nil)
 	b.attendu("santé", code, 200)
-	code, _ = b.appel("GET", "/api/combats", b.jeton, nil)
+	code, _ = b.appel("GET", "/api/fights", b.jeton, nil)
 	b.attendu("jeton valide", code, 200)
 	if err := b.base.revoquerJeton(context.Background(), 1); err != nil {
 		t.Fatal(err)
 	}
-	code, _ = b.appel("GET", "/api/combats", b.jeton, nil)
+	code, _ = b.appel("GET", "/api/fights", b.jeton, nil)
 	b.attendu("jeton révoqué", code, 401)
 }
 
@@ -391,7 +391,7 @@ func TestEchecsEtEssais(t *testing.T) {
 	}
 	for id, essais := range map[string]int{refus: 1, panne: 2, muet: 2, lent: 2, faux: 1} {
 		e := b.etat(id)
-		b.attendu("log "+id, fmt.Sprint(e["etat"], e["essais"]), fmt.Sprint(echec, essais))
+		b.attendu("log "+id, fmt.Sprint(e["status"], e["attempts"]), fmt.Sprint(echec, essais))
 	}
 }
 
@@ -410,31 +410,31 @@ func TestReprise(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.attendu("pris", b.etat(id)["etat"], enCours)
+	b.attendu("pris", b.etat(id)["status"], enCours)
 	b.vider()
-	b.attendu("bail en cours : log laissé", b.etat(id)["etat"], enCours)
+	b.attendu("bail en cours : log laissé", b.etat(id)["status"], enCours)
 	b.sql("UPDATE logs SET bail_fin = now() - interval '1 second'")
 	repris, err := b.file.prendre(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	b.file.traiter(ctx, perdu) // l'ancien exemplaire se réveille : il ne touche à rien
-	b.attendu("bail perdu", fmt.Sprint(b.etat(id)["etat"], b.etat(id)["essais"], b.etat(id)["combat_id"]), "en_cours2 <nil>")
+	b.attendu("bail perdu", fmt.Sprint(b.etat(id)["status"], b.etat(id)["attempts"], b.etat(id)["fight_id"]), "processing2 <nil>")
 	b.file.traiter(ctx, repris)
-	b.attendu("repris", fmt.Sprint(b.etat(id)["etat"], b.etat(id)["essais"]), "termine2")
+	b.attendu("repris", fmt.Sprint(b.etat(id)["status"], b.etat(id)["attempts"]), "done2")
 
 	// Un log interrompu à chaque essai n'est pas repris sans fin.
 	id = b.envoyer("PANNE")
 	b.sql("UPDATE logs SET etat = $1, essais = 2, bail = 'x', bail_fin = now() - interval '1 second' WHERE etat = $2", enCours, enAttente)
 	b.vider()
-	b.attendu("écarté", b.etat(id)["etat"], echec)
+	b.attendu("écarté", b.etat(id)["status"], echec)
 
 	// Un arrêt propre pendant une conversion ne coûte pas d'essai.
 	id = b.envoyer("LENT")
 	ctx, annuler := context.WithCancel(ctx)
 	time.AfterFunc(500*time.Millisecond, annuler)
 	b.file.Tourner(ctx)
-	b.attendu("arrêt propre", fmt.Sprint(b.etat(id)["etat"], b.etat(id)["essais"]), "en_attente0")
+	b.attendu("arrêt propre", fmt.Sprint(b.etat(id)["status"], b.etat(id)["attempts"]), "pending0")
 }
 
 // Une conversion plus longue que le bail le garde ; un bail volé l'arrête.
@@ -449,7 +449,7 @@ func TestBailRenouvele(t *testing.T) {
 		t.Error("log pris pendant sa conversion")
 	}
 	<-fini
-	b.attendu("délai dépassé", b.etat(id)["etat"], echec)
+	b.attendu("délai dépassé", b.etat(id)["status"], echec)
 
 	b.sql("UPDATE logs SET etat = $1, essais = 0", enAttente)
 	p, _ = b.file.prendre(context.Background())
@@ -459,7 +459,7 @@ func TestBailRenouvele(t *testing.T) {
 	if d := time.Since(debut); d > 1200*time.Millisecond {
 		t.Errorf("conversion non interrompue après la perte du bail : %s", d)
 	}
-	b.attendu("bail volé", b.etat(id)["etat"], enCours)
+	b.attendu("bail volé", b.etat(id)["status"], enCours)
 }
 
 // Deux exemplaires du serveur, même base et même dossier.
@@ -516,12 +516,12 @@ func TestDeuxExemplaires(t *testing.T) {
 		})
 	}
 	g.Wait()
-	_, v := b.appel("GET", "/api/combats?resultat=down", b.jeton, nil)
+	_, v := b.appel("GET", "/api/fights?result=down", b.jeton, nil)
 	b.attendu("combats réunis", v["total"], 10)
-	_, v = b.appel("GET", "/api/combats", b.jeton, nil)
+	_, v = b.appel("GET", "/api/fights", b.jeton, nil)
 	b.attendu("aucun combat en double", v["total"], 10)
-	for _, c := range v["combats"].([]any) {
-		b.attendu("logs par combat", c.(map[string]any)["nb_logs"], 4)
+	for _, c := range v["fights"].([]any) {
+		b.attendu("logs par combat", c.(map[string]any)["log_count"], 4)
 	}
 }
 
@@ -529,7 +529,7 @@ func TestCORS(t *testing.T) {
 	b := monter(t, nil)
 	for origine, voulu := range map[string]string{"https://permis.example": "https://permis.example", "https://autre.example": ""} {
 		for _, m := range []string{"OPTIONS", "GET"} {
-			r := httptest.NewRequest(m, "/api/combats", nil)
+			r := httptest.NewRequest(m, "/api/fights", nil)
 			r.Header.Set("Origin", origine)
 			r.Header.Set("Access-Control-Request-Method", "GET")
 			w := httptest.NewRecorder()

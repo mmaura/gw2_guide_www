@@ -27,73 +27,73 @@ import (
 const tranchesMax = 300
 
 type Details struct {
-	DureeMS  int64           `json:"duree_ms"`
-	PasMS    int64           `json:"pas_ms"` // durée d'une tranche ; la dernière peut être plus courte
-	Cibles   []GroupeCibles  `json:"cibles"`
+	DureeMS  int64           `json:"duration_ms"`
+	PasMS    int64           `json:"step_ms"` // durée d'une tranche ; la dernière peut être plus courte
+	Cibles   []GroupeCibles  `json:"targets"`
 	Defiance bool            `json:"defiance"` // faux si Elite Insights n'en dit rien
-	Joueurs  []JoueurDetails `json:"joueurs"`
+	Joueurs  []JoueurDetails `json:"players"`
 	Boons    []Boon          `json:"boons"`
 	Replay   *Replay         `json:"replay"`
 }
 
 // GroupeCibles réunit les ennemis de même nom, dans la langue du log.
 type GroupeCibles struct {
-	Nom       string `json:"nom"`
-	Nombre    int    `json:"nombre"`
-	Principal bool   `json:"principal"`
+	Nom       string `json:"name"`
+	Nombre    int    `json:"count"`
+	Principal bool   `json:"main"`
 	// Ce qu'Elite Insights compte dans le total sans dire sur quel ennemi.
-	Autres bool `json:"autres"`
+	Autres bool `json:"other"`
 }
 
 type JoueurDetails struct {
 	Joueur
-	Degats   []*Quantite `json:"degats"`   // dans l'ordre des cibles, nul si rien
+	Degats   []*Quantite `json:"damage"`   // dans l'ordre des cibles, nul si rien
 	Defiance []*Quantite `json:"defiance"` // de même
 }
 
 type Quantite struct {
 	Total     float64   `json:"total"`
-	Evolution []float64 `json:"evolution"` // quantité de chaque tranche ; nul si inconnue
+	Evolution []float64 `json:"timeline"` // quantité de chaque tranche ; nul si inconnue
 }
 
 // Mesure d'un boon : cumuls moyens s'il est cumulable, sinon % du temps.
 type Mesure struct {
-	Valeur    float64   `json:"valeur"`
+	Valeur    float64   `json:"value"`
 	Presence  float64   `json:"presence,omitempty"` // cumulable : % du temps avec au moins un cumul
-	Evolution []float64 `json:"evolution"`
+	Evolution []float64 `json:"timeline"`
 }
 
 // Dons d'un joueur. Groupe et escouade sont des moyennes par autre joueur, sans lui.
 type Dons struct {
-	Soi      *Mesure `json:"soi"`
-	Groupe   *Mesure `json:"groupe"`
-	Escouade *Mesure `json:"escouade"`
+	Soi      *Mesure `json:"self"`
+	Groupe   *Mesure `json:"subgroup"`
+	Escouade *Mesure `json:"squad"`
 }
 
 type Boon struct {
 	ID        int       `json:"id"`
-	Nom       string    `json:"nom"` // en anglais
-	Cumulable bool      `json:"cumulable"`
-	Recus     []*Mesure `json:"recus"` // dans l'ordre des joueurs
-	Donnes    []Dons    `json:"donnes"`
+	Nom       string    `json:"name"` // en anglais
+	Cumulable bool      `json:"stackable"`
+	Recus     []*Mesure `json:"received"` // dans l'ordre des joueurs
+	Donnes    []Dons    `json:"given"`
 }
 
 // Replay : positions en pixels du plan d'Elite Insights, y vers le bas.
 type Replay struct {
-	Largeur        float64     `json:"largeur"`
-	Hauteur        float64     `json:"hauteur"`
-	PixelsParUnite float64     `json:"pixels_par_unite"` // unité de distance du jeu
-	PasMS          int64       `json:"pas_ms"`
-	Acteurs        []Acteur    `json:"acteurs"`
-	Mecaniques     []Mecanique `json:"mecaniques"`
+	Largeur        float64     `json:"width"`
+	Hauteur        float64     `json:"height"`
+	PixelsParUnite float64     `json:"pixels_per_unit"` // unité de distance du jeu
+	PasMS          int64       `json:"step_ms"`
+	Acteurs        []Acteur    `json:"actors"`
+	Mecaniques     []Mecanique `json:"mechanics"`
 }
 
 // Mecanique propre au combat. Elite Insights n'en donne pas le lieu, seulement
 // qui elle touche : elle se montre à la position de cet acteur.
 type Mecanique struct {
-	Nom         string     `json:"nom"` // en anglais, comme la description
+	Nom         string     `json:"name"` // en anglais, comme la description
 	Description string     `json:"description"`
-	Evenements  [][2]int64 `json:"evenements"` // instant, rang de l'acteur
+	Evenements  [][2]int64 `json:"events"` // instant, rang de l'acteur
 }
 
 // mecaniquesCommunes : premier octet de l'identifiant qu'Elite Insights donne
@@ -101,16 +101,16 @@ type Mecanique struct {
 const mecaniquesCommunes = 0x01
 
 type Acteur struct {
-	Joueur    *int         `json:"joueur"` // rang dans joueurs, nul pour un ennemi
-	Nom       string       `json:"nom"`
-	Principal bool         `json:"principal"`
-	DebutMS   int64        `json:"debut_ms"` // instant de la première position
-	FinMS     int64        `json:"fin_ms"`
+	Joueur    *int         `json:"player"` // rang dans joueurs, nul pour un ennemi
+	Nom       string       `json:"name"`
+	Principal bool         `json:"main"`
+	DebutMS   int64        `json:"start_ms"` // instant de la première position
+	FinMS     int64        `json:"end_ms"`
 	Positions []float64    `json:"positions"` // x, y, x, y…
-	ATerre    [][2]int64   `json:"a_terre"`
-	Mort      [][2]int64   `json:"mort"`
+	ATerre    [][2]int64   `json:"downed"`
+	Mort      [][2]int64   `json:"dead"`
 	Absent    [][2]int64   `json:"absent"`
-	Vie       [][2]float64 `json:"vie"` // instant, % ; cibles principales seulement
+	Vie       [][2]float64 `json:"health"` // instant, % ; cibles principales seulement
 }
 
 type etatsEI [][2]float64 // instant en ms, valeur tenue jusqu'au suivant

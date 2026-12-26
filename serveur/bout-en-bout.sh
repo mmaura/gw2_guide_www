@@ -53,7 +53,7 @@ attendre() { # tous les logs de 1 à $1
 	k=1
 	while [ $k -le "$1" ]; do
 		i=0
-		while etat=$(api "$api/logs/$k" | jq -r .etat); [ "$etat" = en_attente ] || [ "$etat" = en_cours ]; do
+		while etat=$(api "$api/logs/$k" | jq -r .status); [ "$etat" = pending ] || [ "$etat" = processing ]; do
 			i=$((i + 1)); [ $i -lt 600 ] || { echo "ECHEC log $k toujours $etat"; exit 1; }; sleep 0.5
 		done
 		k=$((k + 1))
@@ -65,32 +65,32 @@ effacer
 export GUILDS="$guild"
 demarrer a
 nouveau_jeton
-controle "sans jeton : lecture" "$(code "$api/combats")" 401
+controle "sans jeton : lecture" "$(code "$api/fights")" 401
 controle "sans jeton : envoi" "$(code --data-binary x "$api/logs")" 401
 n=0
 for f in "$@"; do
 	n=$((n + 1))
-	controle "envoi du log $n" "$(envoyer "$f" | jq -r '"\(.id) \(.doublon)"')" "$n false"
+	controle "envoi du log $n" "$(envoyer "$f" | jq -r '"\(.id) \(.duplicate)"')" "$n false"
 	attendre $n
-	api "$api/logs/$n" | jq -r '"      log \(.id) : \(.etat), combat \(.combat_id) \(.erreur // "")"'
-	c=$(api "$api/logs/$n" | jq -r '.combat_id // empty')
-	[ -z "$c" ] || api "$api/combats/$c" | jq -r '"      combat \(.id) : \(.resultat), boss \(.boss_id), cm \(.cm), échelle \(.echelle), \(.debut), \(.duree_ms) ms, vie \(.vie_restante) %, \(.joueurs | length) joueurs, \(.nb_logs) log(s)"'
+	api "$api/logs/$n" | jq -r '"      log \(.id) : \(.status), combat \(.fight_id) \(.error // "")"'
+	c=$(api "$api/logs/$n" | jq -r '.fight_id // empty')
+	[ -z "$c" ] || api "$api/fights/$c" | jq -r '"      combat \(.id) : \(.result), boss \(.boss_id), cm \(.cm), échelle \(.fractal_scale), \(.started_at), \(.duration_ms) ms, vie \(.health_left) %, \(.players | length) joueurs, \(.log_count) log(s)"'
 done
-controle "même fichier renvoyé" "$(envoyer "$1" | jq -r '"\(.id) \(.doublon)"')" "1 true"
+controle "même fichier renvoyé" "$(envoyer "$1" | jq -r '"\(.id) \(.duplicate)"')" "1 true"
 head -c 200000 "$1" >"$tmp/coupe"
 controle "log coupé" "$(api -o /dev/null -w '%{http_code}' --data-binary "@$tmp/coupe" "$api/logs")" 422
 { printf 'EVTC20260101'; head -c 5000 /dev/zero; } >"$tmp/faux"
 envoyer "$tmp/faux" >/dev/null
 attendre $((n + 1))
-controle "faux log refusé par Elite Insights" "$(api "$api/logs/$((n + 1))" | jq -r .etat)" echec
-api "$api/logs/$((n + 1))" | jq -r '"      \(.erreur), \(.essais) essai(s)"'
+controle "faux log refusé par Elite Insights" "$(api "$api/logs/$((n + 1))" | jq -r .status)" failed
+api "$api/logs/$((n + 1))" | jq -r '"      \(.error), \(.attempts) essai(s)"'
 controle "adresse d'instance absente des JSON" "$(find "$HOST_DATA_DIR/json" -name '*.gz' -exec zcat {} + | grep -c instanceIP || true)" 0
 controle "jeton et mot de passe absents du journal" "$(podman logs "$CONTAINER_NAME" 2>&1 | grep -cE 'gw2h_|postgres://' || true)" 0
 controle "mot de passe absent des variables du conteneur" "$(podman inspect "$CONTAINER_NAME" "$CONTAINER_NAME-bd" | grep -c 'postgres://historique' || true)" 0
 controle "PostgreSQL sans port ouvert" "$(podman port "$CONTAINER_NAME-bd" | wc -l)" 0
 podman exec "$CONTAINER_NAME" sh -c 'cat /sys/fs/cgroup/memory.peak' 2>/dev/null | awk '{printf "      mémoire maximale du conteneur : %d Mo\n", $1/1048576}'
 local_ jeton revoquer 1
-controle "jeton révoqué" "$(api -o /dev/null -w '%{http_code}' "$api/combats")" 401
+controle "jeton révoqué" "$(api -o /dev/null -w '%{http_code}' "$api/fights")" 401
 
 effacer
 # Vrai serveur de mails, avec des valeurs fictives : réglages transmis, mot de passe caché.
@@ -126,12 +126,12 @@ controle "compte détaché" "$(poster sessions "{\"email\":\"essai@exemple.test\
 controle "adresse, preuve et lien absents des journaux" "$( (podman logs "$CONTAINER_NAME"; podman logs "$CONTAINER_NAME-bd") 2>&1 | grep -cF -e exemple.test -e "$preuve" -e "$lien" || true)" 0
 for f in "$@"; do envoyer "$f" >/dev/null; done
 i=0
-until [ "$(sql "SELECT count(*) FROM logs WHERE etat = 'en_cours'")" = 1 ] || [ $i -gt 100 ]; do i=$((i + 1)); done
+until [ "$(sql "SELECT count(*) FROM logs WHERE etat = 'processing'")" = 1 ] || [ $i -gt 100 ]; do i=$((i + 1)); done
 podman kill "$CONTAINER_NAME" >/dev/null
-reste=$(sql "SELECT count(*) FROM logs WHERE etat IN ('en_attente', 'en_cours')")
-echo "      arrêt brutal avec $reste log(s) non convertis, dont $(sql "SELECT count(*) FROM logs WHERE etat = 'en_cours'") en cours"
+reste=$(sql "SELECT count(*) FROM logs WHERE etat IN ('pending', 'processing')")
+echo "      arrêt brutal avec $reste log(s) non convertis, dont $(sql "SELECT count(*) FROM logs WHERE etat = 'processing'") en cours"
 [ "$reste" -gt 0 ] || { echo "ECHEC rien à reprendre"; exit 1; }
 demarrer b
 attendre $#
-controle "reprise après arrêt brutal" "$(sql "SELECT count(*) FROM logs WHERE etat = 'termine'")" $#
+controle "reprise après arrêt brutal" "$(sql "SELECT count(*) FROM logs WHERE etat = 'done'")" $#
 echo "Tout est bon."

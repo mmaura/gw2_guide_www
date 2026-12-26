@@ -154,7 +154,7 @@ fn doublons() {
     e.passer(Timestamp::now(), &[0, 10]);
     let c2 = e.ecrire("2.zevtc", &z);
     e.passer(Timestamp::now(), &[0, 10]);
-    assert_eq!((e.etape(&c1), e.suivi(&c2).as_str()), (Some(Etape::Attente), "doublon"));
+    assert_eq!((e.etape(&c1), e.suivi(&c2).as_str()), (Some(Etape::Attente), "duplicate"));
     // Une date qui change seule ne relance rien.
     e.app.verrou().etat.logs.get_mut(&c1).unwrap().etat = Etape::Envoye;
     fs::File::options().write(true).open(&c1).unwrap().set_modified(SystemTime::now() + Duration::from_secs(3600)).unwrap();
@@ -255,8 +255,8 @@ fn faux_serveur() -> (String, Arc<Mutex<Faux>>) {
             let (code, rep) = match demande.as_str() {
                 "POST /api/logs" if !tete.contains("Bearer secret-jeton") => (401, json!({ "code": "invalid_token" })),
                 "POST /api/logs" if !f.error.is_empty() => (f.code, json!({ "code": f.error, "message": "in English" })),
-                "POST /api/logs" => (f.code, json!({ "id": 7, "etat": "en_attente", "doublon": f.code == 200 })),
-                "GET /api/logs/7" => (200, json!({ "etat": "termine" })),
+                "POST /api/logs" => (f.code, json!({ "id": 7, "status": "pending", "duplicate": f.code == 200 })),
+                "GET /api/logs/7" => (200, json!({ "status": "done" })),
                 "POST /api/pairings/preview" => (200, json!({ "account_name": f.compte })),
                 "POST /api/pairings/exchange" => (201, json!({ "token": "secret-jeton", "account_name": f.compte, "expires_at": "2027-01-01T00:00:00Z" })),
                 _ => (404, json!({})),
@@ -291,7 +291,7 @@ fn envoi_et_suivi() {
         assert!(!f.entetes_recus[0].contains("a.zevtc"));
     }
     assert!(e.app.suivre_un());
-    assert_eq!(e.suivi(&c), "termine");
+    assert_eq!(e.suivi(&c), "done");
     // Redémarrage : rien ne repart.
     let b = App::nouvelle(&e.app.dossier, channel().0).unwrap();
     b.verrou().jeton = "secret-jeton".into();
@@ -542,6 +542,42 @@ fn reglages_abimes() {
     assert!(!i.alerte.is_empty() && !i.actif() && d.path().join("etat.abime.json").exists());
 }
 
+/// Settings written by a version whose tracking values were in French: nothing is sent again, nothing is lost.
+#[test]
+fn french_tracking_values() {
+    let (server, fake) = faux_serveur();
+    let e = essai();
+    let t0 = Timestamp::now();
+    let names = [("en_attente", "pending"), ("en_cours", "processing"), ("termine", "done"), ("echec", "failed"), ("doublon", "duplicate"), ("inconnu", "unknown"), ("", "")];
+    let paths: Vec<String> = names.iter().enumerate().map(|(k, _)| e.ecrire(&format!("{k}.zevtc"), &zevtc(&format!("log {k}")))).collect();
+    e.passer(t0, &[0, 10]);
+    {
+        let mut i = e.app.verrou();
+        i.etat.serveur = server;
+        for (k, path) in paths.iter().enumerate().take(6) {
+            let l = i.etat.logs.get_mut(path).unwrap();
+            (l.etat, l.id, l.suivi) = (Etape::Envoye, if k < 2 { 7 } else { 100 + k as i64 }, names[k].0.into());
+        }
+        e.app.enregistrer(&mut i); // as is: the old values are written
+    }
+    let file = e.app.dossier.join("etat.json");
+    assert!(fs::read_to_string(&file).unwrap().contains(r#""suivi":"en_attente""#));
+
+    let b = App::nouvelle(&e.app.dossier, channel().0).unwrap();
+    let tracking = |a: &App| paths.iter().map(|p| a.verrou().etat.logs[p].suivi.clone()).collect::<Vec<_>>();
+    assert_eq!(tracking(&b), names.map(|(_, new)| new));
+    b.verrou().jeton = "secret-jeton".into();
+    b.parcourir(t0 + SignedDuration::from_secs(20));
+    b.parcourir(t0 + SignedDuration::from_secs(30));
+    // Only the log that was still waiting leaves; only the unfinished conversions are followed.
+    assert!(b.envoyer_un() && !b.envoyer_un());
+    assert_eq!(fake.lock().unwrap().recus.len(), 1);
+    assert!(b.suivre_un() && b.suivre_un() && b.suivre_un() && !b.suivre_un());
+    assert_eq!(tracking(&b), ["done", "done", "done", "failed", "duplicate", "unknown", "done"]);
+    let saved = fs::read_to_string(&file).unwrap();
+    assert!(names.iter().take(6).all(|(old, _)| !saved.contains(&format!("\"{old}\""))), "{saved}");
+}
+
 #[test]
 fn reprise_de_gw2_surveillance() {
     let d = tempfile::tempdir().unwrap();
@@ -561,7 +597,7 @@ fn reprise_de_gw2_surveillance() {
         let i = a.verrou();
         assert!(i.actif());
         let l = &i.etat.logs["/logs/a.zevtc"];
-        assert_eq!((l.etat, l.id, l.modif.subsec_nanosecond()), (Etape::Envoye, 1, 339_924_721));
+        assert_eq!((l.etat, l.id, l.suivi.as_str(), l.modif.subsec_nanosecond()), (Etape::Envoye, 1, "done", 339_924_721));
         assert_eq!(i.etat.logs["/logs/b.zevtc"].etat, Etape::Ignore);
     }
     assert_eq!(fs::read_to_string(ancien.join("etat.json")).unwrap(), json, "original modifié");

@@ -41,11 +41,11 @@ Jeton dans `Authorization: Bearer <jeton>`, avec la portée indiquée. Erreur : 
 
 | Route | Portée | Effet |
 |---|---|---|
-| `POST /api/logs` | `upload` | le log (`.zevtc` ou `.evtc`) tel quel dans le corps ; 202 `{id, etat, doublon}`, ou 200 si ce fichier est déjà connu |
-| `GET /api/logs/{id}` | `upload` | `etat` : `en_attente`, `en_cours`, `termine` ou `echec` ; `combat_id` une fois terminé ; un appareil ne voit que ses logs, une session du site ceux de son compte et des combats qu'elle peut lire |
-| `GET /api/combats` | `manage` | combats des guildes du joueur, du plus récent au plus ancien ; `boss` (répétable), `resultat` (`down` ou `try`), `du` (inclus), `au` (exclu), `page`, `par_page` (25, 100 au plus) |
-| `GET /api/combats/{id}` | `manage` | avec les joueurs et les logs rattachés |
-| `GET /api/combats/{id}/details` | `manage` | dégâts et défiance par cible, boons, positions et mécaniques, tirés du JSON d'Elite Insights (format : `Details` dans `details.go`) ; mêmes droits que la route précédente ; 404 `details_unavailable` si le JSON manque |
+| `POST /api/logs` | `upload` | le log (`.zevtc` ou `.evtc`) tel quel dans le corps ; 202 `{id, status, duplicate}`, ou 200 si ce fichier est déjà connu |
+| `GET /api/logs/{id}` | `upload` | `status` : `pending`, `processing`, `done` ou `failed` ; `fight_id` une fois terminé ; un appareil ne voit que ses logs, une session du site ceux de son compte et des combats qu'elle peut lire |
+| `GET /api/fights` | `manage` | combats des guildes du joueur, du plus récent au plus ancien ; `boss` (répétable), `result` (`down` ou `try`), `from` (inclus), `to` (exclu), `page`, `per_page` (25, 100 au plus) |
+| `GET /api/fights/{id}` | `manage` | avec les joueurs et les logs rattachés |
+| `GET /api/fights/{id}/details` | `manage` | dégâts et défiance par cible, boons, positions et mécaniques, tirés du JSON d'Elite Insights (format : `Details` dans `details.go`) ; mêmes droits que la route précédente ; 404 `details_unavailable` si le JSON manque |
 | `GET /api/health` | aucune | état du serveur et de la base |
 | `POST /api/challenges` | aucune | défi pour fabriquer une sous-clé |
 | `POST /api/email-links` | aucune | `{email, challenge, subtoken}` ; prouve le compte GW2 et envoie le mail de création ; 202 |

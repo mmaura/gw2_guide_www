@@ -403,10 +403,10 @@ test("se reconnecter ferme l'ancienne session ; une autre clé du même compte l
 test("combats à classer : un choix pour plusieurs, une seule fois", async () => {
   const s = nouveauServeur();
   const n = await verifie(s);
-  assert.deepEqual(await n.h.aClasser(), { total: 0, combats: [] });
+  assert.deepEqual(await n.h.aClasser(), { total: 0, fights: [] });
   const [a, b] = [1, 2].map(() => s.ajouterAClasser("Un.1111", ["G1", "G2"]));
   const autre = s.ajouterAClasser("Deux.2222", ["G1", "G2"]);
-  assert.deepEqual((await n.h.aClasser()).combats.map((c) => c.log_id), [b, a]);
+  assert.deepEqual((await n.h.aClasser()).fights.map((c) => c.log_id), [b, a]);
   await echoue(n.h.classer([a], "G3"), "not_assignable");
   await echoue(n.h.classer([a, autre], "G1"), "not_assignable");
   assert.equal((await n.h.aClasser()).total, 2, "tout ou rien");

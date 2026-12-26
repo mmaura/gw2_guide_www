@@ -13,15 +13,15 @@ import (
 // Cible principale d'un combat. Les combats à plusieurs boss en ont plusieurs.
 type Cible struct {
 	ID          int     `json:"id"`
-	Nom         string  `json:"nom"`
-	VieRestante float64 `json:"vie_restante"`
+	Nom         string  `json:"name"`
+	VieRestante float64 `json:"health_left"`
 }
 
 type Joueur struct {
-	Compte         string `json:"compte"`
-	Personnage     string `json:"personnage"`
-	Specialisation string `json:"specialisation"`
-	Groupe         int    `json:"groupe"`
+	Compte         string `json:"account_name"`
+	Personnage     string `json:"character_name"`
+	Specialisation string `json:"specialization"`
+	Groupe         int    `json:"subgroup"`
 }
 
 // Resume est ce que la base retient d'un combat.

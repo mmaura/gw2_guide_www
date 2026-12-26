@@ -53,9 +53,9 @@ func nouvelleAPI(b *Base, c Config, f *Convertisseur) *API {
 	m.HandleFunc("GET /api/health", a.sante)
 	m.HandleFunc("POST /api/logs", a.protege(envoi, a.envoyer))
 	m.HandleFunc("GET /api/logs/{id}", a.protege(envoi, a.log))
-	m.HandleFunc("GET /api/combats", a.protege(gestion, a.combats))
-	m.HandleFunc("GET /api/combats/{id}", a.protege(gestion, a.combat))
-	m.HandleFunc("GET /api/combats/{id}/details", a.protege(gestion, a.details))
+	m.HandleFunc("GET /api/fights", a.protege(gestion, a.combats))
+	m.HandleFunc("GET /api/fights/{id}", a.protege(gestion, a.combat))
+	m.HandleFunc("GET /api/fights/{id}/details", a.protege(gestion, a.details))
 	m.HandleFunc("POST /api/challenges", a.limite(a.defi))
 	m.HandleFunc("GET /api/tokens", a.protege(gestion, a.jetons))
 	m.HandleFunc("DELETE /api/tokens/{id}", a.protege(gestion, a.revoquer))
@@ -74,8 +74,8 @@ func nouvelleAPI(b *Base, c Config, f *Convertisseur) *API {
 	m.HandleFunc("PUT /api/vault", a.protege(gestion, a.ecrireCoffre))
 	m.HandleFunc("DELETE /api/vault", a.protege(gestion, a.effacerCoffre))
 	m.HandleFunc("POST /api/account/deletion", a.protege(gestion, a.limite(a.supprimer)))
-	m.HandleFunc("GET /api/classements", a.protege(gestion, a.classements))
-	m.HandleFunc("POST /api/classements", a.protege(gestion, a.classer))
+	m.HandleFunc("GET /api/assignments", a.protege(gestion, a.classements))
+	m.HandleFunc("POST /api/assignments", a.protege(gestion, a.classer))
 	a.Handler = a.commun(m)
 	return a
 }
@@ -282,7 +282,7 @@ func (a *API) envoyer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.file.Reveiller()
-	repondre(w, http.StatusAccepted, map[string]any{"id": id, "etat": enAttente, "doublon": false})
+	repondre(w, http.StatusAccepted, map[string]any{"id": id, "status": enAttente, "duplicate": false})
 }
 
 // dejaRecu répond si ce fichier est connu, après avoir noté ce nouvel envoi :
@@ -302,18 +302,18 @@ func (a *API) dejaRecu(w http.ResponseWriter, r *http.Request, sha string) bool 
 		a.echec(w, r, err)
 		return true
 	}
-	repondre(w, http.StatusOK, map[string]any{"id": id, "etat": etat, "doublon": true})
+	repondre(w, http.StatusOK, map[string]any{"id": id, "status": etat, "duplicate": true})
 	return true
 }
 
 func (a *API) log(w http.ResponseWriter, r *http.Request) {
 	var l struct {
 		ID       int64  `json:"id"`
-		Etat     string `json:"etat"`
-		RecuLe   string `json:"recu_le"`
-		Essais   int    `json:"essais"`
-		Erreur   string `json:"erreur,omitempty"`
-		CombatID *int64 `json:"combat_id"`
+		Etat     string `json:"status"`
+		RecuLe   string `json:"received_at"`
+		Essais   int    `json:"attempts"`
+		Erreur   string `json:"error,omitempty"`
+		CombatID *int64 `json:"fight_id"`
 	}
 	// Un appareil ne suit que les logs qu'il a envoyés. Une session du site voit
 	// ceux de son compte et ceux des combats qu'elle peut lire.
@@ -411,7 +411,7 @@ func (a *API) combats(w http.ResponseWriter, r *http.Request) {
 		a.interne(w, r, err)
 		return
 	}
-	repondre(w, http.StatusOK, map[string]any{"total": total, "page": page, "par_page": parPage, "combats": liste})
+	repondre(w, http.StatusOK, map[string]any{"total": total, "page": page, "per_page": parPage, "fights": liste})
 }
 
 func filtres(q url.Values) (condition string, args []any, page, parPage int, err error) {
@@ -430,7 +430,7 @@ func filtres(q url.Values) (condition string, args []any, page, parPage int, err
 		}
 		return n
 	}
-	page, parPage = nombre("page", 1, 1_000_000), nombre("par_page", 25, 100)
+	page, parPage = nombre("page", 1, 1_000_000), nombre("per_page", 25, 100)
 	// boss est répétable : une fiche de guide peut avoir plusieurs identifiants.
 	if boss := q["boss"]; len(boss) > 20 {
 		err = errors.New("too many values for parameter boss")
@@ -445,14 +445,14 @@ func filtres(q url.Values) (condition string, args []any, page, parPage int, err
 		}
 		ajouter("boss_id = ANY($%d)", ids)
 	}
-	if v := q.Get("resultat"); v != "" {
+	if v := q.Get("result"); v != "" {
 		if v != "down" && v != "try" {
-			err = errors.New("invalid parameter resultat: down or try expected")
+			err = errors.New("invalid parameter result: down or try expected")
 		}
 		ajouter("resultat = $%d", v)
 	}
-	// du est inclus, au est exclu.
-	for nom, operateur := range map[string]string{"du": ">=", "au": "<"} {
+	// "from" is inclusive, "to" is exclusive.
+	for nom, operateur := range map[string]string{"from": ">=", "to": "<"} {
 		if v := q.Get(nom); v != "" {
 			t, e := time.Parse(time.RFC3339, v)
 			if e != nil {

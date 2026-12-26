@@ -159,8 +159,8 @@ func TestTechnicalErrorCodes(t *testing.T) {
 		return fmt.Sprint(status, " ", v["code"])
 	}
 	b.attendu("unknown log", get("/api/logs/999"), "404 log_not_found")
-	for _, q := range []string{"page=x", "page=0", "boss=x", "resultat=x", "du=x", "boss=1" + strings.Repeat("&boss=1", 20)} {
-		b.attendu(q, get("/api/combats?"+q), "400 invalid_parameter")
+	for _, q := range []string{"page=x", "page=0", "boss=x", "result=x", "from=x", "boss=1" + strings.Repeat("&boss=1", 20)} {
+		b.attendu(q, get("/api/fights?"+q), "400 invalid_parameter")
 	}
 	for body, wanted := range map[string]string{"text": "422 invalid_log", strings.Repeat("x", 1<<20+1): "413 log_too_large"} {
 		status, v := b.appel("POST", "/api/logs", b.jeton, []byte(body))
@@ -174,5 +174,5 @@ func TestTechnicalErrorCodes(t *testing.T) {
 	b.attendu("its code", strings.Contains(w.Body.String(), `"code":"upload_interrupted"`), true)
 	b.base.Close()
 	b.attendu("health without database", get("/api/health"), "503 database_unavailable")
-	b.attendu("request without database", get("/api/combats"), "500 internal_error")
+	b.attendu("request without database", get("/api/fights"), "500 internal_error")
 }

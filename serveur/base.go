@@ -19,10 +19,10 @@ import (
 
 // États d'un log.
 const (
-	enAttente = "en_attente"
-	enCours   = "en_cours"
-	termine   = "termine"
-	echec     = "echec"
+	enAttente = "pending"
+	enCours   = "processing"
+	termine   = "done"
+	echec     = "failed"
 )
 
 // Verrous consultatifs de PostgreSQL utilisés par ce programme.
@@ -187,6 +187,19 @@ ALTER TABLE jetons ADD CONSTRAINT jetons_genre_check CHECK (genre IN ('admin', '
 ALTER TABLE liens DROP CONSTRAINT liens_but_check;
 UPDATE liens SET but = CASE but WHEN 'creation' THEN 'signup' WHEN 'reinitialisation' THEN 'password_reset' ELSE but END;
 ALTER TABLE liens ADD CONSTRAINT liens_but_check CHECK (but IN ('signup', 'password_reset'));
+`, `
+-- Log states and the JSON targets of a fight, both exposed by the API, are now in English.
+ALTER TABLE logs DROP CONSTRAINT logs_etat_check;
+DROP INDEX logs_file;
+UPDATE logs SET etat = CASE etat WHEN 'en_attente' THEN 'pending' WHEN 'en_cours' THEN 'processing'
+	WHEN 'termine' THEN 'done' WHEN 'echec' THEN 'failed' ELSE etat END;
+ALTER TABLE logs ALTER etat SET DEFAULT 'pending';
+ALTER TABLE logs ADD CONSTRAINT logs_etat_check CHECK (etat IN ('pending', 'processing', 'done', 'failed'));
+CREATE INDEX logs_file ON logs (id) WHERE etat IN ('pending', 'processing');
+UPDATE combats SET cibles = (
+	SELECT jsonb_agg(jsonb_build_object('id', c -> 'id', 'name', c -> 'nom', 'health_left', c -> 'vie_restante') ORDER BY n)
+	FROM jsonb_array_elements(cibles) WITH ORDINALITY AS t (c, n)
+) WHERE jsonb_typeof(cibles) = 'array' AND cibles <> '[]';
 `}
 
 type Base struct {

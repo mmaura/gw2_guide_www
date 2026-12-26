@@ -120,15 +120,15 @@ export function creerServeur({ maintenant = Date.now, noms = {} } = {}) {
       fermer((x) => x.c === j.c);
       return [200, {}];
     },
-    "GET classements": (_, j) => {
-      const l = j.c.envois.filter((e) => !e.guilde);
-      return [200, { total: l.length, combats: l.slice(0, 100).map(({ guilde, ...e }) => e) }];
+    "GET assignments": (_, j) => {
+      const l = j.c.envois.filter((e) => !e.guild_id);
+      return [200, { total: l.length, fights: l.slice(0, 100).map(({ guild_id, ...e }) => e) }];
     },
-    "POST classements": ({ logs, guilde }, j) => {
-      const l = j.c.envois.filter((e) => logs.includes(e.log_id) && !e.guilde && e.guildes.includes(guilde));
+    "POST assignments": ({ logs, guild_id }, j) => {
+      const l = j.c.envois.filter((e) => logs.includes(e.log_id) && !e.guild_id && e.guild_ids.includes(guild_id));
       if (l.length !== logs.length) return erreur(409, "not_assignable");
-      for (const e of l) e.guilde = guilde;
-      return [200, { classes: l.length }];
+      for (const e of l) e.guild_id = guild_id;
+      return [200, { assigned: l.length }];
     },
     "POST pairings": () => [201, { code: "c&=1", expires_at: dans(120e3) }],
   };
@@ -145,8 +145,8 @@ export function creerServeur({ maintenant = Date.now, noms = {} } = {}) {
     return j.kind === "password" ? gestion[appel](corps, j, id) : erreur(403, "insufficient_scope");
   };
   s.ajouterAppareil = (nom, appareil) => ouvrir(compteDe(nom), "device", appareil);
-  s.ajouterAClasser = (nom, guildes, boss_nom = "Boss") => {
-    const e = { log_id: s.prochain++, boss_id: 1, boss_nom, resultat: "down", debut: dans(0), duree_ms: 165652, guildes };
+  s.ajouterAClasser = (nom, guild_ids, boss_name = "Boss") => {
+    const e = { log_id: s.prochain++, boss_id: 1, boss_name, result: "down", started_at: dans(0), duration_ms: 165652, guild_ids };
     compteDe(nom).envois.unshift(e);
     return e.log_id;
   };

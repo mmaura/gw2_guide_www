@@ -128,9 +128,9 @@ Erreurs : `{"code", "message"}`, message en anglais pour le diagnostic ([corresp
 | `POST /api/account/deletion` | `manage` | `{password_proof}` → 200 `{deleted: true}` |
 | `GET /api/tokens`, `DELETE /api/tokens/{id}` | `manage` | → `{tokens: [{id, kind, name, created_at, expires_at, last_seen_at, current}]}`, accès en cours du compte, `kind` : `device` ou `site` ; en fermer un : `{revoked: true}` |
 | `POST /api/pairings` | `manage` | → 201 `{code, expires_at}` |
-| `GET /api/combats`, `/api/combats/{id}`, `/api/combats/{id}/details` | facultative | combats publics ; `compte` des joueurs seulement avec une session `password` ; 410 `archive` |
-| `GET /api/classements` | `manage` | → `{total, combats: [{log_id, boss_id, boss_nom, resultat, debut, duree_ms, guildes}]}`, les 100 plus récents ; `guildes` : identifiants possibles, au moins deux ; 403 `membership_expired` ou `not_in_guild` |
-| `POST /api/classements` | `manage` | `{logs: [log_id…], guilde}`, 100 au plus → 200 `{classes}` ; 409 `not_assignable` si un seul ne peut pas l'être, et rien n'est alors classé ; 403 `membership_expired` ou `not_in_guild` |
+| `GET /api/fights`, `/api/fights/{id}`, `/api/fights/{id}/details` | facultative | combats publics ; `account_name` des joueurs seulement avec une session `password` ; 410 `archive` |
+| `GET /api/assignments` | `manage` | → `{total, fights: [{log_id, boss_id, boss_name, result, started_at, duration_ms, guild_ids}]}`, les 100 plus récents ; `guild_ids` : identifiants possibles, au moins deux ; 403 `membership_expired` ou `not_in_guild` |
+| `POST /api/assignments` | `manage` | `{logs: [log_id…], guild_id}`, 100 au plus → 200 `{assigned}` ; 409 `not_assignable` si un seul ne peut pas l'être, et rien n'est alors classé ; 403 `membership_expired` ou `not_in_guild` |
 | `GET /api/logs/{id}` | `upload` | état d'un log ; un appareil : ses logs ; le site : ceux de son compte |
 
 Dans le profil : `vault` est un booléen, `login_method` vaut `password`, `guild_count` est le nombre de guildes admises du joueur.

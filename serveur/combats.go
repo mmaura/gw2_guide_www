@@ -98,17 +98,17 @@ func rattacher(ctx context.Context, tx pgx.Tx, logID int64, r Resume, tolerance 
 type Combat struct {
 	ID           int64           `json:"id"`
 	BossID       int             `json:"boss_id"`
-	BossNom      string          `json:"boss_nom"`
-	Resultat     string          `json:"resultat"`
+	BossNom      string          `json:"boss_name"`
+	Resultat     string          `json:"result"`
 	CM           bool            `json:"cm"`
-	CMLegendaire bool            `json:"cm_legendaire"`
-	Echelle      int             `json:"echelle"`
-	Debut        string          `json:"debut"`
-	DureeMS      int64           `json:"duree_ms"`
-	VieRestante  *float64        `json:"vie_restante"`
-	Cibles       json.RawMessage `json:"cibles"`
-	NbLogs       int             `json:"nb_logs"`
-	Joueurs      []Joueur        `json:"joueurs,omitempty"`
+	CMLegendaire bool            `json:"legendary_cm"`
+	Echelle      int             `json:"fractal_scale"`
+	Debut        string          `json:"started_at"`
+	DureeMS      int64           `json:"duration_ms"`
+	VieRestante  *float64        `json:"health_left"`
+	Cibles       json.RawMessage `json:"targets"`
+	NbLogs       int             `json:"log_count"`
+	Joueurs      []Joueur        `json:"players,omitempty"`
 	Logs         []int64         `json:"logs,omitempty"`
 }
 

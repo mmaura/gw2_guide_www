@@ -9,18 +9,18 @@ export const BOONS = new Map([
 export function rangerBoons(boons) {
   const ordre = [...BOONS.keys()];
   const rang = (b) => (ordre.indexOf(b.id) + ordre.length + 1) % (ordre.length + 1);
-  return boons.map((b) => ({ ...b, nom: BOONS.get(b.id) ?? b.nom })).sort((a, b) => rang(a) - rang(b) || a.nom.localeCompare(b.nom));
+  return boons.map((b) => ({ ...b, name: BOONS.get(b.id) ?? b.name })).sort((a, b) => rang(a) - rang(b) || a.name.localeCompare(b.name));
 }
 
-// Paramètres de l'adresse : combat, ou page et resultat pour la liste. Une valeur inconnue est ignorée.
+// Query parameters, in French: combat, or page and resultat for the list. An unknown value is ignored.
 const entier = (v) => (/^[1-9]\d{0,14}$/.test(v ?? "") ? Number(v) : null);
 export function lireAdresse(recherche) {
   const p = new URLSearchParams(recherche);
-  const resultat = p.get("resultat");
-  return { combat: entier(p.get("combat")), page: Math.min(entier(p.get("page")) ?? 1, 1e6), resultat: ["down", "try"].includes(resultat) ? resultat : "" };
+  const result = p.get("resultat");
+  return { combat: entier(p.get("combat")), page: Math.min(entier(p.get("page")) ?? 1, 1e6), result: ["down", "try"].includes(result) ? result : "" };
 }
-export function ecrireAdresse({ combat, page = 1, resultat = "" }) {
-  const p = new URLSearchParams(combat ? { combat } : { ...(resultat && { resultat }), ...(page > 1 && { page }) });
+export function ecrireAdresse({ combat, page = 1, result = "" }) {
+  const p = new URLSearchParams(combat ? { combat } : { ...(result && { resultat: result }), ...(page > 1 && { page }) });
   return `/historique/${p.size ? `?${p}` : ""}`;
 }
 
@@ -65,18 +65,18 @@ export function gridLines(max, step) {
 const TICK = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 3 });
 export const writeTick = (v, unit = "") => `${v >= 1000 ? `${TICK.format(v / 1000)}\u00a0k` : TICK.format(v)}${unit && `\u00a0${unit}`}`;
 
-export const tranche = (d, ms) => Math.min(Math.max(Math.floor(ms / d.pas_ms), 0), Math.ceil(d.duree_ms / d.pas_ms) - 1);
-export const bornes = (d, i) => [i * d.pas_ms, Math.min((i + 1) * d.pas_ms, d.duree_ms)];
+export const tranche = (d, ms) => Math.min(Math.max(Math.floor(ms / d.step_ms), 0), Math.ceil(d.duration_ms / d.step_ms) - 1);
+export const bornes = (d, i) => [i * d.step_ms, Math.min((i + 1) * d.step_ms, d.duration_ms)];
 export const milieu = (d, i) => { const [a, b] = bornes(d, i); return (a + b) / 2; };
 
 // Les histogrammes regroupent assez de tranches du serveur pour que chaque barre reste visible.
 const LARGEUR_BARRE = 2.5;
 export function regroupement(d, largeur) {
-  const n = Math.ceil(d.duree_ms / d.pas_ms);
+  const n = Math.ceil(d.duration_ms / d.step_ms);
   const min = Math.ceil((n * LARGEUR_BARRE) / Math.max(largeur, 1));
   return [1, 2, 3, 5, 10, 15, 20, 30].find((k) => k >= min) ?? min;
 }
-export const elargir = (d, k) => ({ duree_ms: d.duree_ms, pas_ms: d.pas_ms * k });
+export const elargir = (d, k) => ({ duration_ms: d.duration_ms, step_ms: d.step_ms * k });
 // « somme » : des quantités s'ajoutent ; sinon ce sont des moyennes, pesées par la durée des tranches.
 export function regrouper(d, suite, k, somme) {
   if (!suite || k === 1) return suite;
@@ -121,31 +121,31 @@ export function sqrtTicks(max) {
 export function sommer(quantites, choix, n) {
   const l = quantites.filter((q, i) => q && choix.has(i));
   const total = l.reduce((s, q) => s + q.total, 0);
-  if (l.some((q) => !q.evolution)) return { total, evolution: null };
-  const evolution = Array(n).fill(0);
-  for (const q of l) q.evolution.forEach((v, i) => { evolution[i] += v; });
-  return { total, evolution };
+  if (l.some((q) => !q.timeline)) return { total, timeline: null };
+  const timeline = Array(n).fill(0);
+  for (const q of l) q.timeline.forEach((v, i) => { timeline[i] += v; });
+  return { total, timeline };
 }
 
 const dedans = (intervalles, ms) => intervalles.some(([a, b]) => ms >= a && ms < b);
 export function etatA(acteur, ms) {
-  if (dedans(acteur.mort, ms)) return "mort";
-  if (dedans(acteur.a_terre, ms)) return "a_terre";
+  if (dedans(acteur.dead, ms)) return "mort";
+  if (dedans(acteur.downed, ms)) return "a_terre";
   return dedans(acteur.absent, ms) ? "absent" : "debout";
 }
 // Position au temps donné, entre deux relevés. Avant le premier et après le dernier, la plus proche.
 export function positionA(acteur, ms, pas) {
   const p = acteur.positions;
   const dernier = p.length / 2 - 1;
-  const k = Math.min(Math.max((ms - acteur.debut_ms) / pas, 0), dernier);
+  const k = Math.min(Math.max((ms - acteur.start_ms) / pas, 0), dernier);
   const i = Math.floor(k), j = Math.min(i + 1, dernier), f = k - i;
   return [p[2 * i] + (p[2 * j] - p[2 * i]) * f, p[2 * i + 1] + (p[2 * j + 1] - p[2 * i + 1]) * f];
 }
 // Un joueur et un boss restent visibles jusqu'au bout ; un autre ennemi, seulement tant qu'il est en vie.
 export const visibleA = (acteur, ms) => {
   const etat = etatA(acteur, ms);
-  if (acteur.joueur !== null || acteur.principal) return etat !== "absent" && ms >= acteur.debut_ms;
-  return etat === "debout" && ms >= acteur.debut_ms && ms <= acteur.fin_ms;
+  if (acteur.player !== null || acteur.main) return etat !== "absent" && ms >= acteur.start_ms;
+  return etat === "debout" && ms >= acteur.start_ms && ms <= acteur.end_ms;
 };
 // Dernière valeur connue d'une suite [instant, valeur].
 export const valeurA = (suite, ms) => suite?.findLast(([t]) => t <= ms)?.[1] ?? suite?.[0]?.[1] ?? null;
@@ -153,8 +153,8 @@ export const valeurA = (suite, ms) => suite?.findLast(([t]) => t <= ms)?.[1] ?? 
 // Titre d'un combat. « guide » : { nom, en, instance, mission } de la fiche, ou rien. La fiche d'une mission
 // d'attaque porte le nom de la mission : le boss vient alors du log, sauf si c'est le même nom.
 export function intituler(combat, guide) {
-  if (!guide) return { boss: combat.boss_nom, instance: "" };
-  if (guide.mission) return [guide.nom, guide.en].includes(combat.boss_nom) ? { boss: guide.nom, instance: "" } : { boss: combat.boss_nom, instance: guide.nom };
+  if (!guide) return { boss: combat.boss_name, instance: "" };
+  if (guide.mission) return [guide.nom, guide.en].includes(combat.boss_name) ? { boss: guide.nom, instance: "" } : { boss: combat.boss_name, instance: guide.nom };
   return { boss: guide.nom, instance: guide.instance };
 }
 export const joindre = ({ boss, instance }) => (instance ? `${boss} - ${instance}` : boss);
@@ -164,9 +164,9 @@ const CARREAUX = [100, 300, 600, 1200, 2400, 4800, 9600];
 export const carreau = (largeur) => CARREAUX.find((c) => largeur / c <= 9) ?? CARREAUX.at(-1);
 
 // Toute la carte : le plan d'Elite Insights, agrandi si un joueur ou un boss en sort. Carré [x, y, côté], en pixels du plan.
-export function carteEntiere({ acteurs, largeur, hauteur, pixels_par_unite: u }) {
-  let [x0, y0, x1, y1] = [0, 0, largeur, hauteur];
-  for (const { positions: p } of acteurs.filter((a) => a.joueur !== null || a.principal))
+export function carteEntiere({ actors, width, height, pixels_per_unit: u }) {
+  let [x0, y0, x1, y1] = [0, 0, width, height];
+  for (const { positions: p } of actors.filter((a) => a.player !== null || a.main))
     for (let i = 0; i < p.length; i += 2) {
       x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]);
       y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]);
@@ -184,16 +184,16 @@ export function carteEntiere({ acteurs, largeur, hauteur, pixels_par_unite: u })
 // « paliers » : au lieu de bouger, il reste fixe pendant 10 s (mouvement réduit demandé par le système).
 const APPARITION = 5000, PROCHE = 1500, ELAN = 2000, PALIER = 10_000, MARGE = 0.12;
 export function cadrerAuto(r, duree, paliers = false) {
-  const u = r.pixels_par_unite;
-  const n = Math.floor(duree / r.pas_ms) + 1;
-  const joueurs = r.acteurs.filter((a) => a.joueur !== null);
-  const ennemis = r.acteurs.filter((a) => a.joueur === null);
+  const u = r.pixels_per_unit;
+  const n = Math.floor(duree / r.step_ms) + 1;
+  const joueurs = r.actors.filter((a) => a.player !== null);
+  const ennemis = r.actors.filter((a) => a.player === null);
   const bruts = [];
   for (let k = 0; k < n; k++) {
-    const t = k * r.pas_ms;
-    const vivants = joueurs.filter((a) => visibleA(a, t) && etatA(a, t) !== "mort").map((a) => positionA(a, t, r.pas_ms));
-    const vus = ennemis.filter((a) => visibleA(a, t) && etatA(a, t) !== "mort").map((a) => [a, positionA(a, t, r.pas_ms)])
-      .filter(([a, [x, y]]) => t - a.debut_ms < APPARITION || vivants.some(([p, q]) => Math.hypot(p - x, q - y) < PROCHE * u)).map(([, p]) => p);
+    const t = k * r.step_ms;
+    const vivants = joueurs.filter((a) => visibleA(a, t) && etatA(a, t) !== "mort").map((a) => positionA(a, t, r.step_ms));
+    const vus = ennemis.filter((a) => visibleA(a, t) && etatA(a, t) !== "mort").map((a) => [a, positionA(a, t, r.step_ms)])
+      .filter(([a, [x, y]]) => t - a.start_ms < APPARITION || vivants.some(([p, q]) => Math.hypot(p - x, q - y) < PROCHE * u)).map(([, p]) => p);
     const points = [...vivants, ...vus];
     // Plus personne : le cadre précédent reste.
     bruts.push(points.length ? [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1])), Math.max(...points.map((p) => p[0])), Math.max(...points.map((p) => p[1]))] : bruts.at(-1));
@@ -207,7 +207,7 @@ export function cadrerAuto(r, duree, paliers = false) {
     for (let k = a + 1; k <= b; k++) for (let i = 0; i < 4; i++) c[i] = i < 2 ? Math.min(c[i], bruts[k][i]) : Math.max(c[i], bruts[k][i]);
     return c;
   };
-  const elan = Math.max(1, Math.round(ELAN / r.pas_ms)), parPalier = Math.max(1, Math.round(PALIER / r.pas_ms));
+  const elan = Math.max(1, Math.round(ELAN / r.step_ms)), parPalier = Math.max(1, Math.round(PALIER / r.step_ms));
   let cadres;
   if (paliers) cadres = bruts.map((_, k) => { const a = Math.floor(k / parPalier) * parPalier; return k === a ? reunir(a, Math.min(n - 1, a + parPalier)) : null; }).map((c, k, l) => c ?? l[Math.floor(k / parPalier) * parPalier]);
   else {
@@ -220,7 +220,7 @@ export function cadrerAuto(r, duree, paliers = false) {
   }
   const [, , max] = carteEntiere(r);
   return (ms) => {
-    const k = Math.min(Math.max(ms / r.pas_ms, 0), n - 1), i = Math.floor(k), f = paliers ? 0 : k - i;
+    const k = Math.min(Math.max(ms / r.step_ms, 0), n - 1), i = Math.floor(k), f = paliers ? 0 : k - i;
     const [x0, y0, x1, y1] = cadres[i].map((v, j) => v + (cadres[Math.min(i + 1, n - 1)][j] - v) * f);
     const cote = Math.min(Math.max(Math.max(x1 - x0, y1 - y0) * (1 + 2 * MARGE) + 100 * u, LARGEUR_MIN * u), max);
     return [(x0 + x1 - cote) / 2, (y0 + y1 - cote) / 2, cote];

@@ -49,7 +49,7 @@ impl Interne {
     fn oublier_suivis(&mut self) {
         // Ces numéros n'ont de sens que chez l'ancien serveur.
         for l in self.etat.logs.values_mut().filter(|l| l.en_conversion()) {
-            l.suivi = "inconnu".into();
+            l.suivi = "unknown".into();
         }
     }
 }

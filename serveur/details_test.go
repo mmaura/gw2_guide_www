@@ -221,12 +221,12 @@ func TestRouteDetails(t *testing.T) {
 	b := monter(t, nil)
 	b.envoyer(combatEI(7, true, "2026-01-02 20:00:00 +00:00", 5000, "a.1", "b.2"))
 	b.vider()
-	code, v := b.appel("GET", "/api/combats/1/details", b.jeton, nil)
-	b.attendu("détails sans boons ni replay", fmt.Sprint(code, len(v["joueurs"].([]any)), v["boons"], v["replay"]), "200 2 [] <nil>")
-	code, v = b.appel("GET", "/api/combats/9/details", b.jeton, nil)
+	code, v := b.appel("GET", "/api/fights/1/details", b.jeton, nil)
+	b.attendu("détails sans boons ni replay", fmt.Sprint(code, len(v["players"].([]any)), v["boons"], v["replay"]), "200 2 [] <nil>")
+	code, v = b.appel("GET", "/api/fights/9/details", b.jeton, nil)
 	b.attendu("combat inconnu", fmt.Sprint(code, v["code"]), "404fight_not_found")
 
-	r := httptest.NewRequest("GET", "/api/combats/1/details", nil)
+	r := httptest.NewRequest("GET", "/api/fights/1/details", nil)
 	r.Header.Set("Authorization", "Bearer "+b.jeton)
 	r.Header.Set("Accept-Encoding", "gzip, br")
 	w := httptest.NewRecorder()
@@ -242,6 +242,6 @@ func TestRouteDetails(t *testing.T) {
 	for _, f := range fichiers {
 		os.Remove(f)
 	}
-	code, v = b.appel("GET", "/api/combats/1/details", b.jeton, nil)
+	code, v = b.appel("GET", "/api/fights/1/details", b.jeton, nil)
 	b.attendu("JSON perdu", fmt.Sprint(code, v["code"]), "404details_unavailable")
 }

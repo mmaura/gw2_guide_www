@@ -10,7 +10,7 @@ use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::association::Demande;
 use crate::journal::journal;
@@ -40,8 +40,8 @@ pub struct Log {
     /// Numéro chez le serveur.
     #[serde(default)]
     pub id: i64,
-    /// Conversion : en_attente, en_cours, termine, echec, doublon ou inconnu.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    /// Conversion: pending, processing, done, failed, duplicate or unknown.
+    #[serde(default, deserialize_with = "read_tracking", skip_serializing_if = "String::is_empty")]
     pub suivi: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub erreur: String,
@@ -58,8 +58,22 @@ impl Log {
         Log { taille, modif, sha: String::new(), etat, id: 0, suivi: String::new(), erreur: String::new(), essais: 0, reprise: None, maj: Timestamp::now() }
     }
     pub fn en_conversion(&self) -> bool {
-        self.suivi == "en_attente" || self.suivi == "en_cours"
+        self.suivi == "pending" || self.suivi == "processing"
     }
+}
+
+/// Files written before the values were in English are still read, so that no log is lost or sent again.
+fn read_tracking<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let value = String::deserialize(d)?;
+    Ok(match value.as_str() {
+        "en_attente" => "pending".into(),
+        "en_cours" => "processing".into(),
+        "termine" => "done".into(),
+        "echec" => "failed".into(),
+        "doublon" => "duplicate".into(),
+        "inconnu" => "unknown".into(),
+        _ => value,
+    })
 }
 
 /// Même format que gw2-surveillance, dont les réglages sont repris tels quels.

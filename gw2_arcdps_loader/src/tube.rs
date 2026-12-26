@@ -103,10 +103,10 @@ fn decrire(chemin: &str, l: &Log) -> Ligne {
     let (etat, voyant) = match (l.etat, l.suivi.as_str()) {
         (Etape::Attente, _) => ("En attente d'envoi", Voyant::Neutre),
         (Etape::Refuse, _) => ("Refusé", Voyant::Erreur),
-        (_, "termine") => ("Converti", Voyant::Bon),
-        (_, "echec") => ("Envoyé, conversion en échec", Voyant::Erreur),
-        (_, "doublon") => ("Déjà connu", Voyant::Bon),
-        (_, "inconnu") => ("Envoyé", Voyant::Bon),
+        (_, "done") => ("Converti", Voyant::Bon),
+        (_, "failed") => ("Envoyé, conversion en échec", Voyant::Erreur),
+        (_, "duplicate") => ("Déjà connu", Voyant::Bon),
+        (_, "unknown") => ("Envoyé", Voyant::Bon),
         _ => ("Envoyé, conversion en cours", Voyant::Neutre),
     };
     Ligne {

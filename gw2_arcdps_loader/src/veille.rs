@@ -194,7 +194,7 @@ impl App {
                     // Copie, ou fichier dont seule la date a changé.
                     if autre.etat == Etape::Attente {
                         l.etat = Etape::Envoye;
-                        l.suivi = "doublon".into();
+                        l.suivi = "duplicate".into();
                     } else {
                         l = Log { modif: l.modif, maj: l.maj, ..autre };
                     }

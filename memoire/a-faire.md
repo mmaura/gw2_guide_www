@@ -5,7 +5,7 @@ Un lot = un agent neuf, environ 25 appels d'outils. Ne lire que la mémoire cit�
 Ordre, un seul lot à la fois (validé par le responsable le 26 décembre 2026) :
 
 1. Lot 15, choix de la méthode de traduction : **terminé**, résultat dans [conventions.md](conventions.md).
-2. Lot 16 : passage à l'anglais (16a, table des noms, **terminé** : [correspondances.md](correspondances.md) ; 16b, essai du cloud, **terminé** : [Contrôles du lot 16](#contrôles-du-lot-16) ; 16c, codes d'erreur, et 16d, comptes, sessions et appareils, **terminés**).
+2. Lot 16 : passage à l'anglais (16a, table des noms, **terminé** : [correspondances.md](correspondances.md) ; 16b, essai du cloud, **terminé** : [Contrôles du lot 16](#contrôles-du-lot-16) ; 16c, codes d'erreur, 16d, comptes, sessions et appareils, et 16e, logs et combats, **terminés**).
 3. Lots 17a à 17k : traduction.
 4. Lots 2, 3, 4, puis 7 à 11, écrits directement en anglais et traduisibles. Leurs noms français de fichiers, routes et champs se lisent alors dans la table du lot 16a. Tout texte va dans les deux catalogues ; une page citée vaut pour ses deux langues, captures comprises. Le lot 10 attend une réponse, sans retenir les autres.
 
@@ -34,7 +34,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 - **Fichiers** : `serveur/api.go:56-58` (routes), `:178` (`protege`), `:313` (`log`), `:354` (`combat`), `:394` (`combats`) ; `serveur/details.go:48` et `:380` (joueurs du détail), `:535` (`combatLisible`) ; `serveur/acces.go:38` (`combatVisible`), `:130` (`guildesLisibles`, encore utilisée par `classement.go:54` et `:98`).
 - **Jeton facultatif** : absent, périmé ou révoqué, il vaut « visiteur » et ne donne jamais 401 sur ces trois routes. Seule une session `password` voit les noms de compte.
 - **Combats publics** : garder `combatVisible`, avec les guildes admises (`a.config.Guildes`) au lieu de celles du joueur. Les combats « à classer » restent ainsi cachés : 404 `fight_not_found`.
-- **Masquage** : une seule fonction pour `/api/combats/{id}` et `/details`. Champ `compte` absent, pas vide ni remplacé.
+- **Masquage** : une seule fonction pour `/api/fights/{id}` et `/details`. Champ `account_name` absent, pas vide ni remplacé.
 - **Ne devient pas public** : `GET /api/logs/{id}`. Aucune route ne donne le log d'origine : ne pas en ajouter.
 - **À retirer** : le filtre par guilde du joueur à la lecture, y compris dans `log` (`serveur/api.go:334`) : une session n'y suit plus que les logs de son compte.
 - **Tests à revoir** : `profil_test.go:457`, `:505`, `:569`, `:690` ; `comptes_test.go:198` ; `details_test.go:220`.
@@ -147,7 +147,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 
 ## Lot 16. Code existant en anglais
 
-**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). 16a à 16d sont terminés. 16e et 16f sont faits en local, à la demande du responsable ; 16g à 16q la nuit, par des tâches cloud planifiées ; 16r à 16t se font en local, avec le responsable.
+**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). 16a à 16e sont terminés. 16f est fait en local, à la demande du responsable ; 16g à 16q la nuit, par des tâches cloud planifiées ; 16r à 16t se font en local, avec le responsable.
 
 **Autorisation du responsable** (26 décembre 2026, inscrite dans `AGENTS.md`) : ces tâches cloud, et elles seules, peuvent faire des commits et les pousser sur la seule branche `lot-16-anglais`. Jamais sur `main` ni `dev`, sans fusion ni push forcé. Il relit avant toute fusion. Protection faite sur GitHub : suppression et push forcé interdits sur `main` et `dev`.
 
@@ -208,19 +208,10 @@ cargo test --locked
 
 **Contrôlable en local seulement** (lot 16t) : vrais logs et Elite Insights (`serveur/bout-en-bout.sh`), migration d'une copie de la vraie base, captures d'écran (Chrome refuse en principe de démarrer en `root` sans option que `scripts/captures.mjs` ne passe pas), programme Windows sous Wine, association d'un vrai PC, vraie clé API, vrais mails.
 
-### Lot 16e. Contrat : logs et combats
-
-- **But** : routes, champs, paramètres et valeurs des logs, combats, détails et classements en anglais.
-- **Dépend de** : lot 16d, terminé.
-- **Lire** : `memoire/correspondances.md`, routes et valeurs.
-- **Fichiers** : `serveur/api.go`, `combats.go`, `details.go`, `resume.go`, `classement.go`, `file.go`, leurs tests ; `src/lib/historique.js`, `combats.js`, `rendu-combat.js`, `src/pages/historique/index.astro`, partie « à classer » de `src/pages/compte/index.astro`, `tests/` ; `gw2_arcdps_loader/src/envoi.rs`, `etat.rs` (`suivi`), `tube.rs`, `tests.rs` ; `serveur/bout-en-bout.sh`.
-- **Attention** : la migration change `logs.etat`, sa valeur par défaut, sa contrainte et l'index `logs_file`, et réécrit les champs de `combats.cibles`. Le programme du PC doit relire un ancien `suivi`. Les paramètres de `/historique/` restent français. Ne pas confondre nos champs avec ceux d'Elite Insights, dans les mêmes fichiers.
-- **Fini quand** : tests de la migration avec des combats existants et d'un ancien `etat.json` ; S, W, P et `N 16e` passent. Si le lot dépasse 25 appels, le finir quand même : le contrat ne se coupe pas en deux.
-
 ### Lot 16f. Base de données
 
 - **But** : tables, colonnes, index et contraintes en anglais.
-- **Dépend de** : lot 16e.
+- **Dépend de** : lot 16e, terminé.
 - **Lire** : `memoire/correspondances.md`, base.
 - **Fichiers** : `serveur/base.go` (une migration de plus, par `ALTER … RENAME`, sans recopier de données ; table `migrations` et sa colonne traitées par `migrer`), toutes les requêtes SQL de `serveur/*.go` et des tests, requêtes `sql` de `serveur/bout-en-bout.sh`.
 - **Attention** : `migrer` lit la table `migrations` avant toute migration : le plus simple est de garder son nom et de ne changer que `faite_le`, en acceptant une base neuve comme une ancienne.

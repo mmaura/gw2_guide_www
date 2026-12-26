@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { borner, bornes, cadrerAuto, carreau, carteEntiere, intituler, joindre, ecrireAdresse, etatA, gridLines, gridStep, lireAdresse, plafond, positionA, milieu, rangerBoons, regroupement, regrouper, sommer, temps, tranche, valeurA, visibleA, writeTick } from "../src/lib/combats.js";
+import { borner, bornes, cadrerAuto, carreau, carteEntiere, intituler, joindre, ecrireAdresse, etatA, gridLines, gridStep, lireAdresse, plafond, positionA, milieu, rangerBoons, ratesPerSecond, regroupement, regrouper, sommer, sqrtHeight, sqrtTicks, temps, tranche, valeurA, visibleA, writeTick } from "../src/lib/combats.js";
 
 const acteur = (x) => ({ joueur: null, principal: false, debut_ms: 600, fin_ms: 1200, positions: [0, 0, 10, 20, 30, 20], a_terre: [], mort: [], absent: [], ...x });
 
@@ -103,7 +103,9 @@ test("zoom automatique", () => {
 });
 
 test("boons : ordre fixe, noms français, inconnus à la fin", () => {
-  assert.deepEqual(rangerBoons([{ id: 5, nom: "New" }, { id: 1122, nom: "Stability" }, { id: 740, nom: "Might" }, { id: 1187, nom: "Quickness" }, { id: 30328, nom: "Alacrity" }]).map((b) => b.nom), ["Alacrité", "Célérité", "Pouvoir", "Stabilité", "New"]);
+  const ids = [5, 717, 718, 719, 725, 726, 740, 743, 873, 1122, 1187, 26980, 30328];
+  assert.deepEqual(rangerBoons(ids.map((id) => ({ id, nom: "New" }))).map((b) => b.nom),
+    ["Alacrité", "Célérité", "Stabilité", "Protection", "Égide", "Résistance", "Pouvoir", "Fureur", "Régénération", "Vigueur", "Rapidité", "Résolution", "New"]);
 });
 
 test("tranches regroupées selon la largeur, sans rien perdre", () => {
@@ -114,6 +116,29 @@ test("tranches regroupées selon la largeur, sans rien perdre", () => {
   assert.deepEqual(regrouper(d, [10, 20, 30, 40, 50], 3, false), [20, (40_000 + 25_000) / 1500], "la dernière tranche, plus courte, pèse moins");
   assert.equal(regrouper(d, null, 2, true), null);
   assert.equal(milieu(d, 4), 4250);
+});
+
+test("DPS of each bar: raw values, no spike from a very short last slice", () => {
+  // 126.02 s fight: the last slice lasts 20 ms, 3,000 damage there is not 150,000 DPS.
+  const d = { duree_ms: 126_020, pas_ms: 1000 };
+  const rates = ratesPerSecond(d, Array(127).fill(1000).with(61, 250_000).with(126, 3000));
+  assert.deepEqual([rates.length, rates[60], rates[61], rates[62], rates[126]], [127, 1000, 250_000, 1000, 3000]);
+  // Longer bars are divided by their real duration, the last one too once it lasts a second.
+  assert.deepEqual(ratesPerSecond({ duree_ms: 7500, pas_ms: 3000 }, [6000, 3000, 3000]), [2000, 1000, 2000]);
+  assert.deepEqual(ratesPerSecond({ duree_ms: 6010, pas_ms: 3000 }, [6000, 3000, 500]), [2000, 1000, 500]);
+});
+
+test("square root scale: from 0 to the player's maximum", () => {
+  assert.deepEqual([0, 2500, 10_000, 40_000].map((v) => sqrtHeight(v, 40_000)), [0, 0.25, 0.5, 1]);
+  assert.deepEqual([sqrtHeight(0, 0), sqrtHeight(5, 0)], [0, 0], "no damage at all");
+  assert.deepEqual([0, 0.4].map(sqrtTicks), [[], []]);
+  assert.deepEqual([253_000, 100_000, 40_000, 22_000, 900, 1].map(sqrtTicks), [[100_000, 20_000], [50_000, 20_000, 5000], [20_000, 5000], [10_000, 2000], [500, 200, 50], []]);
+  // Whatever the maximum: few labels, never on top of each other nor of the maximum.
+  for (let max = 20; max < 2e6; max *= 1.07) {
+    const heights = [1, ...sqrtTicks(max).map((v) => sqrtHeight(v, max))];
+    assert.ok(heights.length >= 3 && heights.length <= 5, `${max}: ${heights}`);
+    heights.slice(1).forEach((h, i) => assert.ok(heights[i] - h >= 0.219 && h >= 0.15, `${max}: ${heights}`));
+  }
 });
 
 test("somme des cibles cochées", () => {

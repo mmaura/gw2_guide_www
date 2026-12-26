@@ -16,6 +16,7 @@ const AIDE = `Usage : npm run -s captures -- [routes…] [options]      (route p
   --avant JS               exécuté avant les scripts de la page (localStorage…)
   --js JS                  exécuté après le chargement, avant la capture (clic, saisie, défilement ; await permis)
   --evaluer EXPR           affiche le résultat d'une expression, tronqué à 300 caractères
+  --ascenseurs             garder les barres de défilement, masquées par défaut
   --sans-image             contrôles seuls
 Exemples :
   npm run -s captures -- / /guides/ --sans-image
@@ -45,7 +46,7 @@ function lireOptions() {
     o = parseArgs({ allowPositionals: true, options: {
       largeurs: { type: "string", default: "320,880,1000" }, hauteur: { type: "string" }, url: { type: "string" },
       iframe: { type: "boolean" }, avant: { type: "string" }, js: { type: "string" }, evaluer: { type: "string" },
-      "sans-image": { type: "boolean" }, aide: { type: "boolean" },
+      "sans-image": { type: "boolean" }, ascenseurs: { type: "boolean" }, aide: { type: "boolean" },
     } });
   } catch (e) { throw new Impossible(`${e.message}\nVoir --aide.`); }
   const nombre = (t) => {
@@ -92,10 +93,10 @@ function trouverNavigateur() {
 }
 
 // Dialogue par tube, sans port ouvert : le navigateur s'arrête aussi de lui-même si ce script est tué.
-async function lancerNavigateur(binaire) {
+async function lancerNavigateur(binaire, scrollbars) {
   const profil = mkdtempSync(path.join(tmpdir(), "captures-profil-"));
   const proc = spawn(binaire, ["--headless=new", "--remote-debugging-pipe", `--user-data-dir=${profil}`, "--no-first-run", "--no-default-browser-check",
-    "--disable-gpu", "--hide-scrollbars", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-breakpad", "--lang=fr",
+    "--disable-gpu", ...(scrollbars ? [] : ["--hide-scrollbars"]), "--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-breakpad", "--lang=fr",
     // L'iframe reste dans le même processus que l'hôte, et une page https imitée peut afficher 127.0.0.1.
     "--disable-site-isolation-trials", "--disable-features=IsolateOrigins,site-per-process,LocalNetworkAccessChecks,PrivateNetworkAccessChecks", "about:blank",
   ], { detached: true, stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
@@ -296,7 +297,7 @@ async function principal() {
   const binaire = trouverNavigateur();
   const racine = o.url ? o.url.replace(/\/*$/, "/") : await servirDist();
   const base = new URL(racine).pathname;
-  const navigateur = await lancerNavigateur(binaire);
+  const navigateur = await lancerNavigateur(binaire, o.ascenseurs);
   const { largeurs, routes } = o;
   const echelle = Math.min(1, (LARGEUR_PLANCHE - 10 * (largeurs.length - 1)) / largeurs.reduce((a, b) => a + b));
   const hauteur = o.hauteur || Math.round(Math.max(300, Math.min(1500, LARGEUR_PLANCHE / routes.length)) / echelle);

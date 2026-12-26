@@ -3,8 +3,8 @@
 
 // Noms du jeu en français, dans l'ordre d'affichage. Les autres gardent leur nom anglais, à la suite.
 export const BOONS = new Map([
-  [30328, "Alacrité"], [1187, "Célérité"], [740, "Pouvoir"], [725, "Fureur"], [717, "Protection"], [718, "Régénération"],
-  [726, "Vigueur"], [719, "Rapidité"], [873, "Résolution"], [743, "Égide"], [1122, "Stabilité"], [26980, "Résistance"],
+  [30328, "Alacrité"], [1187, "Célérité"], [1122, "Stabilité"], [717, "Protection"], [743, "Égide"], [26980, "Résistance"],
+  [740, "Pouvoir"], [725, "Fureur"], [718, "Régénération"], [726, "Vigueur"], [719, "Rapidité"], [873, "Résolution"],
 ]);
 export function rangerBoons(boons) {
   const ordre = [...BOONS.keys()];
@@ -91,6 +91,30 @@ export function regrouper(d, suite, k, somme) {
     r.push(somme ? total : total / duree);
   }
   return r;
+}
+
+// DPS of each bar: its damage divided by its duration, counted as one second at least. Only the last bar can be
+// shorter: a few hits in the last 20 ms stay what they are, instead of being multiplied by 50.
+const MIN_RATE_MS = 1000;
+export const ratesPerSecond = (d, sums) => sums.map((v, i) => { const [a, b] = bornes(d, i); return (v * 1000) / Math.max(b - a, MIN_RATE_MS); });
+
+// Square root scale from 0 to max, as a share of the chart height: bursts stay visible without flattening the rest.
+export const sqrtHeight = (v, max) => (max > 0 && v > 0 ? Math.sqrt(Math.min(v / max, 1)) : 0);
+// Round values (1, 2 or 5 × 10^n) to label on that scale, top to bottom. The top is kept for the maximum itself,
+// and TICK_GAP leaves room for the text between two labels; no label sits on the zero line (MIN_TICK).
+const TICK_GAP = 0.22, MIN_TICK = 0.15;
+export function sqrtTicks(max) {
+  if (!(max > 0)) return [];
+  const ticks = [];
+  let above = 1;
+  for (let e = Math.floor(Math.log10(max)); e >= 0; e--)
+    for (const x of [5, 2, 1]) {
+      const value = x * 10 ** e, height = sqrtHeight(value, max);
+      if (value > max || above - height < TICK_GAP || height < MIN_TICK) continue;
+      ticks.push(value);
+      above = height;
+    }
+  return ticks;
 }
 
 // Somme des cibles cochées. Une évolution inconnue le reste, sauf si la cible n'a rien reçu.

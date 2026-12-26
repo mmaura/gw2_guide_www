@@ -1,5 +1,5 @@
 // Affichage d'un combat : dégâts, boons et positions. Les noms viennent des logs : toujours insérés comme texte.
-import { borner, bornes, cadrerAuto, carreau, carteEntiere, ecrireBoon, ecrireCourt, ecrireNombre, elargir, etatA, gridLines, gridStep, LARGEUR_MIN, milieu, plafond, positionA, rangerBoons, regroupement, regrouper, sommer, temps, tranche, valeurA, visibleA, writeTick } from "./combats.js";
+import { borner, bornes, cadrerAuto, carreau, carteEntiere, ecrireBoon, ecrireCourt, ecrireNombre, elargir, etatA, gridLines, gridStep, LARGEUR_MIN, milieu, plafond, positionA, rangerBoons, ratesPerSecond, regroupement, regrouper, sommer, sqrtHeight, sqrtTicks, temps, tranche, valeurA, visibleA, writeTick } from "./combats.js";
 import { garderVisible } from "./barre-visible.js";
 import { ajusterHauteur } from "./panneaux.js";
 
@@ -31,8 +31,8 @@ function creerHorloge(duree) {
   };
 }
 
-// La seule barre de commande de la page.
-function creerBarre(horloge) {
+// La seule barre de commande de la page. « targets » : choix des cibles, commun à toutes les sections.
+function creerBarre(horloge, targets) {
   let image = 0, avant = 0;
   const bouton = el("button", { type: "button", class: "primary lire", onclick: () => (image ? arreter() : lancer()) });
   const montrer = (texte) => { bouton.setAttribute("aria-label", texte); bouton.title = texte; bouton.dataset.lecture = String(texte === "Pause"); };
@@ -71,7 +71,7 @@ function creerBarre(horloge) {
     sortie.textContent = texte;
     entree.setAttribute("aria-valuetext", `${temps(instant)} sur ${temps(horloge.duree)}`);
   });
-  return { arreter, element: el("div", { class: "commandes", role: "group", "aria-label": "Lecture du combat" }, bouton, sauter(-10), sauter(10), vitesse, el("div", { class: "instant" }, entree, sortie)) };
+  return { arreter, element: el("div", { class: "commandes", role: "group", "aria-label": "Commandes du combat" }, bouton, sauter(-10), sauter(10), vitesse, targets, el("div", { class: "instant" }, entree, sortie)) };
 }
 
 const nommer = (j) => j.personnage || j.compte;
@@ -91,30 +91,38 @@ const repereSeul = (j, i, reperes, etat) => svg("svg", { class: "repere-ligne", 
 const identite = (j, i, reperes) => [repereSeul(j, i, reperes), el("span", { class: "nom", title: nommer(j) }, nommer(j))];
 
 const GRID_TEXT = " Lignes tous les {minor}, plus visibles tous les {major}.";
+const RATE_TEXT = "DPS par tranche de {seconds} s, de 0 au maximum du joueur, écrit en haut à gauche. Échelle en racine carrée (la mi-hauteur vaut le quart du maximum), propre à chaque joueur : ne pas comparer les hauteurs entre joueurs.";
+const DEFIANCE_TEXT = "défiance brisée par tranche de {seconds} s, de 0 à {max}.";
 const AXIS_WIDTH = 40; // px, same as --axis-width in combats.css
-const gridPath = (lines, max, large) => lines.map(({ value }) => `M0 ${(1 - value / max).toFixed(4)}H${large}`).join("");
-// Labels of the major lines, left of the chart. The chart itself has a full text alternative.
-const drawAxis = (lines, max, unit) => el("div", { class: "chart-axis", "aria-hidden": "true" },
-  ...lines.filter((l) => l.major).map(({ value }) => el("span", { style: `bottom: ${(value / max) * 100}%` }, writeTick(value, unit))));
+// A scale is { height, lines }: height(v) is a share of the chart height, lines are [{ value, major, label, top }].
+const linearScale = (max, lines, unit) => ({ height: (v) => Math.min(v / max, 1), lines: lines.map((l) => ({ ...l, label: l.major && writeTick(l.value, unit) })) });
+// Square root scale of one player, up to their own maximum, which is written at the top.
+const ownScale = (max) => ({ height: (v) => sqrtHeight(v, max),
+  lines: [{ value: max, label: ecrireCourt(max), top: true }, ...sqrtTicks(max).map((value) => ({ value, major: true, label: writeTick(value) }))] });
+const gridPath = (lines, height, large) => lines.map(({ value }) => `M0 ${(1 - height(value)).toFixed(4)}H${large}`).join("");
+// Labels of the lines, left of the chart. The chart itself has a full text alternative.
+const drawAxis = ({ height, lines }) => el("div", { class: "chart-axis", "aria-hidden": "true" },
+  ...lines.filter((l) => l.label).map(({ value, label, top }) => el("span", { class: top && "chart-max", style: `bottom: ${height(value) * 100}%` }, label)));
 
-function dessinHistogramme(d, evolution, max, lines) {
+function dessinHistogramme(d, evolution, { height, lines }) {
   const large = d.duree_ms / d.pas_ms;
   // Un blanc entre les barres seulement si elles sont assez larges.
   let trace = "";
   evolution.forEach((v, i) => {
     const l = Math.min(1, large - i);
-    if (v > 0) trace += `M${(i + l * 0.1).toFixed(2)} 1V${(1 - Math.min(v / max, 1)).toFixed(3)}h${(l * 0.8).toFixed(2)}V1z`;
+    if (v > 0) trace += `M${(i + l * 0.1).toFixed(2)} 1V${(1 - height(v)).toFixed(3)}h${(l * 0.8).toFixed(2)}V1z`;
   });
   return svg("svg", { viewBox: `0 0 ${large} 1`, preserveAspectRatio: "none", "aria-hidden": "true" },
-    svg("path", { class: "grid-minor", d: gridPath(lines.filter((l) => !l.major), max, large) }),
-    svg("path", { class: "grid-major", d: gridPath(lines.filter((l) => l.major), max, large) }),
+    svg("path", { class: "grid-minor", d: gridPath(lines.filter((l) => !l.major), height, large) }),
+    svg("path", { class: "grid-major", d: gridPath(lines.filter((l) => l.major), height, large) }),
     svg("path", { class: "bars", d: trace }));
 }
 
-// Une ligne par joueur : total et barre, puis histogramme, tous à la même échelle.
-// montrer({ lignes: [{ i, valeur, total, evolution }], ecrire, somme, convertir, plafonner, legende, gridMajor, axisUnit }) remplace le contenu.
+// Une ligne par joueur : total et barre, puis histogramme, tous à la même échelle sauf « rates ».
+// montrer({ lignes: [{ i, valeur, total, evolution }], ecrire, somme, rates, legende, gridMajor, axisUnit }) remplace le contenu.
 //   gridMajor: usual step of the visible grid lines; axisUnit: unit written on the axis.
-//   evolution : par tranche du serveur, quantités (somme) ou moyennes ; convertir(v, ms) en donne la valeur affichée.
+//   evolution : par tranche du serveur, quantités (somme) ou moyennes.
+//   rates: shows quantities as rates per second, each player on their own square root scale.
 function creerMesures(d, horloge, reperes) {
   const legende = el("p", { class: "discret mesures-legende" });
   const liste = el("ol", { class: "mesures" });
@@ -126,8 +134,8 @@ function creerMesures(d, horloge, reperes) {
     const k = tranche(e, vu);
     if (k === derniere) return;
     derniere = k;
-    const quand = intervalle(e, k);
     const gauche = `${(milieu(e, k) / d.duree_ms) * 100}%`;
+    const quand = intervalle(e, k);
     for (const { trait, sortie, valeurs } of actives) {
       trait.style.left = gauche;
       sortie.textContent = `${quand} : ${m.ecrire(valeurs[k])}`;
@@ -135,13 +143,15 @@ function creerMesures(d, horloge, reperes) {
   }
   function dessiner() {
     const e = elargir(d, groupe);
-    const convertir = m.convertir ?? ((v) => v);
-    const lignes = m.lignes.map((l) => ({ ...l, valeurs: regrouper(d, l.evolution, groupe, m.somme)?.map((v, k) => { const [a, b] = bornes(e, k); return convertir(v, b - a); }) }));
+    const lignes = m.lignes.map((l) => {
+      const valeurs = regrouper(d, l.evolution, groupe, m.somme);
+      return { ...l, valeurs: valeurs && m.rates ? ratesPerSecond(e, valeurs) : valeurs };
+    });
     const maxTemps = plafond(lignes.reduce((x, l) => (l.valeurs ?? []).reduce((y, v) => Math.max(y, v), x), 0));
     const maxTotal = m.memeEchelle ? Math.max(maxTemps, plafond(Math.max(...lignes.map((l) => l.valeur)))) : Math.max(...lignes.map((l) => l.valeur), 0) || 1;
     const hasData = lignes.some((l) => l.valeurs?.some((v) => v > 0));
-    const step = hasData ? gridStep(maxTemps, m.gridMajor) : null;
-    const lines = gridLines(maxTemps, step);
+    const step = hasData && !m.rates ? gridStep(maxTemps, m.gridMajor) : null;
+    const shared = linearScale(maxTemps, gridLines(maxTemps, step), m.axisUnit);
     legende.textContent = m.legende(e.pas_ms / 1000, maxTemps)
       + (step ? GRID_TEXT.replace("{minor}", writeTick(step.minor, m.axisUnit)).replace("{major}", writeTick(step.major, m.axisUnit)) : "");
     actives = [];
@@ -153,11 +163,12 @@ function creerMesures(d, horloge, reperes) {
       let trace = el("p", { class: "discret mesure-temps" }, "Évolution non disponible");
       if (valeurs) {
         const haut = valeurs.reduce((h, v, k) => (v > valeurs[h] ? k : h), 0);
+        const scale = m.rates ? ownScale(valeurs[haut]) : shared;
         const trait = el("span", { class: "trait" });
         const chart = el("div", { class: "histogramme", role: "img",
           "aria-label": `${nommer(j)}, évolution : ${m.ecrire(valeur)} sur le combat, au plus ${m.ecrire(valeurs[haut])} de ${intervalle(e, haut).replace("–", " à ")}` },
-          dessinHistogramme(e, valeurs, maxTemps, lines), trait);
-        trace = el("div", { class: "mesure-temps chart" }, drawAxis(lines, maxTemps, m.axisUnit), chart);
+          dessinHistogramme(e, valeurs, scale), trait);
+        trace = el("div", { class: "mesure-temps chart" }, drawAxis(scale), chart);
         const lire = (x) => {
           const r = chart.getBoundingClientRect();
           return Math.min(Math.max((x.clientX - r.left) / r.width, 0), 1) * d.duree_ms;
@@ -193,8 +204,9 @@ function choix(titre, options, changer) {
 }
 
 // Liste surgissante de cases à cocher : boss, puis autres ennemis réunis par nom.
-let prochain = 0;
-function choisirCibles(d, cle, ecrire, icons, changer) {
+// Un seul choix pour toute la page : « abonner » appelle f(coches) tout de suite, puis à chaque changement.
+function creerCibles(d, icons) {
+  const abonnes = [];
   const { cibles } = d;
   const coches = new Set(cibles.flatMap((c, i) => (c.principal ? [i] : [])));
   if (!coches.size) cibles.forEach((_, i) => coches.add(i));
@@ -204,14 +216,14 @@ function choisirCibles(d, cle, ecrire, icons, changer) {
   const icon = (k) => el("img", { class: "enemy-icon", src: icons[k], alt: "", width: 24, height: 24 });
   const chosenIcons = el("span", { class: "chosen-icons" });
   const resume = el("span", { class: "nom" });
-  const id = `cibles-${++prochain}`;
+  const id = "cibles-panneau";
   const bouton = el("button", { type: "button", "aria-expanded": "false", "aria-controls": id, onclick: () => ouvrir(panneau.hidden) }, chosenIcons, resume, el("span", { class: "fleche", "aria-hidden": "true" }));
   const cases = cibles.map((c, i) => el("input", { type: "checkbox", onchange: (e) => { if (e.target.checked) coches.add(i); else coches.delete(i); signaler(); } }));
   const raccourci = (texte, garder) => el("button", { type: "button", onclick: () => { coches.clear(); cibles.forEach((c, i) => garder(c) && coches.add(i)); signaler(); } }, texte);
   const panneau = el("div", { class: "cibles-panneau", id, role: "group", "aria-label": "Cibles à compter", hidden: true },
     el("div", { class: "cibles-raccourcis" }, cibles.some((c) => c.principal) ? raccourci("Boss seul", (c) => c.principal) : null, raccourci("Toutes", () => true)),
     ...cibles.map((c, i) => el("label", null, cases[i], icon(kind(c)), el("span", { class: "target-name" }, nom(c), c.principal ? el("span", { class: "discret" }, " · boss") : null),
-      el("span", { class: "discret" }, ecrire(d.joueurs.reduce((s, j) => s + (j[cle][i]?.total ?? 0), 0))))),
+      el("span", { class: "discret" }, ecrireCourt(d.joueurs.reduce((s, j) => s + (j.degats[i]?.total ?? 0), 0))))),
     cibles.some((c) => c.autres) ? el("p", { class: "discret" }, "« Autres ennemis » : ce que le log compte dans le total sans nommer la cible.") : null);
   const zone = el("div", { class: "cibles" }, el("span", { class: "cibles-titre" }, "Cibles"), bouton, panneau);
   const dehors = (e) => { if (!zone.contains(e.target)) ouvrir(false); };
@@ -235,29 +247,31 @@ function choisirCibles(d, cle, ecrire, icons, changer) {
     resume.textContent = !l.length ? "Aucune" : l.length === cibles.length && l.length > 1 ? "Toutes" : l.length > 2 ? `${l[0]} et ${l.length - 1} autres` : l.join(", ");
     chosenIcons.replaceChildren(...["boss", "add"].filter((k) => [...coches].some((i) => kind(cibles[i]) === k)).map(icon));
     bouton.setAttribute("aria-label", `Cibles : ${resume.textContent}`);
-    changer(coches);
+    for (const f of abonnes) f(coches);
   }
   signaler();
-  return { zone, arreter: () => ouvrir(false) };
+  return { element: zone, abonner(f) { abonnes.push(f); f(coches); }, arreter: () => ouvrir(false) };
 }
 
 // Dégâts et défiance : mêmes lignes, triées, pour les cibles cochées.
-function rendreQuantites(d, horloge, reperes, { cle, unites, ecrire, valeur, detail, convertir, legende, gridMajor }) {
+function rendreQuantites(d, horloge, reperes, cibles, { cle, unites, ecrire, valeur, detail, rates, legende }) {
   const mesures = creerMesures(d, horloge, reperes);
   const n = Math.ceil(d.duree_ms / d.pas_ms);
-  const cibles = choisirCibles(d, cle, ecrireCourt, reperes.enemies, (coches) => {
+  cibles.abonner((coches) => {
     const lignes = d.joueurs.map((j, i) => {
       const q = sommer(j[cle], coches, n);
       return { i, valeur: valeur(q.total), total: detail(q.total), evolution: q.evolution };
     }).sort((a, b) => b.valeur - a.valeur || a.i - b.i);
     const equipe = ecrire(lignes.reduce((s, l) => s + l.valeur, 0));
-    mesures.montrer({ lignes, ecrire, somme: true, convertir, gridMajor,
-      legende: (pas, max) => (coches.size ? `Équipe : ${equipe} ${unites}. Histogrammes : ${legende} par tranche de ${pas} s, de 0 à ${ecrire(max)}.` : "Aucune cible choisie.") });
+    mesures.montrer({ lignes, ecrire, somme: true, rates,
+      legende: (pas, max) => (coches.size ? `Équipe : ${equipe} ${unites}. Histogrammes : ${legende.replace("{seconds}", pas).replace("{max}", ecrire(max))}` : "Aucune cible choisie.") });
   });
-  return { contenu: [cibles.zone, mesures.element], arreter() { cibles.arreter(); mesures.arreter(); } };
+  return { contenu: [mesures.element], arreter: mesures.arreter };
 }
 
+const VISIBLE_BOONS = 3;
 // Tableau des totaux, un boon par ligne ; le boon choisi est détaillé dessous.
+// Trois boons sont visibles, les autres viennent en défilant.
 function rendreBoons(d, horloge, reperes, { lire, explication, portees }) {
   const boons = rangerBoons(d.boons);
   if (!boons.length) return { contenu: [el("p", null, "Ce combat n'a pas de données de boons.")], arreter() {} };
@@ -266,16 +280,34 @@ function rendreBoons(d, horloge, reperes, { lire, explication, portees }) {
   const nommerBoon = (b) => [reperes.boons[b.id] ? el("img", { src: reperes.boons[b.id], alt: "", width: 24, height: 24 }) : null, b.nom];
   const titre = el("h3", { class: "titre-boon" });
   const tableau = el("div", { class: "tableau tableau-boons", tabindex: "0", role: "region", "aria-label": "Totaux par boon et par joueur" });
+  // Row heights depend on fonts and zoom, so the visible height is measured.
+  const fitHeight = () => {
+    const [head, ...rows] = tableau.querySelectorAll("tr");
+    const { top, height: headHeight } = head.getBoundingClientRect();
+    if (!headHeight) return; // folded section
+    // Row tops and bottoms move together when scrolled; the sticky header cells do not matter here.
+    const height = rows[Math.min(VISIBLE_BOONS, rows.length) - 1].getBoundingClientRect().bottom - top;
+    tableau.style.setProperty("--head-height", `${headHeight}px`);
+    // A horizontal scrollbar takes its room inside the box.
+    tableau.style.maxHeight = rows.length > VISIBLE_BOONS ? `${height + tableau.offsetHeight - tableau.clientHeight}px` : "";
+  };
+  const resize = new ResizeObserver(fitHeight);
+  resize.observe(tableau);
+  // At the keyboard, the whole table comes out from under the command bar, not only the focused boon.
+  tableau.addEventListener("focusin", (e) => { if (e.target.matches(":focus-visible")) tableau.scrollIntoView({ block: "nearest" }); });
   let choisi = boons[0].id, portee = portees?.[0][0];
   const valeurs = (b) => d.joueurs.map((_, i) => lire(b, i, portee));
 
   function montrer() {
+    const { scrollTop, scrollLeft } = tableau;
     tableau.replaceChildren(el("table", null,
       el("thead", null, el("tr", null, el("th", { scope: "col" }, "Boon"),
         ...d.joueurs.map((j, i) => el("th", { scope: "col" }, el("span", { class: "colonne" }, ...identite(j, i, reperes)))))),
       el("tbody", null, ...boons.map((b) => el("tr", { class: b.id === choisi && "choisi" },
         el("th", { scope: "row" }, el("button", { type: "button", title: b.nom, "data-boon": b.id, "aria-pressed": String(b.id === choisi), onclick: () => choisir(b.id) }, ...nommerBoon(b).filter(Boolean))),
         ...valeurs(b).map((m) => el("td", { class: !m?.valeur && "rien" }, m?.valeur ? ecrireBoon(m.valeur, b.cumulable) : "0")))))));
+    fitHeight();
+    tableau.scrollTo(scrollLeft, scrollTop);
     const b = boons.find((x) => x.id === choisi);
     titre.replaceChildren(...nommerBoon(b).filter(Boolean));
     const zero = Array(Math.ceil(d.duree_ms / d.pas_ms)).fill(0);
@@ -292,7 +324,7 @@ function rendreBoons(d, horloge, reperes, { lire, explication, portees }) {
     tableau.querySelector(`[data-boon="${id}"]`).focus({ preventScroll: true });
   }
   montrer();
-  return { arreter: mesures.arreter, contenu: [el("p", { class: "discret" }, explication),
+  return { arreter() { resize.disconnect(); mesures.arreter(); }, contenu: [el("p", { class: "discret" }, explication),
     portees && choix("Donnés", portees, (v) => { portee = v; montrer(); }), tableau, titre, mesures.element] };
 }
 
@@ -565,10 +597,11 @@ export function rendreCombat(zone, d, reperes, magasin) {
   const horloge = creerHorloge(d.duree_ms);
   const groupes = new Set(d.joueurs.map((j) => j.groupe)).size > 1;
   const secondes = d.duree_ms / 1000;
+  const cibles = creerCibles(d, reperes.enemies);
   const parties = [
-    ["degats", "Dégâts par joueur", rendreQuantites(d, horloge, reperes, { cle: "degats", unites: "DPS", ecrire: ecrireNombre, legende: "DPS", gridMajor: 10_000,
-      valeur: (total) => total / secondes, detail: (total) => `DPS · ${ecrireCourt(total)} dégâts`, convertir: (v, ms) => (v * 1000) / ms })],
-    ["defiance", "Brisure de défiance", d.defiance ? rendreQuantites(d, horloge, reperes, { cle: "defiance", unites: "de défiance brisée", ecrire: ecrireNombre, legende: "défiance brisée",
+    ["degats", "Dégâts par joueur", rendreQuantites(d, horloge, reperes, cibles, { cle: "degats", unites: "DPS", ecrire: ecrireNombre, legende: RATE_TEXT, rates: true,
+      valeur: (total) => total / secondes, detail: (total) => `DPS · ${ecrireCourt(total)} dégâts` })],
+    ["defiance", "Brisure de défiance", d.defiance ? rendreQuantites(d, horloge, reperes, cibles, { cle: "defiance", unites: "de défiance brisée", ecrire: ecrireNombre, legende: DEFIANCE_TEXT,
       valeur: (total) => total, detail: () => "de défiance" }) : { contenu: [el("p", null, "Ce combat n'a pas de données de défiance.")], arreter() {} }],
     ["boons-recus", "Boons reçus", rendreBoons(d, horloge, reperes, {
       lire: (b, i) => b.recus[i],
@@ -581,7 +614,7 @@ export function rendreCombat(zone, d, reperes, magasin) {
     })],
     ["positions", "Carte", rendrePositions(d, horloge, reperes)],
   ];
-  const barre = creerBarre(horloge);
+  const barre = creerBarre(horloge, cibles.element);
   const lues = magasin.lire(SECTIONS);
   const fermees = new Set(Array.isArray(lues) ? lues : []);
   zone.replaceChildren(barre.element, ...parties.map(([id, titre, { contenu, ouvrir }]) => {
@@ -595,5 +628,5 @@ export function rendreCombat(zone, d, reperes, magasin) {
     return section;
   }));
   const lacher = garderVisible(barre.element, zone);
-  return () => { barre.arreter(); lacher(); for (const [, , p] of parties) p.arreter(); };
+  return () => { barre.arreter(); cibles.arreter(); lacher(); for (const [, , p] of parties) p.arreter(); };
 }

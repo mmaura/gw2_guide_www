@@ -6,7 +6,6 @@ Reçoit les logs arcdps, les convertit avec [Elite Insights](https://github.com/
 sh serveur/local.sh construire             # teste le code et construit l'image
 sh serveur/local.sh tester                 # tests Go, avec un PostgreSQL jetable
 GUILDES=<id> sh serveur/local.sh lancer    # http://127.0.0.1:8787, avec son PostgreSQL
-sh serveur/local.sh jeton creer <joueur>   # affiche le jeton une seule fois
 sh serveur/local.sh jeton lister
 sh serveur/local.sh jeton revoquer <id>
 sh serveur/local.sh log relancer-echecs    # après une mise à jour d'Elite Insights
@@ -21,7 +20,7 @@ Contrôler le détail des combats sur de vraies conversions : `TestDetailsReels`
 
 Les logs et les JSON sont dans `serveur/donnees/`, la base dans le volume podman `gw2-historique-bd`. PostgreSQL n'a aucun port ouvert ; son mot de passe, tiré au hasard au premier lancement, est dans les secrets de podman. Sans `GUILDES`, la connexion par le site est fermée.
 
-**Mise à jour** : la base migre au démarrage. La version 2 ferme les sessions du site et les appareils, pas les jetons créés en ligne de commande. La version 3 reconvertit tous les logs, pour lire la guilde représentée en jeu ; les combats réapparaissent aux joueurs au fur et à mesure.
+**Mise à jour** : la base migre au démarrage. La version 2 ferme les sessions du site et les appareils. La version 3 reconvertit tous les logs, pour lire la guilde représentée en jeu ; les combats réapparaissent aux joueurs au fur et à mesure. La version 4 révoque les anciens jetons créés en ligne de commande ; leurs logs restent en base, sans guilde, donc invisibles tant qu'un membre ne les envoie pas aussi.
 
 **Essayer les mails** : `MAILS=essai GUILDES=<id> sh serveur/local.sh lancer` ajoute [Mailpit](https://mailpit.axllent.org), un faux serveur de mails. Rien ne sort du PC, les mails se lisent sur <http://127.0.0.1:8025>.
 
@@ -47,7 +46,7 @@ Jeton dans `Authorization: Bearer <jeton>`, avec la portée indiquée. Erreur : 
 | `POST /api/associations/apercu` | aucune | `{code}` ; compte lié, sans consommer le code |
 | `POST /api/associations/echange` | aucune | `{code, appareil}` ; 201 avec le jeton de l'appareil |
 
-Connexion : [memoire/historique.md](../memoire/historique.md). Association : [memoire/programme-pc.md](../memoire/programme-pc.md). Comptes vérifiés, sessions, coffre, combats à classer, droits de lecture et d'envoi, avec leurs routes : [memoire/compte-utilisateur.md](../memoire/compte-utilisateur.md). Un jeton créé en ligne de commande n'a pas de compte : il lit tout, et ses logs, sans guilde, restent invisibles sur le site.
+Connexion : [memoire/historique.md](../memoire/historique.md). Association : [memoire/programme-pc.md](../memoire/programme-pc.md). Comptes vérifiés, sessions, coffre, combats à classer, droits de lecture et d'envoi, avec leurs routes : [memoire/compte-utilisateur.md](../memoire/compte-utilisateur.md). Tout jeton est lié à un compte et vient du site : la ligne de commande sait seulement les lister et les révoquer.
 
 Refus d'un envoi : 401 jeton, 403 compte non vérifié ou sans guilde admise, 413 trop gros, 422 pas un log arcdps complet, 429 trop d'envois (`Retry-After`).
 

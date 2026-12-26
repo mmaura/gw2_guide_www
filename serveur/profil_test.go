@@ -188,7 +188,9 @@ func TestCompteVerifie(t *testing.T) {
 	b := monterComptes(t, nil)
 	_, v := b.connecter("id-1", "Un.1111", guilde)
 	cle := fmt.Sprint(v["jeton"])
-	b.attendu("session par clé", fmt.Sprint(v["compte"], v["compte_id"], v["verifie"], v["portees"]), "Un.11111false [lecture]")
+	var account string
+	b.base.QueryRow(context.Background(), "SELECT id::text FROM comptes WHERE nom = 'Un.1111'").Scan(&account)
+	b.attendu("session par clé", fmt.Sprint(v["compte"], v["compte_id"], v["verifie"], v["portees"]), "Un.1111"+account+"false [lecture]")
 	if _, texte := v["compte_id"].(string); !texte {
 		t.Error("compte_id doit être une chaîne")
 	}
@@ -224,7 +226,7 @@ func TestCompteVerifie(t *testing.T) {
 	// La session par clé d'un compte vérifié ne fait toujours que lire.
 	b.attendu("envoi par clé", b.demander("POST", "/api/logs", b.site("id-1", "Un.1111"), nil), "403 portee")
 	_, v = b.appel("GET", "/api/compte", cle, nil)
-	b.attendu("profil par clé", fmt.Sprint(v["compte_id"], v["compte"], v["verifie"], v["courriel"], v["coffre"], v["connexion"], v["guildes"]), "1Un.1111true <nil> falsecle1")
+	b.attendu("profil par clé", fmt.Sprint(v["compte_id"], v["compte"], v["verifie"], v["courriel"], v["coffre"], v["connexion"], v["guildes"]), account+"Un.1111true <nil> falsecle1")
 	_, v = b.appel("GET", "/api/compte", site, nil)
 	b.attendu("profil", fmt.Sprint(v["courriel"], v["connexion"]), "un@exemple.testmot_de_passe")
 	fin, _ := time.Parse(time.RFC3339, fmt.Sprint(v["appartenance_expire_le"]))
@@ -239,7 +241,7 @@ func TestCompteVerifie(t *testing.T) {
 
 	// Connexion par mot de passe.
 	code, v = b.entrer(" UN@exemple.test", "mdp")
-	b.attendu("connexion", fmt.Sprint(code, v["verifie"], v["compte_id"], v["portees"]), "201 true1[lecture envoi gestion]")
+	b.attendu("connexion", fmt.Sprint(code, v["verifie"], v["compte_id"], v["portees"]), "201 true"+account+"[lecture envoi gestion]")
 	code, connu := b.entrer("un@exemple.test", "faux")
 	code2, inconnu := b.entrer("personne@exemple.test", "faux")
 	b.attendu("réponse, adresse connue ou non", fmt.Sprint(code, connu), fmt.Sprint(code2, inconnu))
@@ -375,11 +377,13 @@ func TestSuppression(t *testing.T) {
 			b.attendu(quoi+" : accès fermé", b.demander("GET", "/api/logs/1", j, nil), "401 jeton")
 		}
 		var n int
-		b.base.QueryRow(context.Background(), `SELECT (SELECT count(*) FROM comptes WHERE courriel IS NOT NULL OR preuve IS NOT NULL OR coffre IS NOT NULL)
-			+ (SELECT count(*) FROM compte_guildes) + (SELECT count(*) FROM liens)`).Scan(&n)
+		b.base.QueryRow(context.Background(), `SELECT (SELECT count(*) FROM comptes WHERE id <> $1 AND (courriel IS NOT NULL OR preuve IS NOT NULL OR coffre IS NOT NULL))
+			+ (SELECT count(*) FROM compte_guildes WHERE compte_id <> $1) + (SELECT count(*) FROM liens)`, b.account).Scan(&n)
 		b.attendu(quoi+" : données restantes", n, 0)
 	}
 	site := b.joueur("id-1", "Un.1111", "un@exemple.test")
+	var account string
+	b.base.QueryRow(context.Background(), "SELECT id::text FROM comptes WHERE nom = 'Un.1111'").Scan(&account)
 	cle, pc := b.site("id-1", "Un.1111"), b.associer(site, "PC")
 	b.demander("PUT", "/api/coffre", site, map[string]string{"coffre": coffreA})
 	b.demander("POST", "/api/oublis", "", map[string]string{"courriel": "un@exemple.test"})
@@ -391,7 +395,7 @@ func TestSuppression(t *testing.T) {
 	// Même ligne, de nouveau non vérifiée ; l'adresse est libre.
 	b.interne().limiteCourriels.nombre, b.interne().limiteCourriels.reserves = 100, nil
 	_, v := b.connecter("id-1", "Un.1111", guilde)
-	b.attendu("compte retrouvé", fmt.Sprint(v["compte_id"], v["verifie"]), "1false")
+	b.attendu("compte retrouvé", fmt.Sprint(v["compte_id"], v["verifie"]), account+"false")
 	site = b.joueur("id-1", "Un.1111", "un@exemple.test")
 	pc = b.associer(site, "PC")
 	if err := b.base.detacherNom(context.Background(), "Un.1111"); err != nil {
@@ -472,19 +476,17 @@ func TestGuildePortee(t *testing.T) {
 		{pcTrois, "Trois.3333@" + guilde},            // 9 : il porte A
 		{pcTrois, "Trois.3333"},                      // 10 : deux guildes, aucune portée : à classer
 		{pcTrois, "x.3"},                             // 11 : deux guildes, absent du log : à classer
-		{b.jeton, "Un.1111@" + guilde},               // 12 : administration
-		{deux, "Deux.2222@" + guildeC},               // 13 : depuis le site
+		{deux, "Deux.2222@" + guildeC},               // 12 : depuis le site
 	} {
 		b.envoi(cas.pc, jour(i+1, append(tous, cas.moi)...), fmt.Sprint(202, " ", i+1, " false"))
 	}
-	b.attendu("avant conversion", b.visibles(un, 13), "")
+	b.attendu("avant conversion", b.visibles(un, 12), "")
 	b.attendu("son log en attente", b.demander("GET", "/api/logs/1", un, nil), 200)
 	b.attendu("celui d'un autre", b.demander("GET", "/api/logs/8", un, nil), 404)
 	b.vider()
-	b.attendu("guilde A", b.visibles(un, 13), "9 7 6 5 4 3 2 1")
-	b.attendu("guilde C", b.visibles(deux, 13), "13 8")
-	b.attendu("les deux guildes", b.visibles(trois, 13), "13 9 8 7 6 5 4 3 2 1")
-	b.attendu("administration", b.visibles(b.jeton, 13), "13 12 11 10 9 8 7 6 5 4 3 2 1")
+	b.attendu("guilde A", b.visibles(un, 12), "9 7 6 5 4 3 2 1")
+	b.attendu("guilde C", b.visibles(deux, 12), "12 8")
+	b.attendu("les deux guildes", b.visibles(trois, 12), "12 9 8 7 6 5 4 3 2 1")
 	b.attendu("log d'un combat lisible", b.demander("GET", "/api/logs/9", un, nil), 200)
 	b.attendu("log d'un combat interdit", b.demander("GET", "/api/logs/8", un, nil), 404)
 	b.attendu("son log, combat à classer", b.demander("GET", "/api/logs/10", trois, nil), 200)
@@ -591,7 +593,7 @@ func TestClassement(t *testing.T) {
 	b.attendu("combat reconnaissable", fmt.Sprint(c["boss_nom"], c["resultat"], c["debut"], c["duree_ms"]), "Bossdown2026-01-01T20:00:00Z9000")
 
 	cle := b.site("id-3", "Trois.3333")
-	for _, jeton := range []string{cle, pcUn, b.jeton} {
+	for _, jeton := range []string{cle, pcUn} {
 		b.attendu("liste refusée", b.demander("GET", "/api/classements", jeton, nil), "403 portee")
 		b.attendu("choix refusé", choisir(jeton, guilde, 1), "403 portee")
 	}
@@ -731,13 +733,14 @@ func TestAppartenance(t *testing.T) {
 func TestEnvoiNonVerifie(t *testing.T) {
 	b := monterComptes(t, nil)
 	b.site("id-1", "Un.1111")
-	compte := int64(1)
+	var compte int64
+	b.base.QueryRow(context.Background(), "SELECT id FROM comptes WHERE nom = 'Un.1111'").Scan(&compte)
 	_, pc, err := creerJeton(context.Background(), b.base, "appareil", &compte, "PC", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	b.attendu("compte non vérifié", b.demander("POST", "/api/logs", pc, nil), "403 non_verifie")
-	b.sql("UPDATE comptes SET courriel = 'un@exemple.test', preuve = 'x'")
+	b.sql("UPDATE comptes SET courriel = 'un@exemple.test', preuve = 'x' WHERE id = $1", compte)
 	b.attendu("compte vérifié", b.demander("POST", "/api/logs", pc, nil), 422)
 }
 
@@ -869,6 +872,8 @@ func TestMigrationDepuisV1(t *testing.T) {
 	contenu := []byte("EVTC" + combatEI(7, true, "2026-01-01 20:00:00 +00:00", 9000, "a.1"))
 	os.MkdirAll(filepath.Join(dossier, "logs"), 0o700)
 	os.WriteFile(filepath.Join(dossier, "logs", "a.evtc"), contenu, 0o600)
+	adminLog := []byte("EVTC" + jour(2, "Un.1111@"+guilde)) // sent with the admin token
+	os.WriteFile(filepath.Join(dossier, "logs", "b.evtc"), adminLog, 0o600)
 	for _, requete := range []string{
 		"CREATE TABLE migrations (version integer PRIMARY KEY, faite_le timestamptz NOT NULL DEFAULT now())", migrations[0], "INSERT INTO migrations (version) VALUES (1)",
 		"INSERT INTO comptes (gw2_id, nom, verifie_le) VALUES ('ID-1', 'Un.1111', now())",
@@ -880,14 +885,14 @@ func TestMigrationDepuisV1(t *testing.T) {
 			VALUES (7, 'Boss', 'down', true, false, 97, '2026-01-01 20:00:00+00', 9000, '[]', 'a.1', 1)`,
 		"INSERT INTO joueurs (combat_id, compte, personnage, specialisation, groupe) VALUES (1, 'a.1', 'P', 'Herald', 1)",
 		"INSERT INTO logs (sha256, chemin, taille, jeton_id, etat, combat_id) VALUES ('" + empreinte(string(contenu)) + "', 'logs/a.evtc', 1, 2, 'termine', 1)",
+		"INSERT INTO logs (sha256, chemin, taille, jeton_id) VALUES ('" + empreinte(string(adminLog)) + "', 'logs/b.evtc', 1, 1)",
 	} {
 		if _, err := c.Exec(ctx, requete); err != nil {
 			t.Fatalf("%v : %.60s", err, requete)
 		}
 	}
 	b := monterComptes(t, func(conf *Config) { conf.BD, conf.Donnees = adresse, dossier })
-	b.attendu("administration gardée", b.demander("GET", "/api/combats/1", "admin", nil), 200)
-	for _, j := range []string{"site", "pc"} {
+	for _, j := range []string{"admin", "site", "pc"} {
 		b.attendu("jeton révoqué "+j, b.demander("GET", "/api/logs/1", j, nil), "401 jeton")
 	}
 	site := b.joueur("id-1", "Un.1111", "un@exemple.test")
@@ -899,6 +904,12 @@ func TestMigrationDepuisV1(t *testing.T) {
 	b.attendu("ancien combat caché", b.demander("GET", "/api/combats/1", site, nil), "404 combat")
 	b.envoi(site, strings.TrimPrefix(string(contenu), "EVTC"), "200 1 true")
 	b.attendu("ancien combat visible", b.demander("GET", "/api/combats/1", site, nil), 200)
+
+	// The admin log is kept and converted, but belongs to no guild.
+	var kept string
+	b.base.QueryRow(ctx, "SELECT etat || ' ' || combat_id FROM logs WHERE jeton_id = 1").Scan(&kept)
+	b.attendu("admin log kept", kept, "termine 2")
+	b.attendu("admin log hidden", b.visibles(site, 2), "1")
 }
 
 // TestMigrationDepuisV2 : deux logs déjà attribués, reconvertis pour lire la

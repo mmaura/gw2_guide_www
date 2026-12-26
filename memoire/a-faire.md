@@ -5,7 +5,7 @@ Un lot = un agent neuf, environ 25 appels d'outils. Ne lire que la mémoire cit�
 Ordre, un seul lot à la fois (validé par le responsable le 26 décembre 2026) :
 
 1. Lot 15, choix de la méthode de traduction : **terminé**, résultat dans [conventions.md](conventions.md).
-2. Lots 1, 5 et 6 : suppressions, pour ne pas renommer du code qui va disparaître.
+2. Lots 5 et 6 : suppressions, pour ne pas renommer du code qui va disparaître.
 3. Lots 14 puis 16 : passage à l'anglais.
 4. Lots 17a à 17k : traduction.
 5. Lots 2, 3, 4, puis 7 à 11, écrits directement en anglais et traduisibles. Leurs noms français de fichiers, routes et champs se lisent alors dans la table du lot 16a. Tout texte va dans les deux catalogues ; une page citée vaut pour ses deux langues, captures comprises. Le lot 10 attend une réponse, sans retenir les autres.
@@ -27,22 +27,9 @@ Masquage d'un joueur : questions en tête du [lot 10](#lot-10-masquage-dun-joueu
 
 Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilisateur.md) s'appliquent en attendant.
 
-## Lot 1. Retrait de l'administration
-
-- **But** : plus de jeton ni d'envoi sans compte. Les tâches du serveur se font en ligne de commande.
-- **Lire** : [compte-utilisateur.md](compte-utilisateur.md), « Identité et sessions ».
-- **À retirer** : la commande `jeton creer` (`serveur/main.go:21`, `:46`, `:66`) ; le genre `admin` (`serveur/jetons.go:28`, `:37`) ; les cas `j.Compte == nil` (`serveur/acces.go:94`, `:131`, `:149`, `serveur/api.go:335`, `:400`, `serveur/details.go:543`).
-- **À garder** : `jeton lister`, `jeton revoquer`, `log relancer-echecs`, `compte detacher`.
-- **Migration** (à la fin de `serveur/base.go:36`) : révoquer les jetons `admin`. Garder leurs lignes, car `logs.jeton_id` les désigne, donc aussi la contrainte de genre. Leurs logs restent sans guilde, donc invisibles.
-- **Outils** : `serveur/local.sh:4` (aide) ; `serveur/bout-en-bout.sh:37` (`nouveau_jeton`, appelé en `:54` et `:97`) crée un jeton d'administration pour tout le test. Insérer plutôt par `sql` un compte vérifié, sa guilde et son jeton (empreinte : SHA-256 en hexadécimal, `serveur/base.go:254`), et régler `GUILDES`. Le contrôle « connexion fermée sans guilde » passe dans la partie `smtp`. Le compte détaché plus loin ne doit pas être celui qui envoie.
-- **Tests** : `serveur/serveur_test.go:100` fabrique le jeton d'administration de tous les tests (27 emplois de `b.jeton`) : le remplacer là par un compte vérifié membre d'une guilde admise. Voir aussi `serveur_test.go:341`, `comptes_test.go:292`, `profil_test.go:475`, `:487`, `:875-889`.
-- **Documentation** : `serveur/LISEZMOI.md:9`, `:24`, `:50`.
-- **Fini quand** : `grep -rni admin serveur` ne montre plus que les anciennes migrations, la nouvelle et le test de celle-ci ; un ancien jeton `admin` répond 401 après migration ; contrôles du serveur et `sh serveur/bout-en-bout.sh <log>` passent (sans log disponible, le dire).
-
 ## Lot 2. Lecture publique et noms masqués : serveur
 
 - **But** : lire les combats sans jeton, noms de compte masqués par le serveur ; envoi et gestion inchangés.
-- **Dépend de** : lot 1.
 - **Lire** : [compte-utilisateur.md](compte-utilisateur.md), « Lecture publique » et « Identité et sessions ».
 - **Fichiers** : `serveur/api.go:56-58` (routes), `:178` (`protege`), `:313` (`log`), `:354` (`combat`), `:394` (`combats`) ; `serveur/details.go:48` et `:380` (joueurs du détail), `:535` (`combatLisible`) ; `serveur/acces.go:38` (`combatVisible`), `:130` (`guildesLisibles`, encore utilisée par `classement.go:54` et `:98`).
 - **Jeton facultatif** : absent, périmé ou révoqué, il vaut « visiteur » et ne donne jamais 401 sur ces trois routes. Seule une session `mot_de_passe` voit les noms de compte ; une session par clé, retirée au lot 5, vaut « visiteur ».
@@ -80,7 +67,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 ## Lot 5. Retrait de la connexion par clé : serveur
 
 - **But** : la clé prouve un compte GW2 et ses guildes, sans ouvrir de session.
-- **Dépend de** : lot 1. Avancé avant les lots 2 à 4 : la page Historique demande alors une session par mot de passe, jusqu'au lot 4. **Enchaîner avec le lot 6** : entre les deux, le site ne peut plus créer de compte (sans effet, rien n'est déployé).
+- **Ordre** : avancé avant les lots 2 à 4 : la page Historique demande alors une session par mot de passe, jusqu'au lot 4. **Enchaîner avec le lot 6** : entre les deux, le site ne peut plus créer de compte (sans effet, rien n'est déployé).
 - **Lire** : [compte-utilisateur.md](compte-utilisateur.md), « Identité et sessions » et « API » ; [historique.md](historique.md), « Preuve du compte GW2 ».
 - **À retirer** : `POST /api/connexions` (`serveur/api.go:60`, `serveur/comptes.go:123`) ; le genre `cle` (`serveur/jetons.go:29`, `:43`, `serveur/profil.go:111`) ; la portée `lecture` et les accès `session` et `suivi` (`serveur/jetons.go:16-24`), qui se confondent alors avec `gestion` et `envoi`.
 - **À garder** : `POST /api/defis`, `prouver` (`serveur/comptes.go:69`), `serveur/gw2.go`, `POST /api/appartenance`, `enregistrerCompte` et `enregistrerGuildes`.
@@ -271,7 +258,7 @@ cargo test --locked
 ### Lot 16a. Table des noms, en local
 
 - **But** : tous les choix écrits avant la première nuit, et validés par le responsable.
-- **Dépend de** : lots 1, 5, 6 et 14.
+- **Dépend de** : lots 5, 6 et 14.
 - **Lire** : [conventions.md](conventions.md) ; [compte-utilisateur.md](compte-utilisateur.md), « API » ; [programme-pc.md](programme-pc.md), « Associer un PC ».
 - **À écrire** : `memoire/correspondances.md`, tableaux ancien nom → nouveau nom, avec le lot qui le change.
   - Codes d'erreur, y compris ceux à créer pour les réponses qui n'ont qu'un texte (`erreur()` dans `serveur/api.go`), et forme `{"code", "message"}`, message en anglais pour le diagnostic seulement.

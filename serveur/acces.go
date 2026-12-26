@@ -87,13 +87,8 @@ func etiqueter(ctx context.Context, tx pgx.Tx, log int64) error {
 	return nil
 }
 
-// noterEnvoi fige qui envoie un log et ses guildes à ce moment. Un jeton
-// d'administration n'a pas de compte : son log n'est à aucune guilde, tant
-// qu'un membre ne l'envoie pas aussi.
+// noterEnvoi fige qui envoie un log et ses guildes à ce moment.
 func (a *API) noterEnvoi(ctx context.Context, tx pgx.Tx, log int64, j Jeton) error {
-	if j.Compte == nil {
-		return nil
-	}
 	if _, err := tx.Exec(ctx, "SELECT 1 FROM logs WHERE id = $1 FOR UPDATE", log); err != nil {
 		return err
 	}
@@ -125,12 +120,8 @@ func (a *API) guildesDe(ctx context.Context, compte int64) (guildes []string, pr
 	return
 }
 
-// guildesLisibles rend les guildes dont ce jeton peut lire les combats. Un jeton
-// d'administration, sans compte, n'est pas limité : l'appelant le traite à part.
+// guildesLisibles rend les guildes dont ce jeton peut lire les combats.
 func (a *API) guildesLisibles(ctx context.Context, j Jeton) ([]string, error) {
-	if j.Compte == nil {
-		return nil, nil
-	}
 	guildes, prouveesLe, err := a.guildesDe(ctx, *j.Compte)
 	switch {
 	case err != nil:
@@ -146,9 +137,6 @@ func (a *API) guildesLisibles(ctx context.Context, j Jeton) ([]string, error) {
 // peutEnvoyer est contrôlé à chaque envoi. La date de la preuve n'y compte pas :
 // un PC continue d'envoyer même si son joueur ne passe pas par le site.
 func (a *API) peutEnvoyer(ctx context.Context, j Jeton) error {
-	if j.Compte == nil {
-		return nil
-	}
 	if !j.Verifie {
 		return errNonVerifie
 	}

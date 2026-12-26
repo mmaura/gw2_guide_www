@@ -329,10 +329,10 @@ func (a *API) log(w http.ResponseWriter, r *http.Request) {
 	}
 	var recu time.Time
 	err = a.base.QueryRow(r.Context(), `SELECT id, etat, recu_le, essais, erreur, combat_id FROM logs
-		WHERE id = $1 AND ($2 OR jeton_id = $3 OR $4 AND (
-			EXISTS (SELECT 1 FROM envois WHERE log_id = logs.id AND compte_id = $5)
-			OR EXISTS (SELECT 1 FROM combats WHERE combats.id = logs.combat_id AND `+combatVisible(6)+`)))`,
-		identifiant(r), j.Compte == nil, j.ID, j.duSite(), j.Compte, guildes).
+		WHERE id = $1 AND (jeton_id = $2 OR $3 AND (
+			EXISTS (SELECT 1 FROM envois WHERE log_id = logs.id AND compte_id = $4)
+			OR EXISTS (SELECT 1 FROM combats WHERE combats.id = logs.combat_id AND `+combatVisible(5)+`)))`,
+		identifiant(r), j.ID, j.duSite(), j.Compte, guildes).
 		Scan(&l.ID, &l.Etat, &recu, &l.Essais, &l.Erreur, &l.CombatID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		erreur(w, http.StatusNotFound, "log inconnu")
@@ -397,15 +397,13 @@ func (a *API) combats(w http.ResponseWriter, r *http.Request) {
 		erreur(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if j := jetonDe(r); j.Compte != nil {
-		guildes, err := a.guildesLisibles(r.Context(), j)
-		if err != nil {
-			a.echec(w, r, err)
-			return
-		}
-		args = append(args, guildes)
-		condition += " AND " + combatVisible(len(args))
+	guildes, err := a.guildesLisibles(r.Context(), jetonDe(r))
+	if err != nil {
+		a.echec(w, r, err)
+		return
 	}
+	args = append(args, guildes)
+	condition += " AND " + combatVisible(len(args))
 	var total int
 	if err := a.base.QueryRow(r.Context(), "SELECT count(*) FROM combats WHERE "+condition, args...).Scan(&total); err != nil {
 		a.interne(w, r, err)

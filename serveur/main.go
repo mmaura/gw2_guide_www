@@ -18,7 +18,6 @@ import (
 
 const aide = `Usage :
   historique servir                 lance le serveur
-  historique jeton creer <joueur>   crée un jeton sans compte ni fin, affiché une seule fois
   historique jeton lister
   historique jeton revoquer <id>
   historique log relancer-echecs    remet en file les logs en échec
@@ -43,7 +42,6 @@ func executer(args []string) error {
 	commande := mot(0) + " " + mot(1)
 	switch {
 	case mot(0) == "servir" && len(args) == 1:
-	case commande == "jeton creer" && len(args) == 3:
 	case commande == "jeton lister" && len(args) == 2:
 	case commande == "jeton revoquer" && len(args) == 3:
 	case commande == "log relancer-echecs" && len(args) == 2:
@@ -63,14 +61,6 @@ func executer(args []string) error {
 	defer base.Close()
 
 	switch commande {
-	case "jeton creer":
-		j, clair, err := creerJeton(ctx, base, "admin", nil, mot(2), 0)
-		if err != nil {
-			return err
-		}
-		fmt.Fprintf(os.Stderr, "Jeton n° %d, affiché une seule fois :\n", j.ID)
-		fmt.Println(clair)
-		return nil
 	case "jeton lister":
 		lignes, err := lister(ctx, base, func(l ligne) (s string, err error) {
 			var id int64

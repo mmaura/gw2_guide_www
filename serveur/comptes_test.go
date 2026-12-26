@@ -288,8 +288,6 @@ func TestAssociation(t *testing.T) {
 		c, _ = b.appel(m, chemin, "", nil)
 		b.attendu(route+" sans jeton", c, 401)
 	}
-	c, _ = b.appel("GET", "/api/jetons", b.jeton, nil)
-	b.attendu("jeton d'administration sans compte", c, 403)
 
 	// Liste et révocation : chacun les siens.
 	_, v = b.appel("GET", "/api/jetons", site, nil)

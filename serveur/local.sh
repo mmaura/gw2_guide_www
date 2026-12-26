@@ -1,7 +1,7 @@
 #!/bin/sh
 # Serveur d'historique en local, avec podman, joignable depuis ce PC seulement.
 #   sh serveur/local.sh construire | tester | lancer | arreter | journal
-#   sh serveur/local.sh jeton creer <joueur>   (toute commande d'administration)
+#   sh serveur/local.sh jeton lister           (ou jeton revoquer <id>, log relancer-echecs)
 #   sh serveur/local.sh compte detacher <nom>  (joueur sans adresse ni mot de passe)
 #   sh serveur/local.sh psql                   (console PostgreSQL)
 #   MAILS=essai sh serveur/local.sh lancer     (avec un faux serveur de mails, Mailpit)

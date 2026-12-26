@@ -539,8 +539,7 @@ func (a *API) combatLisible(ctx context.Context, j Jeton, id int64) (Combat, err
 	if err != nil {
 		return Combat{}, err
 	}
-	c, err := lireCombat(a.base.QueryRow(ctx, "SELECT "+colonnesCombat+" FROM combats WHERE id = $1 AND ($2 OR "+combatVisible(3)+")",
-		id, j.Compte == nil, guildes))
+	c, err := lireCombat(a.base.QueryRow(ctx, "SELECT "+colonnesCombat+" FROM combats WHERE id = $1 AND "+combatVisible(2), id, guildes))
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = errCombat
 	}

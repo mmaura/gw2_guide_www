@@ -71,7 +71,7 @@ func (c *Convertisseur) Nettoyer() error {
 // Tourner traite la file jusqu'à l'arrêt du serveur.
 func (c *Convertisseur) Tourner(ctx context.Context) {
 	// Relit la base de temps en temps : essais différés, baux expirés, logs
-	// reçus par un autre exemplaire ou relancés par l'administration.
+	// reçus par un autre exemplaire ou relancés en ligne de commande.
 	tic := time.NewTicker(5 * time.Second)
 	defer tic.Stop()
 	for ctx.Err() == nil {

@@ -34,7 +34,18 @@ demarrer() {
 		i=$((i + 1)); [ $i -lt 50 ] || { podman logs "$CONTENEUR"; exit 1; }; sleep 0.2
 	done
 }
-nouveau_jeton() { printf 'Authorization: Bearer %s\n' "$(local_ jeton creer Essai 2>/dev/null)" >"$tmp/entete"; }
+sql() { local_ psql -Atqc "$1"; }
+# Verified sender, member of the only allowed guild, with a site session (token 1).
+# Only the token hash goes through the command line.
+nouveau_jeton() {
+	token=gw2h_$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+	printf 'Authorization: Bearer %s\n' "$token" >"$tmp/entete"
+	sql "INSERT INTO comptes (gw2_id, nom, verifie_le, courriel, preuve) VALUES ('SENDER', 'Sender.5678', now(), 'sender@exemple.test', 'x');
+		INSERT INTO compte_guildes (compte_id, guilde_id) SELECT id, '$guild' FROM comptes WHERE gw2_id = 'SENDER';
+		INSERT INTO jetons (genre, compte_id, nom, portees, empreinte, expire_le)
+			SELECT 'mot_de_passe', id, 'Sender', '{lecture,envoi,gestion}', '$(printf %s "$token" | sha256sum | cut -d ' ' -f 1)', now() + interval '1 day'
+			FROM comptes WHERE gw2_id = 'SENDER'"
+}
 envoyer() { api --data-binary "@$1" -H 'Content-Type: application/octet-stream' "$api/logs"; }
 attendre() { # tous les logs de 1 à $1
 	k=1
@@ -47,9 +58,9 @@ attendre() { # tous les logs de 1 à $1
 	done
 }
 
-sql() { local_ psql -Atqc "$1"; }
-
+guild=AAAAAAAA-0000-0000-0000-000000000001 # fictive
 effacer
+export GUILDES="$guild"
 demarrer a
 nouveau_jeton
 controle "sans jeton : lecture" "$(code "$api/combats")" 401
@@ -75,7 +86,6 @@ controle "adresse d'instance absente des JSON" "$(find "$DONNEES_PC/json" -name 
 controle "jeton et mot de passe absents du journal" "$(podman logs "$CONTENEUR" 2>&1 | grep -cE 'gw2h_|postgres://' || true)" 0
 controle "mot de passe absent des variables du conteneur" "$(podman inspect "$CONTENEUR" "$CONTENEUR-bd" | grep -c 'postgres://historique' || true)" 0
 controle "PostgreSQL sans port ouvert" "$(podman port "$CONTENEUR-bd" | wc -l)" 0
-controle "connexion par le site fermée sans guilde" "$(code -X POST "$api/defis")" 403
 podman exec "$CONTENEUR" sh -c 'cat /sys/fs/cgroup/memory.peak' 2>/dev/null | awk '{printf "      mémoire maximale du conteneur : %d Mo\n", $1/1048576}'
 local_ jeton revoquer 1
 controle "jeton révoqué" "$(api -o /dev/null -w '%{http_code}' "$api/combats")" 401
@@ -84,10 +94,12 @@ effacer
 # Vrai serveur de mails, avec des valeurs fictives : réglages transmis, mot de passe caché.
 mdp=essai-$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')
 (
+	unset GUILDES
 	export SITE=https://exemple.test SMTP_HOTE=smtp.exemple.test SMTP_PORT=465 \
 		SMTP_EXPEDITEUR='Portail <robot@exemple.test>' SMTP_UTILISATEUR=robot SMTP_MDP="$mdp"
 	demarrer smtp
 )
+controle "connexion par le site fermée sans guilde" "$(code -X POST "$api/defis")" 403
 controle "réglages SMTP transmis" "$(podman exec "$CONTENEUR" printenv SITE SMTP_HOTE SMTP_PORT SMTP_UTILISATEUR | tr '\n' ' ')" "https://exemple.test smtp.exemple.test 465 robot "
 controle "mot de passe SMTP lisible par le serveur seul" "$(podman exec "$CONTENEUR" cat "/run/secrets/$CONTENEUR-mails-mdp")" "$mdp"
 controle "mot de passe SMTP absent du conteneur et du journal" "$( (podman inspect "$CONTENEUR"; podman logs "$CONTENEUR") 2>&1 | grep -cF "$mdp" || true)" 0

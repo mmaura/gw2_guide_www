@@ -67,11 +67,12 @@ func baseVide(t *testing.T) string {
 
 type banc struct {
 	*testing.T
-	config Config
-	base   *Base
-	file   *Convertisseur
-	api    http.Handler
-	jeton  string
+	config  Config
+	base    *Base
+	file    *Convertisseur
+	api     http.Handler
+	account int64  // verified, member of « guilde » only
+	jeton   string // its site session
 }
 
 // interne donne accès aux réglages de l'API sous test.
@@ -88,6 +89,7 @@ func monter(t *testing.T, regler func(*Config)) *banc {
 		Origines: []string{"https://permis.example"}, DelaiEI: 10 * time.Second, EssaisMax: 2,
 		TailleMax: 1 << 20, TailleMaxBrut: 1 << 20, EnvoisParMin: 100, Tolerance: 10 * time.Second,
 		Bail: time.Minute, BD: baseVide(t), DureeSite: time.Hour, DureeAppareil: 48 * time.Hour, DemandesParIP: 1000,
+		Guildes: []string{guilde},
 	}
 	if regler != nil {
 		regler(&c)
@@ -97,12 +99,19 @@ func monter(t *testing.T, regler func(*Config)) *banc {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { b.Close() })
-	_, jeton, err := creerJeton(context.Background(), b, "admin", nil, "Essai", 0)
+	var account int64
+	if err := b.QueryRow(context.Background(), `WITH c AS (
+			INSERT INTO comptes (gw2_id, nom, verifie_le, courriel, preuve)
+			VALUES ('BENCH', 'Bench.0000', now(), 'bench@exemple.test', 'x') RETURNING id)
+		INSERT INTO compte_guildes (compte_id, guilde_id) SELECT id, $1 FROM c RETURNING compte_id`, guilde).Scan(&account); err != nil {
+		t.Fatal(err)
+	}
+	_, jeton, err := creerJeton(context.Background(), b, "mot_de_passe", &account, "Bench", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f := nouveauConvertisseur(b, c)
-	return &banc{t, c, b, f, nouvelleAPI(b, c, f), jeton}
+	return &banc{t, c, b, f, nouvelleAPI(b, c, f), account, jeton}
 }
 
 func (b *banc) appel(methode, chemin, jeton string, corps []byte) (int, map[string]any) {
@@ -338,7 +347,7 @@ func TestLimiteDeDebit(t *testing.T) {
 	b.envoyer("2")
 	code, _ := b.appel("POST", "/api/logs", b.jeton, []byte("EVTC3"))
 	b.attendu("3e envoi", code, 429)
-	_, autre, _ := creerJeton(context.Background(), b.base, "admin", nil, "Autre", 0)
+	_, autre, _ := creerJeton(context.Background(), b.base, "appareil", &b.account, "Autre", time.Hour)
 	code, _ = b.appel("POST", "/api/logs", autre, []byte("EVTC3"))
 	b.attendu("autre jeton", code, 202)
 	l := limites{nombre: 60}

@@ -1,6 +1,6 @@
 # Compte utilisateur : contrat entre le site et le serveur
 
-**Ce fichier décrit la cible.** Comptes vérifiés, coffre et appareils sont en place, mais le code garde encore la lecture réservée à la guilde, la connexion par clé et les jetons d'administration ; il n'archive et ne masque rien. Lots 1 à 11 de [a-faire.md](a-faire.md).
+**Ce fichier décrit la cible.** Comptes vérifiés, coffre et appareils sont en place, mais le code garde encore la lecture réservée à la guilde et la connexion par clé ; il n'archive et ne masque rien. Lots 2 à 11 de [a-faire.md](a-faire.md).
 
 Clé API dans le navigateur et preuve par sous-clé : [compte-api.md](compte-api.md), [historique.md](historique.md).
 

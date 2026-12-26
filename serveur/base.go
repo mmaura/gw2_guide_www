@@ -164,6 +164,9 @@ DROP TABLE log_guildes;
 -- Une nouvelle conversion lit les guildes portées.
 UPDATE logs SET etat = 'en_attente', essais = 0, prochain_essai = now() WHERE etat = 'termine';
 UPDATE jetons SET expire_le = least(expire_le, now() + interval '30 days') WHERE genre = 'appareil' AND revoque_le IS NULL;
+`, `
+-- Admin tokens no longer exist. Rows stay, since logs.jeton_id refers to them.
+UPDATE jetons SET revoque_le = now() WHERE genre = 'admin' AND revoque_le IS NULL;
 `}
 
 type Base struct {

@@ -25,8 +25,7 @@ const (
 
 // Genres de jeton et leurs portées.
 var portees = map[string][]string{
-	"admin":        {envoi, lecture}, // créé en ligne de commande, sans compte ni limite de guilde
-	"cle":          {lecture},        // une clé volée ne donne ni les appareils, ni le profil
+	"cle":          {lecture}, // une clé volée ne donne ni les appareils, ni le profil
 	"mot_de_passe": {lecture, envoi, gestion},
 	"appareil":     {envoi},
 }
@@ -34,7 +33,7 @@ var portees = map[string][]string{
 type Jeton struct {
 	ID       int64
 	Genre    string
-	Compte   *int64 // nul pour un jeton d'administration, et pour lui seul
+	Compte   *int64 // never nil for an active token
 	Verifie  bool   // compte vérifié, relu à chaque demande
 	Portees  []string
 	ExpireLe *time.Time
@@ -56,17 +55,14 @@ type executeur interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }
 
-// creerJeton rend le jeton en clair, une seule fois. Durée nulle : sans fin.
+// creerJeton rend le jeton en clair, une seule fois.
 func creerJeton(ctx context.Context, e executeur, genre string, compte *int64, nom string, duree time.Duration) (j Jeton, clair string, err error) {
 	if nom == "" {
 		return j, "", errors.New("nom manquant")
 	}
 	clair = secret("gw2h_")
-	j = Jeton{Genre: genre, Compte: compte, Portees: portees[genre]}
-	if duree > 0 {
-		fin := time.Now().Add(duree)
-		j.ExpireLe = &fin
-	}
+	fin := time.Now().Add(duree)
+	j = Jeton{Genre: genre, Compte: compte, Portees: portees[genre], ExpireLe: &fin}
 	err = e.QueryRow(ctx, `INSERT INTO jetons (genre, compte_id, nom, portees, empreinte, expire_le)
 		VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
 		genre, compte, nom, j.Portees, empreinte(clair), j.ExpireLe).Scan(&j.ID)

@@ -1,0 +1,157 @@
+gw2_arcdps_loader {version} - version de test
+=============================================
+
+Ce programme envoie vos combats Guild Wars 2, enregistrés par arcdps, au site
+d'historique de raid. Il lit les fichiers d'arcdps sans les modifier.
+
+
+À SAVOIR AVANT DE COMMENCER
+---------------------------
+
+Ce qui est envoyé :
+- chaque combat enregistré par arcdps dans le dossier que vous choisissez,
+  tel quel. Il contient les noms de compte et de personnage de tout le groupe ;
+- le nom de votre PC, que vous pouvez changer au moment de l'associer.
+
+Ce qui est visible :
+- toute personne qui connaît l'adresse du site peut lire les combats envoyés,
+  avec les noms des personnages, même sans compte ;
+- les noms de compte sont montrés seulement aux joueurs connectés.
+
+Il n'est pas encore possible de retirer un combat, ni de remplacer un nom par
+« anon ». Rien ne s'efface tout seul, même si vous supprimez votre compte du
+site. Prévenez les joueurs de votre groupe avant d'envoyer leurs combats.
+
+Le programme n'est pas signé : Windows peut afficher un avertissement.
+Ne le lancez que si l'archive vient directement du responsable du site, et si
+sa somme SHA-256 est la même que celle qu'il vous a donnée. Pour la calculer,
+ouvrez un terminal dans le dossier de l'archive :
+- Windows (PowerShell) : Get-FileHash gw2_arcdps_loader-{version}-windows-x86_64.zip
+- Linux : sha256sum gw2_arcdps_loader-{version}-linux-x86_64.tar.gz
+Majuscules ou minuscules, peu importe. Si la somme est différente, ne lancez
+rien et prévenez le responsable.
+
+Ne désactivez jamais votre antivirus. S'il bloque le programme, arrêtez-vous là
+et prévenez le responsable.
+
+
+CE QU'IL FAUT
+-------------
+
+- Guild Wars 2 avec arcdps, réglé pour enregistrer les combats (« logs »).
+- Un PC 64 bits (x86-64) avec OpenGL :
+  - Windows 10 ou 11 ;
+  - ou Linux avec la glibc 2.35 ou plus récente : Ubuntu 22.04, Debian 12, ou
+    plus récent. La commande « ldd --version » donne la vôtre.
+- Une clé API Guild Wars 2 et une adresse mail, pour créer votre compte.
+
+Il n'y a pas de version pour Mac.
+
+
+1. CRÉER VOTRE COMPTE SUR LE SITE
+---------------------------------
+
+1. Ouvrez l'adresse que l'on vous a donnée, puis la page « Mon compte ».
+2. Enregistrez votre clé API, puis donnez votre adresse mail.
+3. Ouvrez le lien reçu par mail et choisissez un mot de passe.
+4. Connectez-vous avec cette adresse et ce mot de passe, sur le PC où vous jouez.
+
+
+2. LANCER LE PROGRAMME
+----------------------
+
+Sortez d'abord tout le dossier de l'archive et rangez-le là où il restera.
+
+Windows : double-cliquez sur gw2_arcdps_loader.exe.
+Linux : lancez gw2_arcdps_loader, depuis vos dossiers ou un terminal.
+
+Sa fenêtre s'ouvre.
+
+
+3. ASSOCIER VOTRE PC
+--------------------
+
+1. Laissez le programme ouvert. Sur le même PC, dans la page « Mon compte » du
+   site, allez à « Mes appareils » et cliquez sur « Associer ce PC », puis sur
+   « Continuer dans gw2_arcdps_loader ». Vous avez deux minutes.
+2. Dans la fenêtre du programme, vérifiez que le serveur est bien l'adresse que
+   l'on vous a donnée et que le compte est le vôtre. Cliquez sur « Associer ».
+3. Dans l'onglet « Réglages », cliquez sur « Choisir ce dossier » si vos combats
+   ont été trouvés, sinon sur « Parcourir... ». C'est en général :
+   Documents/Guild Wars 2/addons/arcdps/arcdps.cbtlogs
+4. Gardez « Seulement les prochains combats », puis cliquez sur « Surveiller ce
+   dossier ».
+
+L'accès du PC dure 30 jours, prolongés à chaque combat envoyé. Ensuite, il faut
+l'associer de nouveau.
+
+
+4. VÉRIFIER QU'UN COMBAT ARRIVE
+-------------------------------
+
+Terminez un combat enregistré par arcdps, puis ouvrez l'onglet « État ». Le
+combat apparaît dans « Derniers logs » : « En attente d'envoi », « Envoyé,
+conversion en cours », puis « Converti ». Il est alors dans la page
+« Historique » du site.
+
+L'icône, près de l'horloge :
+- flèche dorée : tout va bien ;
+- deux barres grises : en pause ;
+- point d'exclamation rouge : rien ne part, la fenêtre dit pourquoi.
+
+Si le site est arrêté, vos combats attendent sur votre PC et partent plus tard.
+
+
+RÉGLAGES
+--------
+
+Tout est dans l'onglet « Réglages ». « Lancer avec la session » démarre le
+programme avec votre PC ; c'est désactivé au départ.
+
+Les réglages, le suivi des combats et le journal sont dans ce dossier :
+- Windows : %AppData%\gw2_arcdps_loader
+- Linux : ~/.config/gw2_arcdps_loader
+En cas de problème, le responsable peut vous demander le fichier journal.txt.
+N'envoyez jamais le fichier « jeton » : il permet d'envoyer des combats en votre
+nom.
+
+
+ARRÊTER
+-------
+
+Fermer la fenêtre n'arrête pas le programme. Pour l'arrêter, choisissez
+« Quitter » dans le menu de l'icône, ou « Quitter le programme » dans l'onglet
+« Réglages ». Sans icône (bureau GNOME, par exemple), lancez de nouveau le
+programme pour revoir sa fenêtre.
+
+
+RETIRER L'ACCÈS D'UN PC
+-----------------------
+
+Sur le site, page « Mon compte », « Mes appareils » : cliquez sur « Révoquer ».
+Faites-le aussi pour un PC perdu ou vendu. « Dissocier ce PC », dans le
+programme, arrête les envois mais ne retire pas l'accès sur le site.
+
+
+DÉSINSTALLER COMPLÈTEMENT
+-------------------------
+
+1. Dans « Réglages », décochez « Lancer avec la session ».
+2. Cliquez sur « Quitter le programme ».
+3. Sur le site, révoquez ce PC (voir ci-dessus).
+4. Supprimez le dossier des réglages, indiqué plus haut, puis celui du programme.
+5. Windows seulement : il reste le nom du programme, inscrit pour ses
+   notifications. Pour l'effacer, dans un terminal :
+   reg delete "HKCU\Software\Classes\AppUserModelId\gw2_arcdps_loader" /f
+
+Vos fichiers arcdps restent en place. Les combats déjà envoyés restent sur le
+site.
+
+
+LICENCE
+-------
+
+Programme libre et non officiel, sans lien avec ArenaNet, © 2026 mmaura, sous
+licence AGPL version 3 (LICENSE.txt et NOTICE.txt).
+Code source : https://github.com/mmaura/gw2_guide_www
+Bibliothèques utilisées : LICENSES-THIRD-PARTY.txt et LICENSES-RUST.html.

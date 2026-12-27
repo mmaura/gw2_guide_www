@@ -3,13 +3,29 @@
 Tourne sur le PC du joueur, sous Windows ou Linux (version Mac à faire) : il surveille le dossier de logs d'arcdps et envoie chaque combat fini au [serveur d'historique](../serveur/LISEZMOI.md). Un seul fichier à lancer, écrit en Rust, avec une icône dans la zone de notification et ses propres fenêtres.
 
 ```bash
-sh gw2_arcdps_loader/construire.sh           # tests, puis dist/ : les deux exécutables et SHA256SUMS
+sh gw2_arcdps_loader/construire.sh           # tests, puis dist/ : exécutables, archives à donner et SHA256SUMS
 sh gw2_arcdps_loader/construire.sh tester
 sh gw2_arcdps_loader/construire.sh auditer   # failles connues et licences des bibliothèques
 sh gw2_arcdps_loader/construire.sh cargo …   # par exemple : cargo fmt, cargo update
 ```
 
 Il faut seulement `podman`. `dist/` n'est pas suivi par git ; `Cargo.lock` l'est. L'exécutable Linux demande la glibc 2.35 ou plus récente (Ubuntu 22.04, Debian 12) et OpenGL.
+
+## Archives à donner aux joueurs
+
+`dist/gw2_arcdps_loader-<version>-windows-x86_64.zip` et `…-linux-x86_64.tar.gz` contiennent l'exécutable, la notice du joueur (`LISEZ-MOI.txt`, écrite dans `packaging/notice.fr.txt`), la licence du projet et celles des bibliothèques. Donner la somme de l'archive, lue dans `dist/SHA256SUMS`, par un autre moyen que l'archive.
+
+`packaging/package.py` fabrique les archives dans l'image de construction, sans outil de plus. La liste des bibliothèques vient de `Cargo.lock`, et leurs textes de licence des sources téléchargées par `cargo`, polices comprises ; s'y ajoutent ceux de Rust et de MinGW. Une bibliothèque publiée sans texte est utilisée sous Apache-2.0 si elle le permet, et citée à la construction ; sinon, la construction échoue.
+
+Licence AGPL : le code source exact de la version donnée doit être public. Le pousser sur GitHub avant de donner une archive.
+
+## Construction sur GitHub
+
+`.github/workflows/loader.yml` lance le même `construire.sh` sur GitHub à chaque push sur `dev` ou `main` et à chaque pull request qui touche `gw2_arcdps_loader/`, `LICENSE`, `NOTICE.md` ou ce fichier. Pour le lancer à la main : onglet « Actions », « Loader », « Run workflow » (bouton visible une fois le fichier sur `main`).
+
+Les deux archives et `SHA256SUMS` sont en bas de la page de l'exécution, dans « Artifacts », pendant 30 jours ; il faut être connecté à GitHub pour les télécharger. Rien d'autre n'est publié. `SHA256SUMS` cite aussi les exécutables seuls : vérifier avec `sha256sum -c --ignore-missing SHA256SUMS`.
+
+`auditer` tourne à part : s'il échoue, les archives restent disponibles. Sans cache, tout est recompilé à chaque fois.
 
 ## Utilisation
 

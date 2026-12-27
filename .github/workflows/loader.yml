@@ -1,0 +1,69 @@
+# Builds gw2_arcdps_loader for Windows and Linux with the same script as on a developer's PC.
+# Nothing is published: the files are only attached to the workflow run.
+name: Loader
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev, main]
+    paths: &paths
+      - gw2_arcdps_loader/**
+      - LICENSE
+      - NOTICE.md
+      - .github/workflows/loader.yml
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test, build and package
+        run: sh gw2_arcdps_loader/construire.sh
+      # One step per file, so that any missing file fails the run.
+      # Without "archive: false", the player archives would be zipped a second time.
+      - name: Upload the Windows archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: gw2_arcdps_loader/dist/gw2_arcdps_loader-*-windows-x86_64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload the Linux archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: gw2_arcdps_loader/dist/gw2_arcdps_loader-*-linux-x86_64.tar.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload the checksums
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: gw2_arcdps_loader/dist/SHA256SUMS
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+  # Separate job: a newly published vulnerability must not hold back the programs.
+  audit:
+    name: Audit dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check known vulnerabilities and licences
+        run: sh gw2_arcdps_loader/construire.sh auditer

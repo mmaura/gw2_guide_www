@@ -679,6 +679,33 @@ fn association() {
     assert!(!e.app.fichier("jeton").exists() && e.app.verrou().etat.serveur.is_empty());
 }
 
+/// Site and API on the same https origin: the address is kept as is, and the code only leaves over TLS.
+#[test]
+fn pairing_with_https_origin() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let origin = format!("https://{}", listener.local_addr().unwrap());
+    let (first_bytes, received) = channel();
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let mut buffer = [0; 4096];
+        let n = std::io::Read::read(&mut stream, &mut buffer).unwrap();
+        first_bytes.send(buffer[..n].to_vec()).unwrap();
+    });
+    let e = essai();
+    // As sent by the browser from an https page.
+    let headers = format!("{HOTE}Referer: {origin}/\r\nSec-Fetch-Site: cross-site\r\nSec-Fetch-Mode: navigate\r\nSec-Fetch-Dest: document\r\n");
+    assert_eq!(demander(&e.app, &lien(&origin, "code-secret"), &headers).0, 303);
+    assert!(matches!(e.ordres.try_recv(), Ok(Ordre::Ouvrir)));
+    assert_eq!(e.app.verrou().demande.as_ref().unwrap().serveur, origin);
+    let hello = received.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(hello[0], 0x16, "TLS handshake expected");
+    assert!(!hello.windows(11).any(|w| w == b"code-secret"));
+    attendre_apercu(&e);
+    assert!(matches!(avancement(&e), Some(Avancement::Erreur(_))), "no answer over TLS: nothing to confirm");
+    assert!(e.app.verrou().jeton.is_empty());
+}
+
 #[test]
 fn port_local() {
     let e = essai();

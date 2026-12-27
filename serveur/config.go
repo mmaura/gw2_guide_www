@@ -106,6 +106,15 @@ func lireConfig() (Config, error) {
 	for _, o := range liste("ALLOWED_ORIGINS") {
 		c.Origines = append(c.Origines, strings.TrimSuffix(o, "/"))
 	}
+	// The site calls the API from its own address: SITE_URL is enough for it.
+	if site := os.Getenv("SITE_URL"); len(c.Origines) == 0 && site != "" {
+		origin, err := siteOrigin(site)
+		if err != nil {
+			erreur = err
+		} else {
+			c.Origines = []string{origin}
+		}
+	}
 	for _, p := range liste("TRUSTED_PROXIES") {
 		reseau, err := netip.ParsePrefix(p)
 		if err != nil {

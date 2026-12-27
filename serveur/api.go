@@ -145,6 +145,7 @@ func (a *API) commun(suite http.Handler) http.Handler {
 		h := w.Header()
 		h.Set("Cache-Control", "no-store")
 		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Robots-Tag", "noindex") // fights hold character names
 		h.Add("Vary", "Origin")
 		origine := r.Header.Get("Origin")
 		permise := origine != "" && slices.Contains(a.config.Origines, origine)

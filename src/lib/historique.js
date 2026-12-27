@@ -71,6 +71,10 @@ export function expliquer({ code, retryAfter }) {
   return code && typeof code === "string" ? UNKNOWN_ERROR : MESSAGES_HISTORIQUE.server_unreachable;
 }
 
+// Address of the server without a final "/". PUBLIC_API can be "/", the origin of the page;
+// the PC program, which receives this address, only takes an absolute one.
+export const absoluteApi = (api, origin) => new URL(api, origin).href.replace(/\/$/, "");
+
 export function creerHistorique({ api, fetch, magasin, compte, portProgramme, maintenant = Date.now, delai = 20e3 }) {
   async function appeler(methode, chemin, { corps, jeton } = {}) {
     let r, v;

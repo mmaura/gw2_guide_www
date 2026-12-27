@@ -5,13 +5,14 @@
 - Trois fonctions principales : guides PVE (en cours), Activity mentor (à venir), historique et statistiques de raid (en cours).
 - Chacune s'appelle de manière autonome, par sa route et avec des paramètres.
 - Ajouter une fonction principale doit être facile.
-- Le pod K3S existant ne sert que du statique. **Il devra être adapté pour exécuter aussi le code côté serveur** (serveur d'historique, voir [historique.md](historique.md)).
+- **Déploiement** (27 décembre 2026) : l'adresse du site vient d'une variable d'environnement. Les manifestes K3S ne sont pas à notre charge : nous donnons les images et toutes les informations utiles, dans [DEPLOIEMENT.md](../DEPLOIEMENT.md).
+- Une version de test avec l'historique, pour quelques amis, avant la version complète.
 - Le site s'intègre facilement en iframe, probablement sur `https://vote-guilde.uberjoe01.workers.dev`. Apparence et réglages : [THEME-GUILDE.md](../THEME-GUILDE.md).
 
 ## Faits vérifiés (25 décembre 2026)
 
 - Le site hôte envoie `frame-ancestors 'self'` sans `frame-src` : cela limite qui peut l'afficher, lui, et ne l'empêche pas d'afficher notre iframe.
-- Hébergement prévu : cluster K3S du responsable du projet, donc en-têtes libres. **Le serveur web ou l'ingress devra envoyer**, sans `X-Frame-Options` :
+- Hébergement prévu : cluster K3S du responsable du projet. L'image du site envoie, sans `X-Frame-Options` (hôtes réglables par `IFRAME_HOSTS`) :
   `Content-Security-Policy: frame-ancestors 'self' https://vote-guilde.uberjoe01.workers.dev`
 
 ## Recommandations (non validées)
@@ -34,15 +35,18 @@ Astro 7, site statique. Commandes :
 | `npm run verifier-succes` | compare les succès des `donnees.json` à l'API officielle, hors génération |
 | `npm run maitrises` | met à jour `src/data/maitrises.json` depuis l'API, hors génération |
 | `npm test` | teste les modules de compte, de session, de chiffrement et de rendu des combats |
-| `PUBLIC_API=https://… npm run build` | génère le site avec la fonction Historique et les comptes ouverts ; sans la variable, elle reste « à venir » |
+| `PUBLIC_API=/ npm run build` | génère le site avec l'historique et les comptes ouverts, API à la même adresse que la page ; `https://…` : API ailleurs ; sans la variable, historique « à venir » |
+| `podman build -t gw2-site .` | image du site, guides compris, avec `PUBLIC_API=/` |
 | `npm run build` | génère `dist/`, puis contrôle liens et ancres (`scripts/verifier.mjs`) |
 
+- **Une seule adresse publique** (choisi par nous, à valider) : `/api/` va au serveur d'historique, le reste au site. L'image du site ne contient donc aucune adresse ; le navigateur déduit celle de l'API de la page (`absoluteApi`, `src/lib/historique.js`), absolue pour le programme du PC. Côté serveur, `SITE_URL` suffit : `ALLOWED_ORIGINS` vide prend son origine.
+- **Image du site** : `Containerfile`, `deploy/` (nginx) et `.containerignore`, liste de ce qui est admis : un nouveau dossier utile à la génération doit y être ajouté. `tests/deploy.test.mjs` contrôle que les hôtes d'iframe sont les mêmes que dans `src/config.js`.
 - **Ajouter une fonction** : une entrée dans `src/fonctions.js` (accueil et menu en dépendent), ses pages dans `src/pages/<id>/`, ses textes dans `src/pages/recherche.json.js`.
 - **Recherche** : champ présent sur chaque page (`src/components/Recherche.astro`), résultats en surimpression, pas de page dédiée. `?q=…` sur n'importe quelle page lance la recherche. En iframe, une page courte s'agrandit tant que le panneau est ouvert.
 - **Compte du joueur** : clé API et succès, dans le socle commun (`src/lib/compte.js`, `src/components/Compte.astro`), voir [compte-api.md](compte-api.md). `#cle=…` est accepté sur n'importe quelle page. La page `/compte/` fait partie du socle, pas du registre des fonctions ; `#lien=…` (mail) n'agit que là, mais il est retiré de l'adresse partout.
 - **Panneaux en surimpression** : passer par `src/lib/panneaux.js`, qui agrandit une page courte en iframe.
 - **Illustrations** : `src/lib/illustrations.js` choisit les images d'après leur nom (`banniere-*`, `vignette-<boss>*`, puis `portrait-*`, `capture-*`) et `sharp` les réduit en WebP sous `/illustrations/`. Sans image, la page garde un titre simple et la carte affiche l'initiale du boss.
-- **Iframe** : hôtes autorisés dans `src/config.js`, à garder identiques à l'en-tête du serveur. En iframe, l'en-tête du site est masqué ; restent le fil d'Ariane et les crédits.
+- **Iframe** : hôtes autorisés dans `src/config.js`, à garder identiques à `IFRAME_HOSTS` de l'image du site. En iframe, l'en-tête du site est masqué ; restent le fil d'Ariane et les crédits.
 - **Styles** : `theme.css` reprend `THEME-GUILDE.md`, `site.css` le complète, `impression.css` sert au papier et au PDF.
 - **Barre visible en iframe** : `position: sticky` n'y suit pas le défilement de l'hôte ; passer par `src/lib/barre-visible.js`.
 - **Hauteur d'iframe** : le code fourni à l'hôte plafonne à 10 000 px, trop peu. Le relever à 30 000 chez lui (maximum mesuré : environ 21 600 px à 320 px de large, 15 500 px à 880 px).

@@ -31,6 +31,7 @@ Ne lire que le fichier utile, sans l'importer ici.
 | Recherche, PDF, impression, licence, droits | [memoire/recherche-pdf-licence.md](memoire/recherche-pdf-licence.md) |
 | Écrire du code : langue des noms, variables d'environnement, textes traduisibles | [memoire/conventions.md](memoire/conventions.md) |
 | Ancien nom français → nom anglais (lot 16) | [memoire/correspondances.md](memoire/correspondances.md) |
+| Mettre en ligne : images, variables, proxy, sauvegardes | [DEPLOIEMENT.md](DEPLOIEMENT.md) |
 | Couleurs, composants, réglages de l'iframe | [THEME-GUILDE.md](THEME-GUILDE.md) |
 
 ## Méthode de travail
@@ -71,11 +72,12 @@ Ne lire que le fichier utile, sans l'importer ici.
 - Les pages `statut.md` ne sont pas publiées et leurs liens sont retirés.
 - Règles de la clé API, licence (`LICENSE` et `NOTICE.md`) : voir `memoire/compte-api.md` et `memoire/recherche-pdf-licence.md`.
 - **Générateur** : Astro (libre, licence MIT), choix délégué par le responsable du projet.
-- **Hébergement** : plus tard, sur le cluster K3S du responsable du projet. Voir `memoire/architecture.md`.
+- **Hébergement** : cluster K3S du responsable du projet, **qui écrit les manifestes**. Nous fournissons les images et [DEPLOIEMENT.md](DEPLOIEMENT.md), jamais de manifeste. Adresse du site : variable d'environnement (`SITE_URL`), jamais dans le code ni dans l'image (27 décembre 2026).
+- **Version de test** avec l'historique, pour quelques amis, avant les lots restants (27 décembre 2026) : limites dans `DEPLOIEMENT.md`.
 
 ## À décider avec le responsable du projet
 
 - Ouverture à toutes les guildes (conservation) : « À trancher » dans `memoire/compte-utilisateur.md`.
 - Rencontres PVE : « À trancher » dans `memoire/rencontres.md`.
 - Contenu de la signature des PDF.
-- Relance de la génération sur K3S : le workflow GitHub Actions prévu dans `memoire/guides.md` est à revoir.
+- Relance de la génération des guides : qui reconstruit l'image du site, et quand (`memoire/guides.md`).

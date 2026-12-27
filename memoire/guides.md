@@ -27,7 +27,7 @@ GUIDES_DIR=../gw2_guides npm run dev
 
 ### Mise à jour du site publié
 
-Décision du 25 décembre 2026 : un push dans `gw2_guides` ne relance pas la génération. La génération du site se lance donc (workflow GitHub Actions prévu, pas encore écrit, à revoir pour K3S) :
+Décision du 25 décembre 2026 : un push dans `gw2_guides` ne relance pas la génération. La génération du site se lance donc en construisant l'image du site ([DEPLOIEMENT.md](../DEPLOIEMENT.md)). Lancement automatique prévu, pas encore écrit : workflow GitHub Actions, ou tâche de celui qui déploie :
 
 - **chaque nuit** (`schedule`) ;
 - **à la main** (`workflow_dispatch`) ;

@@ -1,0 +1,24 @@
+# Names under /_astro/ change with their content; the others keep theirs, so browsers ask again.
+map $uri $cache_control {
+    default                          "no-cache";
+    ~^/_astro/                       "public, max-age=31536000, immutable";
+    ~^/(fichiers|illustrations|icons)/ "public, max-age=3600";
+}
+
+server {
+    listen 8080;
+    root /srv/site;
+    # The public address is known by the proxy only.
+    absolute_redirect off;
+
+    # No X-Frame-Options: it cannot name another site, and would block the iframe.
+    add_header Content-Security-Policy "frame-ancestors 'self' ${IFRAME_HOSTS}" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Cache-Control $cache_control always;
+
+    # A folder without a page answers 404 as well, instead of 403.
+    error_page 403 404 =404 /404.html;
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}

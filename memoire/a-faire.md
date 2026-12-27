@@ -26,17 +26,17 @@ Contrôles communs :
 
 Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilisateur.md) s'appliquent en attendant.
 
-## Lot 3. Protection : débit, cache, moteurs de recherche
+## Lot 3. Protection : débit et cache
 
-- **But** : éviter qu'un visiteur ne bloque les autres, et garder les combats hors des moteurs de recherche.
+- **But** : éviter qu'un visiteur ne bloque les autres.
 - **Dépend de** : lot 2.
 - **Lire** : [compte-utilisateur.md](compte-utilisateur.md), « Lecture publique ».
 - **Débit** : nouvelle limite par adresse sur les trois routes de combats, séparée de `limiteIP` (20 par minute, partagée avec la connexion) : `serveur/debit.go:74`, `serveur/api.go:32` et `:45`, `serveur/config.go:84`. Valeur choisie pendant le lot, réglable par variable d'environnement.
 - **Cache** : `/details` relit le JSON à chaque appel, un à la fois (`serveur/details.go:588`). Garder en mémoire le détail complet, en nombre ou taille limités, et masquer une **copie** à chaque réponse. Si la réponse compressée est gardée, une entrée par version (avec ou sans noms). Contrôler la visibilité du combat avant de lire le cache ; un log reconverti ou un nouveau log principal doit donner une nouvelle entrée.
 - **Réponses** : garder `Cache-Control: no-store` (`serveur/api.go:145`), sinon un cache extérieur mélangerait les deux versions.
-- **Moteurs de recherche** : `<meta name="robots" content="noindex">` dans le HTML de `/historique/`, par une option de `src/layouts/Base.astro:16`. Pas de blocage par `robots.txt` : le moteur ne lirait pas `noindex`. En-tête `X-Robots-Tag: noindex` sur l'API.
+- **Moteurs de recherche** : `noindex` déjà en place sur `/historique/` (option `noindex` de `src/layouts/Base.astro`) et sur l'API. Reste la future page anglaise : `/en/history/` doit l'avoir aussi.
 - **Documentation** : `serveur/LISEZMOI.md` (variables), valeurs choisies dans [rendu-combats.md](rendu-combats.md).
-- **Fini quand** : tests du 429 avec `Retry-After`, de la connexion non touchée par cette limite, et des deux versions lues à la suite dans les deux sens ; `noindex` présent sur `/historique/` et `/en/history/` seulement ; contrôles du serveur et du site passent.
+- **Fini quand** : tests du 429 avec `Retry-After`, de la connexion non touchée par cette limite, et des deux versions lues à la suite dans les deux sens ; contrôles du serveur et du site passent.
 
 ## Lot 4. Lecture publique : site
 
@@ -505,6 +505,6 @@ Règles communes : fichiers désignés par leur nom actuel, le nouveau se lit da
 - Relancer `serveur/bout-en-bout.sh` avec un log de raid et un log CM, dès qu'il y en aura (testés le 27 décembre 2026 : une fractale et des strikes, réussites et échecs). La preuve d'un compte GW2 par une vraie clé n'est pas couverte par le script.
 - Valider la page de rendu d'un combat et les points « à valider » de [historique.md](historique.md), [programme-pc.md](programme-pc.md) et [rendu-combats.md](rendu-combats.md).
 - Sessions et bilan par boss (tries avant le down, meilleur temps, meilleur try) : proposés, ni validés ni commencés. **Recommandé** : les fusionner avec les rencontres PVE.
-- Déploiement sur K3S, après les lots 10 et 11 (recommandé) : secret `ACCOUNT_HASH_SECRET_FILE`, sauvegardé à part de la base, PostgreSQL, volume persistant, sauvegardes de la base et des fichiers (échéance à fixer), vrai serveur de mails (`SMTP_*`), `TRUSTED_PROXIES` réglé, sinon tous les visiteurs partagent la même limite de débit.
+- Mise en ligne : installation et manifestes faits par le responsable, d'après [DEPLOIEMENT.md](../DEPLOIEMENT.md). Une version de test pour quelques amis peut précéder les lots restants ; l'ouverture à tous, après les lots 10 et 11 (recommandé). À vérifier alors : ce que ce document marque « non vérifié », et l'échéance des sauvegardes.
 - Tableau de bord du joueur : [compte-api.md](compte-api.md).
 - Mise à disposition du programme du PC : [programme-pc.md](programme-pc.md), « Reste à faire ».

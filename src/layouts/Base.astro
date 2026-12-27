@@ -8,7 +8,7 @@ import Recherche from "../components/Recherche.astro";
 import { HOTES_IFRAME, NOM_SITE } from "../config.js";
 import { fonctionsDisponibles } from "../fonctions.js";
 
-const { titre, description, motsCles, credits = true } = Astro.props;
+const { titre, description, motsCles, credits = true, noindex = false } = Astro.props;
 ---
 <!doctype html>
 <html lang="fr">
@@ -19,6 +19,7 @@ const { titre, description, motsCles, credits = true } = Astro.props;
     {description && <meta name="description" content={description}>}
     {motsCles && <meta name="keywords" content={motsCles}>}
     <meta name="author" content="mmaura">
+    {noindex && <meta name="robots" content="noindex">}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <script is:inline>
       // Avant tout le reste : une clé (« #cle=… ») ou un lien reçu par mail (« #lien=… ») quitte

@@ -35,6 +35,18 @@ type ConfigSMTP struct {
 	racines     *x509.CertPool // nulles : celles du système
 }
 
+// siteOrigin checks SITE_URL and returns its origin, written as browsers do:
+// in lower case, without the default port.
+func siteOrigin(site string) (string, error) {
+	u, err := url.Parse(site)
+	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
+		u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1")) {
+		return "", errors.New("SITE_URL : adresse https du site attendue, comme https://gw2.example.org")
+	}
+	host := strings.ToLower(u.Host)
+	return u.Scheme + "://" + strings.TrimSuffix(host, map[string]string{"https": ":443", "http": ":80"}[u.Scheme]), nil
+}
+
 func lireConfigSMTP(port int) (c ConfigSMTP, err error) {
 	c = ConfigSMTP{Site: strings.TrimRight(os.Getenv("SITE_URL"), "/"), Hote: os.Getenv("SMTP_HOST"), Port: port,
 		Utilisateur: os.Getenv("SMTP_USER"), MDP: os.Getenv("SMTP_PASSWORD"),
@@ -42,9 +54,8 @@ func lireConfigSMTP(port int) (c ConfigSMTP, err error) {
 	if c.Hote == "" {
 		return
 	}
-	u, errSite := url.Parse(c.Site)
-	if errSite != nil || u.Host == "" || u.RawQuery != "" || u.Fragment != "" || u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1")) {
-		return c, errors.New("SITE_URL : adresse https du site attendue pour envoyer des mails")
+	if _, err = siteOrigin(c.Site); err != nil {
+		return c, err
 	}
 	if c.Expediteur, err = mail.ParseAddress(os.Getenv("SMTP_FROM")); err != nil {
 		return c, errors.New("SMTP_FROM : adresse mail attendue")

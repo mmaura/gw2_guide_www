@@ -7,7 +7,7 @@ import "../../styles/combats.css";
 // Boss des guides : nom français, instance et fiche, par identifiant de combat.
 const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.donnees.boss_ids ?? []).map((id: number) => [id, rencontre(p)])));
 ---
-<Base titre="Historique" description="Historique des combats des joueurs, à partir des logs arcdps.">
+<Base titre="Historique" description="Historique des combats des joueurs, à partir des logs arcdps." noindex>
   <section class="card">
     <h1 id="h-titre">Historique des combats</h1>
     {HISTORIQUE_API ? (

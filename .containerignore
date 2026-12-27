@@ -1,0 +1,10 @@
+# Only what the site build needs: anything new stays out unless listed here.
+*
+!package.json
+!package-lock.json
+!astro.config.mjs
+!public
+!scripts
+!src
+!deploy
+**/.env*

@@ -20,6 +20,10 @@ npm test          # lance les tests
 
 `gw2_arcdps_loader/` est le programme du PC qui envoie ces logs, pour Windows et Linux (version Mac à faire). Voir [gw2_arcdps_loader/LISEZMOI.md](gw2_arcdps_loader/LISEZMOI.md).
 
+## Mise en ligne
+
+Images, variables et exigences du proxy : [DEPLOIEMENT.md](DEPLOIEMENT.md).
+
 ## Clé API et compte
 
 Le site s'utilise sans créer de compte. La clé API reste dans le navigateur du joueur et n'est envoyée qu'à l'API officielle, `api.guildwars2.com`. Le serveur d'historique reçoit une sous-clé temporaire, limitée aux informations générales du compte.

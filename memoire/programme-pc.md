@@ -49,7 +49,7 @@ Codé et testé.
 - **503 sans `Retry-After`, serveur muet** : nouvel essai de 5 secondes à 10 minutes plus tard, comme avant.
 - **403 `account_blocked`** : jeton effacé, `blocked` gardé dans `etat.json`, une notification, plus aucune demande. Les logs restent en attente. Reprise : débloquer le compte, puis associer de nouveau le PC.
 - **409 `device_limit_reached`** : la fenêtre dit de révoquer un PC dans « Mes appareils ».
-- **`Expect: 100-continue`** à chaque envoi : le serveur refuse avant de lire le corps (compte bloqué, jeton refusé, disque plein). Vérifié avec un serveur Go et un fichier de 20 Mo : sans cet en-tête, la liaison se coupe et le refus n'est jamais lu ; avec, il l'est à chaque fois. Sans réponse en 3 secondes, le log part quand même. **À vérifier au déploiement** : que le proxy de K3S transmette cet en-tête.
+- **`Expect: 100-continue`** à chaque envoi : le serveur refuse avant de lire le corps (compte bloqué, jeton refusé, disque plein). Vérifié avec un serveur Go et un fichier de 20 Mo : sans cet en-tête, la liaison se coupe et le refus n'est jamais lu ; avec, il l'est à chaque fois. Sans réponse en 3 secondes, le log part quand même. À travers nginx, vérifié avec `curl` ([DEPLOIEMENT.md](../DEPLOIEMENT.md)). **À vérifier au déploiement** : le proxy de K3S.
 
 ## Vérifié (25 décembre 2026)
 
@@ -66,9 +66,11 @@ Codé et testé.
 - Mac : si et comment arcdps y fonctionne, et où il écrit ses logs. Non vérifié ; à établir avant de commencer la version Mac.
 - Le programme pendant une vraie partie, avec arcdps qui écrit.
 - Une association avec le client Rust depuis un vrai navigateur.
-- Le passage d'un site en `https` vers `http://127.0.0.1:28787`, dans Firefox, Chrome et Safari : essayé seulement depuis `http://localhost`.
+- Le passage d'un site en `https` vers `http://127.0.0.1:28787`, dans Firefox, Chrome et Safari : essayé seulement depuis `http://localhost`. Testé dans le code seulement : un lien d'association avec une adresse `https` est accepté, et le code ne part que chiffré ; pas d'échange complet avec un certificat reconnu.
 
 ## Reste à faire
 
 - Version Mac : un module `macos` dans `src/systeme/` (réglages, notification, jeton, dossier des logs, démarrage automatique) et dans `src/icone/`, une cible dans `construire.sh` et `deny.toml`, puis la notice de `/compte/`, qui dit qu'il n'en existe pas.
-- Mise à disposition du programme (téléchargement, licences des bibliothèques jointes, signature Windows, mises à jour). Le programme ne peut pas révoquer lui-même son jeton : le joueur le fait sur le site.
+- Mise à disposition publique : page de téléchargement, signature Windows, mises à jour. Les archives à donner à la main, avec notice et licences, existent depuis le 27 décembre 2026 (`construire.sh`). Le programme ne peut pas révoquer lui-même son jeton : le joueur le fait sur le site.
+- Installation sous Linux, **demandée pour plus tard** (27 décembre 2026) : joindre à l'archive une icône, un fichier `.desktop` et un `install.sh` sans droits d'administrateur, qui copie le tout dans `~/.local` et sait aussi désinstaller (recommandé). Fichiers dans `packaging/`, ajoutés par `package.py`. À vérifier : entrée du menu, et démarrage automatique, qui inscrit le chemin du programme lancé : s'il était déjà activé depuis un autre dossier, il faut le mettre à jour. Textes affichés traduisibles.
+- **Pas d'AppImage** (décidé le 27 décembre 2026) : le programme est déjà un seul fichier presque sans dépendance, la glibc 2.35 resterait nécessaire, et le démarrage automatique inscrirait un chemin temporaire. À revoir avec une page de téléchargement publique.

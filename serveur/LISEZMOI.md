@@ -105,8 +105,8 @@ curl -H "Authorization: Bearer $JETON" --data-binary @combat.zevtc http://127.0.
 | `REQUESTS_PER_MINUTE` | 20 | demandes par minute et par adresse IP, pour les routes sans jeton et les codes d'association |
 | `TRUSTED_PROXIES` | aucun | réseaux des proxys dont `X-Forwarded-For` est cru, comme `10.42.0.0/16` |
 | `GW2_API_URL` | `https://api.guildwars2.com` | remplaçable pour les tests |
-| `ALLOWED_ORIGINS` | aucune | sites autorisés à appeler l'API (CORS), séparés par des virgules |
-| `SITE_URL` | | adresse `https` du site, pour les liens des mails |
+| `ALLOWED_ORIGINS` | origine de `SITE_URL` | sites autorisés à appeler l'API (CORS), séparés par des virgules |
+| `SITE_URL` | | adresse `https` du site (`http` pour ce PC seulement), pour les liens des mails et, sans `ALLOWED_ORIGINS`, le site autorisé |
 | `SMTP_HOST` | | serveur de mails ; vide, les comptes vérifiés ne peuvent pas être créés, le reste fonctionne |
 | `SMTP_PORT` | 587 | 465 : TLS direct ; sinon STARTTLS, obligatoire |
 | `SMTP_FROM` | | `Nom <adresse>` ou adresse |

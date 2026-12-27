@@ -15,7 +15,7 @@ Lecture publique et masquage des noms de compte codés dans le serveur ; « anon
 - Base **PostgreSQL**, à cause du volume de données attendu.
 - Jetons créés **par le site** seulement, pour un compte vérifié. L'identifiant unique est interne : [compte-utilisateur.md](compte-utilisateur.md).
 - Systèmes des joueurs : [programme-pc.md](programme-pc.md). Pour le moment, seulement des logs de fractales.
-- Adapter le pod K3S existant : voir [architecture.md](architecture.md).
+- Mise en ligne : [DEPLOIEMENT.md](../DEPLOIEMENT.md).
 
 ## Choisi par nous
 

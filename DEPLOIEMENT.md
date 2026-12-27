@@ -191,5 +191,5 @@ Pour quelques amis, avant l'ouverture. À savoir avant de donner l'adresse :
 - Le remplacement par « anon » et la durée de conservation ne sont **pas encore codés** : rien ne s'efface seul. Prévenir les joueurs, y compris ceux du groupe qui n'envoient rien.
 - La page Historique demande encore de se connecter (lot 4 de [memoire/a-faire.md](memoire/a-faire.md)) : chaque ami doit donc créer un compte, et le serveur de mails est nécessaire.
 - La lecture des combats n'a pas encore de limite de débit (lot 3).
-- Le programme du PC n'est pas proposé en téléchargement : construire les archives (`sh gw2_arcdps_loader/construire.sh`, dans `gw2_arcdps_loader/dist/`) et les donner à la main, avec leur somme SHA-256 par un autre moyen. Pousser d'abord le code source correspondant (licence AGPL). L'association depuis un site en `https` n'a pas encore été essayée dans un vrai navigateur.
+- Le programme du PC se télécharge, avec `SHA256SUMS`, dans les [Releases du dépôt](https://github.com/mmaura/gw2_guide_www/releases), en pré-version de test ; le site n'a pas encore de page de téléchargement. L'association depuis un site en `https` n'a pas encore été essayée dans un vrai navigateur.
 - Les pages `/historique/` et l'API demandent aux moteurs de recherche de ne pas les indexer ; ce n'est pas une protection.

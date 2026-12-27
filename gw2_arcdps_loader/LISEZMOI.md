@@ -23,7 +23,7 @@ Licence AGPL : le code source exact de la version donnée doit être public. Le 
 
 `.github/workflows/loader.yml` lance le même `construire.sh` sur GitHub à chaque push sur `dev` ou `main` et à chaque pull request qui touche `gw2_arcdps_loader/`, `LICENSE`, `NOTICE.md` ou ce fichier. Pour le lancer à la main : onglet « Actions », « Loader », « Run workflow » (bouton visible une fois le fichier sur `main`).
 
-Les deux archives et `SHA256SUMS` sont en bas de la page de l'exécution, dans « Artifacts », pendant 30 jours ; il faut être connecté à GitHub pour les télécharger. Rien d'autre n'est publié. `SHA256SUMS` cite aussi les exécutables seuls : vérifier avec `sha256sum -c --ignore-missing SHA256SUMS`.
+Les deux archives et `SHA256SUMS` sont en bas de la page de l'exécution, dans « Artifacts », pendant 30 jours ; il faut être connecté à GitHub pour les télécharger. Une étiquette `loader-v<version>` les publie en plus dans une pré-version (« Releases » sur GitHub), téléchargeable sans compte ; commande dans `memoire/programme-pc.md`, texte dans `packaging/release-notes.md`. `SHA256SUMS` cite aussi les exécutables seuls : vérifier avec `sha256sum -c --ignore-missing SHA256SUMS`.
 
 `auditer` tourne à part : s'il échoue, les archives restent disponibles. Sans cache, tout est recompilé à chaque fois.
 

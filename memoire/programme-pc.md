@@ -60,6 +60,16 @@ Codé et testé.
 - Version Windows, sous Wine : fenêtre, icône, association, jeton chiffré, envoi, tests unitaires. Wine ne permet d'essayer ni les clics sur l'icône, ni les notifications.
 - Sur le PC du responsable (Linux) : association depuis le navigateur, avec sa vraie clé et sa guilde, et 2 logs convertis en `down`, avec l'ancien client Go, supprimé depuis. Le client Rust y a ensuite repris les réglages, et le responsable l'a validé.
 
+## Publier une version (décidé le 27 décembre 2026)
+
+Pré-version dans les Releases GitHub, créée par `.github/workflows/loader.yml` quand on pousse une étiquette `loader-v<version>`, à la demande du responsable. La version doit être celle de `Cargo.toml` ; relire avant `packaging/release-notes.md`. Une fois le workflow réussi sur `dev` :
+
+```sh
+git tag -a loader-v0.2.0 -m "gw2_arcdps_loader 0.2.0" && git push origin loader-v0.2.0
+```
+
+Une étiquette publiée ne se déplace pas : corriger, puis publier une nouvelle version.
+
 ## À vérifier
 
 - `gw2_arcdps_loader` sous un vrai Windows : clics et menu de l'icône, notifications, passage au premier plan, avertissement SmartScreen (exécutable non signé), antivirus, dossier Documents dans OneDrive.
@@ -71,6 +81,6 @@ Codé et testé.
 ## Reste à faire
 
 - Version Mac : un module `macos` dans `src/systeme/` (réglages, notification, jeton, dossier des logs, démarrage automatique) et dans `src/icone/`, une cible dans `construire.sh` et `deny.toml`, puis la notice de `/compte/`, qui dit qu'il n'en existe pas.
-- Mise à disposition publique : page de téléchargement, signature Windows, mises à jour. Les archives à donner à la main, avec notice et licences, existent depuis le 27 décembre 2026 (`construire.sh`). Le programme ne peut pas révoquer lui-même son jeton : le joueur le fait sur le site.
+- Mise à disposition publique : page de téléchargement sur le site, signature Windows, mises à jour. Le programme ne peut pas révoquer lui-même son jeton : le joueur le fait sur le site.
 - Installation sous Linux, **demandée pour plus tard** (27 décembre 2026) : joindre à l'archive une icône, un fichier `.desktop` et un `install.sh` sans droits d'administrateur, qui copie le tout dans `~/.local` et sait aussi désinstaller (recommandé). Fichiers dans `packaging/`, ajoutés par `package.py`. À vérifier : entrée du menu, et démarrage automatique, qui inscrit le chemin du programme lancé : s'il était déjà activé depuis un autre dossier, il faut le mettre à jour. Textes affichés traduisibles.
 - **Pas d'AppImage** (décidé le 27 décembre 2026) : le programme est déjà un seul fichier presque sans dépendance, la glibc 2.35 resterait nécessaire, et le démarrage automatique inscrirait un chemin temporaire. À revoir avec une page de téléchargement publique.

@@ -153,6 +153,11 @@ func (a *API) associer(w http.ResponseWriter, r *http.Request) {
 		a.echec(w, r, err)
 		return
 	}
+	// Said before the player starts the PC program; echanger decides.
+	if err := a.checkDevices(r.Context(), a.base, *jetonDe(r).Compte); err != nil {
+		a.echec(w, r, err)
+		return
+	}
 	code := secret("")
 	expire := time.Now().Add(dureeCode)
 	_, err := a.base.Exec(r.Context(), "DELETE FROM pairing_codes WHERE expires_at < now()")
@@ -211,12 +216,25 @@ func (a *API) echanger(w http.ResponseWriter, r *http.Request) {
 	var clair string
 	var nom *string
 	err := pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
-		var compte int64
+		var compte, session int64
 		// DELETE … RETURNING : un seul échange peut réussir.
 		if err := tx.QueryRow(ctx, `WITH pris AS (DELETE FROM pairing_codes WHERE secret_hash = $1 AND expires_at > now() RETURNING token_id)
-			SELECT c.id, c.name FROM pris
+			SELECT c.id, c.name, j.id FROM pris
 			JOIN tokens j ON j.id = pris.token_id AND j.revoked_at IS NULL AND j.expires_at > now()
-			JOIN accounts c ON c.id = j.account_id`, empreinte(q.Code)).Scan(&compte, &nom); err != nil {
+			JOIN accounts c ON c.id = j.account_id`, empreinte(q.Code)).Scan(&compte, &nom, &session); err != nil {
+			return err
+		}
+		// Simultaneous pairings of an account follow each other.
+		if _, err := verrouiller(ctx, tx, compte); err != nil {
+			return err
+		}
+		// Read again under the lock: the account may just have been blocked or deleted.
+		if err := tx.QueryRow(ctx, "SELECT id FROM tokens WHERE id = $1 AND "+jetonActif, session).Scan(&session); err != nil {
+			return err
+		}
+		// A refusal cancels the transaction: the code stays valid, the player
+		// can revoke a device and use it again.
+		if err := a.checkDevices(ctx, tx, compte); err != nil {
 			return err
 		}
 		var err error
@@ -227,7 +245,7 @@ func (a *API) echanger(w http.ResponseWriter, r *http.Request) {
 		codeRefuse(w)
 		return
 	} else if err != nil {
-		a.interne(w, r, err)
+		a.echec(w, r, err)
 		return
 	}
 	repondre(w, http.StatusCreated, map[string]any{"token": clair, "id": j.ID, "account_name": nom, "scopes": j.Portees, "expires_at": dateOuNul(j.ExpireLe)})

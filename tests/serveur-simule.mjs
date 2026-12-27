@@ -1,8 +1,9 @@
 // Serveur des comptes en mémoire, d'après memoire/compte-utilisateur.md : sert aux tests, sans réseau.
 // Il reste naïf : une seule personne à la fois, ni lien expiré. Réglages des tests : « guildless », joueurs
-// sans aucune guilde ; « mailClosed », envoi de mails non réglé ; « mailWait », secondes d'attente imposées.
+// sans aucune guilde ; « mailClosed », envoi de mails non réglé ; « mailWait », secondes d'attente imposées ;
+// « blocked », joueurs bloqués ; « maxDevices », PC associés au plus.
 export function creerServeur({ maintenant = Date.now, noms = {} } = {}) {
-  const s = { comptes: new Map(), tokens: new Map(), liens: new Map(), defis: new Set(), mails: [], recus: [], prochain: 100, guildless: new Set(), mailClosed: false, mailWait: 0 };
+  const s = { comptes: new Map(), tokens: new Map(), liens: new Map(), defis: new Set(), mails: [], recus: [], prochain: 100, guildless: new Set(), mailClosed: false, mailWait: 0, blocked: new Set(), maxDevices: 5 };
   const dans = (ms) => new Date(maintenant() + ms).toISOString();
   const JOUR = 864e5;
   const erreur = (statut, code) => [statut, { code, message: code }];
@@ -43,6 +44,7 @@ export function creerServeur({ maintenant = Date.now, noms = {} } = {}) {
       if (s.mailClosed) return erreur(503, "email_disabled");
       const { name: nom, refus } = prouver(corps);
       if (refus) return refus;
+      if (s.blocked.has(nom)) return erreur(403, "account_blocked");
       if (s.comptes.get(nom)?.password_proof) return erreur(409, "already_verified");
       const c = compteDe(nom);
       appartenir(c);
@@ -52,6 +54,8 @@ export function creerServeur({ maintenant = Date.now, noms = {} } = {}) {
     },
     "POST sessions": ({ email, password_proof }) => {
       const c = parCourriel(email);
+      // Only told to who knows the password.
+      if (c?.password_proof === password_proof && s.blocked.has(c.name)) return erreur(403, "account_blocked");
       return c?.password_proof === password_proof ? [201, ouvrir(c, "password")] : erreur(403, "invalid_credentials");
     },
     "POST password-resets": ({ email }) => {
@@ -66,6 +70,7 @@ export function creerServeur({ maintenant = Date.now, noms = {} } = {}) {
     "POST email-links/confirm": ({ token, password_proof }) => {
       const l = s.liens.get(token);
       if (!l) return erreur(403, "invalid_link");
+      if (s.blocked.has(l.c.name)) return erreur(403, "account_blocked");
       s.liens.delete(token);
       if (l.purpose === "signup" && parCourriel(l.email)) return erreur(409, "email_taken");
       Object.assign(l.c, { email: l.email, password_proof, vault: null });
@@ -126,7 +131,8 @@ export function creerServeur({ maintenant = Date.now, noms = {} } = {}) {
       for (const e of l) e.guild_id = guild_id;
       return [200, { assigned: l.length }];
     },
-    "POST pairings": () => [201, { code: "c&=1", expires_at: dans(120e3) }],
+    "POST pairings": (_, j) => [...s.tokens.values()].filter((x) => x.c === j.c && x.kind === "device").length >= s.maxDevices
+      ? erreur(409, "device_limit_reached") : [201, { code: "c&=1", expires_at: dans(120e3) }],
   };
 
   // Rend [statut, corps, en-têtes]. « chemin » est donné sans « /api/ ».
@@ -137,6 +143,7 @@ export function creerServeur({ maintenant = Date.now, noms = {} } = {}) {
     if (publiques[appel]) return publiques[appel](corps);
     const j = s.tokens.get(token);
     if (!j) return erreur(401, "invalid_token");
+    if (s.blocked.has(j.c.name)) return erreur(403, "account_blocked");
     if (!gestion[appel]) return erreur(404, "device_not_found");
     return j.kind === "password" ? gestion[appel](corps, j, id) : erreur(403, "insufficient_scope");
   };

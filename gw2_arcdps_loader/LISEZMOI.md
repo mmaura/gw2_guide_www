@@ -29,7 +29,7 @@ Arrêter l'ancien programme, puis lancer celui-ci : il copie le dossier choisi, 
 
 - Le dossier est relu toutes les 3 secondes, en lecture seule. Un `.zevtc` part quand il n'a pas bougé depuis 5 secondes et que son archive est entière ; un `.evtc`, s'il reste seul une minute.
 - Un fichier incomplet pendant 10 minutes est refusé, et repris s'il change.
-- Serveur absent : nouvel essai de 5 secondes à 10 minutes plus tard, même après un redémarrage. 429 : attente demandée par le serveur. 413 et 422 : refus définitif. 401 : envois arrêtés, nouvelle association demandée, logs gardés en attente.
+- Serveur absent : nouvel essai de 5 secondes à 10 minutes plus tard, même après un redémarrage. 429 et 503 : attente demandée par le serveur, même après un redémarrage, sans compter d'échec. 413 et 422 : refus définitif. 401 : envois arrêtés, nouvelle association demandée, logs gardés en attente. Compte bloqué : envois arrêtés, logs gardés ; après le déblocage, associer de nouveau le PC.
 - Une notification prévient d'une association perdue ou d'un log refusé, une seule fois.
 - La fenêtre montre si le log est converti, pas si c'est un down ou un try : le jeton du programme permet seulement d'envoyer.
 - La fenêtre est le même programme, lancé une seconde fois avec `--fenetre` : elle reçoit l'état à afficher et rend les actions demandées (`src/tube.rs`).

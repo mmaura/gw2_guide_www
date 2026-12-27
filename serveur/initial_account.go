@@ -105,6 +105,9 @@ func (a *API) prepareInitialAccount(ctx context.Context, wanted InitialAccount) 
 			password = ""
 			return nil
 		}
+		if err := a.refuseBlocked(ctx, tx, c.GW2ID); err != nil {
+			return err
+		}
 		if c.Preuve == nil && !proven {
 			return errNonVerifie
 		}

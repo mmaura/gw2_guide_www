@@ -7,10 +7,11 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::association::{self, Avancement};
-use crate::etat::{App, Etape, Log, Ordre, Statut, dire_erreur};
+use crate::etat::{App, Etape, Log, Ordre, ServerWait, Statut, dire_erreur};
 use crate::journal::journal;
 use crate::systeme;
 use crate::veille::nom_de;
@@ -60,6 +61,9 @@ pub struct Vue {
     pub alerte: String,
     pub lecture: String,
     pub liaison: String,
+    /// Why the server asked to wait, and until when. Empty if it did not.
+    pub server_wait: String,
+    pub blocked: bool,
     pub associe: bool,
     pub serveur: String,
     pub compte: String,
@@ -94,6 +98,21 @@ pub enum Action {
     EffacerAlerte,
     FermetureExpliquee,
     Quitter,
+}
+
+/// Text of each temporary refusal of an upload. {time}: when the uploads resume.
+const WAIT_MESSAGES: &[(&str, &str)] = &[
+    ("upload_quota_exceeded", "Ce compte a envoyé le maximum de logs permis sur 24 heures. Les logs en attente sont gardés ; reprise automatique le {time}."),
+    ("account_queue_full", "Trop de logs de ce compte attendent déjà leur conversion sur le serveur. Reprise automatique le {time}."),
+    ("queue_full", "Le serveur a trop de logs à convertir. Reprise automatique le {time}."),
+    ("storage_full", "Le serveur n'a plus assez de place pour de nouveaux logs. Reprise automatique le {time}."),
+];
+const DEFAULT_WAIT_MESSAGE: &str = "Le serveur demande de ralentir. Reprise automatique le {time}.";
+const TIME_FORMAT: &str = "%d/%m/%Y à %H:%M";
+
+pub fn describe_wait(w: &ServerWait) -> String {
+    let text = WAIT_MESSAGES.iter().find(|(code, _)| *code == w.code).map_or(DEFAULT_WAIT_MESSAGE, |(_, text)| text);
+    text.replace("{time}", &w.until.to_zoned(jiff::tz::TimeZone::system()).strftime(TIME_FORMAT).to_string())
 }
 
 fn decrire(chemin: &str, l: &Log) -> Ligne {
@@ -137,6 +156,8 @@ impl App {
             alerte: i.alerte.clone(),
             lecture: i.lecture.clone(),
             liaison: i.liaison.clone(),
+            server_wait: i.server_wait(Timestamp::now()).map(describe_wait).unwrap_or_default(),
+            blocked: e.blocked,
             associe: !i.jeton.is_empty(),
             serveur: e.serveur.clone(),
             compte: e.compte.clone(),

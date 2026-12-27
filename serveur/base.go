@@ -30,6 +30,8 @@ const (
 	verrouMigration = 7461001
 	verrouCombats   = 7461002 // avec l'identifiant du boss en second
 	verrouCourriels = 7461003 // avec une empreinte de l'adresse en second
+	queueLock       = 7461004 // counting the queue, then adding a log to it
+	turnLock        = 7461005 // choosing the next log to convert
 )
 
 // migrations : une entrée par version du schéma. Ne jamais modifier une
@@ -340,6 +342,24 @@ BEGIN
 		EXECUTE format('ALTER TABLE %s RENAME COLUMN %I TO %I', r.relation, r.old_name, r.new_name);
 	END LOOP;
 END $$;
+`, `
+-- Blocked accounts, apart from 'accounts' to survive a deletion. No name: account_hash is
+-- an HMAC of gw2_id, with a secret kept out of the base; secret_check tells which secret.
+CREATE TABLE account_blocks (
+	id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+	account_hash text NOT NULL UNIQUE,
+	secret_check text NOT NULL,
+	blocked_at timestamptz NOT NULL DEFAULT now()
+);
+-- Last turn of each account in the conversion queue. No foreign key on purpose: checking it
+-- would wait for an upload that locks the account, and could wait for the log in return.
+CREATE TABLE conversion_turns (
+	account_id bigint PRIMARY KEY, -- 0: log sent by an old token without any account
+	turn bigint NOT NULL
+);
+CREATE SEQUENCE conversion_turn_seq;
+-- Counts the recent uploads of an account.
+CREATE INDEX logs_token ON logs (token_id, received_at);
 `}
 
 type Base struct {

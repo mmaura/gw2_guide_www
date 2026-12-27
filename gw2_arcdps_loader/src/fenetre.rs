@@ -294,7 +294,7 @@ impl Fenetre {
                 alerte(ui, &v.lecture);
             }
             if !v.associe {
-                alerte(ui, if v.serveur.is_empty() { ASSOCIER } else { REASSOCIER });
+                alerte(ui, association_help(v));
             }
             if v.dossier.is_empty() && ui.button("Choisir le dossier des logs").clicked() {
                 self.onglet = Onglet::Reglages;
@@ -304,7 +304,9 @@ impl Fenetre {
                 compte += &format!(", {} en cours d'écriture", v.en_ecriture);
             }
             paragraphe(ui, compte);
-            if !v.liaison.is_empty() && v.attente > 0 {
+            if v.associe && !v.server_wait.is_empty() && v.attente > 0 {
+                note(ui, v.server_wait.as_str());
+            } else if v.associe && !v.liaison.is_empty() && v.attente > 0 {
                 note(ui, format!("{} Nouvel essai automatique.", v.liaison));
             }
             ui.horizontal_wrapped(|ui| {
@@ -315,7 +317,8 @@ impl Fenetre {
                 } else if ui.button("Mettre en pause").clicked() {
                     agir(Action::Pause(true));
                 }
-                if v.attente > 0 && ui.button("Réessayer maintenant").clicked() {
+                // Trying before the time given by the server is useless.
+                if v.associe && v.attente > 0 && v.server_wait.is_empty() && ui.button("Réessayer maintenant").clicked() {
                     agir(Action::Reessayer);
                 }
             });
@@ -343,7 +346,7 @@ impl Fenetre {
                     self.dialogue = Some(Dialogue::Dissocier);
                 }
             } else {
-                alerte(ui, if v.serveur.is_empty() { ASSOCIER } else { REASSOCIER });
+                alerte(ui, association_help(v));
             }
         });
         carte(ui, |ui| {
@@ -537,6 +540,18 @@ impl Fenetre {
 }
 
 const ASSOCIER: &str = "PC non associé : rien n'est envoyé. Il faut un compte vérifié sur le site (adresse mail et mot de passe). Sur la page « Mon compte » du site, se connecter avec ce mot de passe, cliquer sur « Associer ce PC », puis sur « Continuer dans gw2_arcdps_loader ». Cette fenêtre demandera alors une confirmation. Le code vaut 2 minutes.";
+const BLOCKED: &str = "Le serveur a bloqué ce compte : plus rien n'est envoyé, et l'associer de nouveau ne sert à rien tant qu'il est bloqué. Vos logs restent sur ce PC. Pour en connaître la raison, contacter le responsable du site. Après un déblocage, associer de nouveau ce PC depuis la page « Mon compte » du site : les logs en attente partiront ensuite.";
+
+/// Why nothing leaves this PC, and what to do.
+fn association_help(v: &Vue) -> &'static str {
+    if v.serveur.is_empty() {
+        ASSOCIER
+    } else if v.blocked {
+        BLOCKED
+    } else {
+        REASSOCIER
+    }
+}
 const REASSOCIER: &str = "Le serveur n'accepte plus ce PC : l'accès a expiré ou a été révoqué. L'associer de nouveau depuis la page « Mon compte » du site, avec un compte vérifié. Les logs en attente partiront ensuite.";
 
 fn log(ui: &mut Ui, l: &Ligne) {

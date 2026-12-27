@@ -126,6 +126,8 @@ Codes créés au lot 16c, pour les réponses de `serveur/api.go` qui n'avaient q
 | log inconnu | `log_not_found` | 404 |
 | paramètre invalide, trop de boss (`filtres`) | `invalid_parameter` | 400 |
 
+Codes créés au lot 27a, sans ancien nom : `account_blocked` (403), `device_limit_reached` (409), `upload_quota_exceeded` et `account_queue_full` (429), `queue_full` et `storage_full` (503).
+
 Le programme du PC (`envoi.rs`) : au 403, seul `insufficient_scope` fait perdre l'association.
 
 ### Routes
@@ -558,6 +560,9 @@ Nouveau nom vide : le fichier garde son nom, mais son contenu est traité par ce
 | `jeton revoquer` | `token revoke` | 16g | `serveur/` |  |
 | `log relancer-echecs` | `log retry-failed` | 16g | `serveur/` |  |
 | `compte detacher` | `account detach` | 16g | `serveur/` |  |
+| `compte bloquer` | `account block` | 16g | `serveur/` |  |
+| `compte debloquer` | `account unblock` | 16g | `serveur/` |  |
+| `compte bloques` | `account blocks` | 16g | `serveur/` |  |
 | `--discret` | `--background` | 16p | `gw2_arcdps_loader/src/` | ancienne option encore acceptée |
 | `--fenetre` | `--window` | 16p | `gw2_arcdps_loader/src/` | entre deux processus du même programme |
 | `--largeurs` | `--widths` | 16r | `scripts/captures.mjs` |  |
@@ -594,6 +599,7 @@ Aussi au lot 16o, sans contrôle automatique : fichier `jeton` → `token` (cont
 | `gw2-historique` | champs de la session, renommés **dès 16d** avec le contrat ; `api` et `id` restent |
 | `historique-sections` | liste des sections repliées, qui sont aussi leurs ancres : `degats` → `damage`, `boons-recus` → `boons-received`, `boons-donnes` → `boons-given` ; `defiance` et `positions` restent |
 | `etat.json` | `serveur` → `server`, `compte` → `account_name`, `expire` → `expires_at`, `dossier` → `folder`, `pause` → `paused`, `fermeture_expliquee` → `close_explained`, `logs` reste |
+| `etat.json`, créés au lot 27b en anglais | `server_wait` (`until`, `code`) et `blocked` restent |
 | `etat.json`, chaque log | `taille` → `size`, `modif` → `modified_at`, `etat` → `step`, `suivi` → `status`, `erreur` → `error`, `essais` → `attempts`, `reprise` → `retry_at`, `maj` → `updated_at` ; `sha256` et `id` restent |
 | `etat.json`, valeurs d'`etat` | `ignore` → `ignored`, `attente` → `waiting`, `envoye` → `sent`, `refuse` → `rejected` |
 | `etat.json`, valeurs de `suivi` | voir « Valeurs » ; nouvelles valeurs dès 16e, anciennes relues |

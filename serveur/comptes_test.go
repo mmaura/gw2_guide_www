@@ -329,15 +329,24 @@ func TestAssociation(t *testing.T) {
 	c, _ = b.appel("POST", "/api/logs", pc, []byte("EVTC3"))
 	b.attendu("appareil révoqué", c, 401)
 
-	// Une nouvelle preuve prolonge les appareils actifs, pas les révoqués.
+	// An accepted upload extends the device that sent it, and no other.
+	b.associer(site, "PC 3")
 	pc2 := b.associer(site, "PC 2")
 	b.sql("UPDATE tokens SET expires_at = now() + interval '1 minute' WHERE kind = 'device'")
 	b.prove("id-1", "Un.1111", guilde)
-	var n int
-	b.base.QueryRow(context.Background(), "SELECT count(*) FROM tokens WHERE kind = 'device' AND expires_at > now() + interval '1 day'").Scan(&n)
-	b.attendu("appareils prolongés", n, 1)
+	c, _ = b.appel("POST", "/api/logs", pc2, []byte("not a log"))
+	b.attendu("refused upload", c, 422)
+	extended := func() (n int) {
+		b.base.QueryRow(context.Background(), "SELECT count(*) FROM tokens WHERE kind = 'device' AND expires_at > now() + interval '47 hours'").Scan(&n)
+		return
+	}
+	b.attendu("neither a proof nor a refused upload extends", extended(), 0)
 	c, _ = b.appel("POST", "/api/logs", pc2, []byte("EVTC4"))
-	b.attendu("appareil prolongé", c, 202)
+	b.attendu("upload", c, 202)
+	b.attendu("extended", extended(), 1)
+	b.sql("UPDATE tokens SET expires_at = now() + interval '1 minute' WHERE kind = 'device'")
+	c, _ = b.appel("POST", "/api/logs", pc2, []byte("EVTC4"))
+	b.attendu("extended by a known log too", fmt.Sprint(c, extended()), "200 1")
 
 	// Session du site fermée : son code en attente ne vaut plus rien.
 	code = demander()

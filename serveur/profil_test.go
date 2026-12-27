@@ -746,7 +746,7 @@ func TestAppartenance(t *testing.T) {
 	b.attendu("preuve", fmt.Sprint(code, v["account_name"], v["guild_count"], v["login_method"]), "200Un.22221password")
 	b.attendu("classement rendu", b.demander("GET", "/api/assignments", site, nil), 200)
 
-	// La preuve prolonge un appareil actif, pas un appareil expiré.
+	// A proof no longer extends a device: only an accepted upload does.
 	expire := b.associer(site, "Vieux PC")
 	b.sql("UPDATE tokens SET expires_at = now() + interval '1 hour' WHERE name = 'PC'")
 	b.sql("UPDATE tokens SET expires_at = now() - interval '1 second' WHERE name = 'Vieux PC'")
@@ -755,15 +755,15 @@ func TestAppartenance(t *testing.T) {
 		return
 	}
 	prouver("id-1", guilde)
-	b.attendu("appareil prolongé", extended(), true)
+	b.attendu("not extended by a proof", extended(), false)
 	b.attendu("appareil expiré", b.demander("POST", "/api/logs", expire, nil), "401 invalid_token")
 
-	// So does a proof without any guild.
-	b.sql("UPDATE tokens SET expires_at = now() + interval '1 hour' WHERE name = 'PC'")
 	code, v = prouver("id-1")
 	b.attendu("départ", fmt.Sprint(code, v["guild_count"]), "200 0")
 	b.attendu("nothing to assign", b.aClasser(site), "0:")
-	b.attendu("device extended without a guild", extended(), true)
+	b.attendu("upload without a guild", b.demander("POST", "/api/logs", pc, nil), "422 invalid_log")
+	code, _ = b.appel("POST", "/api/logs", pc, []byte("EVTC1"))
+	b.attendu("extended without a guild", fmt.Sprint(code, extended()), "200 true")
 	b.attendu("device kept", b.demander("GET", "/api/logs/1", pc, nil), 200)
 }
 

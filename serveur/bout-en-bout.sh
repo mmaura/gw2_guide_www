@@ -17,7 +17,7 @@ api=http://127.0.0.1:$SERVER_PORT/api
 effacer() { # tout ce qui porte le nom d'essai, rien d'autre
 	podman rm -f "$CONTAINER_NAME" "$CONTAINER_NAME-bd" "$CONTAINER_NAME-mails" >/dev/null 2>&1 || true
 	podman volume rm "$CONTAINER_NAME-bd" >/dev/null 2>&1 || true
-	podman secret rm "$CONTAINER_NAME-bd-mdp" "$CONTAINER_NAME-bd-adresse" "$CONTAINER_NAME-mails-mdp" >/dev/null 2>&1 || true
+	podman secret rm "$CONTAINER_NAME-bd-mdp" "$CONTAINER_NAME-bd-adresse" "$CONTAINER_NAME-mails-mdp" "$CONTAINER_NAME-account-hash" >/dev/null 2>&1 || true
 	podman network rm "$CONTAINER_NAME" >/dev/null 2>&1 || true
 }
 fin() { effacer; rm -rf "$tmp"; }

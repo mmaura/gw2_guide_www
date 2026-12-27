@@ -38,12 +38,23 @@ pub enum Erreur {
     Autre(String),
 }
 
+/// Final: the server refuses everything from this account.
+pub const ACCOUNT_BLOCKED: &str = "account_blocked";
+pub const DEVICE_LIMIT_REACHED: &str = "device_limit_reached";
+
+/// Longest wait accepted from the server: the period of its upload quota.
+pub const MAX_WAIT: Duration = Duration::from_secs(24 * 3600);
+/// How long to wait for the server to accept an upload before sending the body anyway.
+const ACCEPT_TIMEOUT: Duration = Duration::from_secs(3);
+
 /// Text of each error code of the server that this program can receive. The list of
 /// codes is in memoire/correspondances.md.
 const REFUSAL_MESSAGES: &[(&str, &str)] = &[
+    (ACCOUNT_BLOCKED, "ce compte est bloqué sur le serveur"),
     ("account_not_verified", "l'envoi de logs demande un compte vérifié"),
     ("bad_request", "le serveur n'a pas compris la demande"),
     ("database_unavailable", "base indisponible"),
+    (DEVICE_LIMIT_REACHED, "ce compte a déjà le nombre maximal de PC associés"),
     ("insufficient_scope", "ce jeton ne permet pas cette action"),
     ("internal_error", "erreur interne"),
     ("invalid_code", "code inconnu, expiré ou déjà utilisé"),
@@ -61,6 +72,12 @@ const UNKNOWN_REFUSAL: &str = "réponse inattendue du serveur";
 
 fn refusal_message(name: &str) -> &'static str {
     REFUSAL_MESSAGES.iter().find(|(code, _)| *code == name).map_or(UNKNOWN_REFUSAL, |(_, text)| text)
+}
+
+impl Erreur {
+    pub fn is_blocked(&self) -> bool {
+        matches!(self, Erreur::Refus { code: 403, nom, .. } if nom == ACCOUNT_BLOCKED)
+    }
 }
 
 impl fmt::Display for Erreur {
@@ -118,7 +135,7 @@ fn lire_reponse<T: DeserializeOwned>(mut r: ureq::http::Response<ureq::Body>) ->
     }
     let v: Refus = serde_json::from_slice(&brut).unwrap_or_default();
     let clean = |s: String| s.chars().filter(|c| !c.is_control()).take(300).collect();
-    Err(Erreur::Refus { code, nom: clean(v.code), message: clean(v.message), attente: attente.map(|s| Duration::from_secs(s.min(3600))) })
+    Err(Erreur::Refus { code, nom: clean(v.code), message: clean(v.message), attente: attente.map(|s| Duration::from_secs(s).min(MAX_WAIT)) })
 }
 
 pub fn poster_json<T: DeserializeOwned>(serveur: &str, chemin: &str, corps: &serde_json::Value) -> Result<T, Erreur> {
@@ -138,9 +155,13 @@ pub fn envoyer_fichier<T: DeserializeOwned>(serveur: &str, chemin: &str, jeton: 
         .post(format!("{serveur}{chemin}"))
         .config()
         .timeout_global(Some(Duration::from_secs(600)))
+        .timeout_await_100(Some(ACCEPT_TIMEOUT))
         .build()
         .header("Authorization", format!("Bearer {jeton}"))
         .header("Content-Type", "application/octet-stream")
+        // The server refuses before reading the body when the account is blocked or its disk is full. Without
+        // this, the connection breaks while the log is being sent, and the refusal is never read.
+        .header("Expect", "100-continue")
         .send(f); // la taille du fichier donne Content-Length
     lire_reponse(r.map_err(liaison)?)
 }

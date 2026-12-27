@@ -3,6 +3,7 @@
 #   sh serveur/local.sh construire | tester | lancer | arreter | journal
 #   sh serveur/local.sh jeton lister           (ou jeton revoquer <id>, log relancer-echecs)
 #   sh serveur/local.sh compte detacher <nom>  (joueur sans adresse ni mot de passe)
+#   sh serveur/local.sh compte bloquer <nom>   (ou compte debloquer <nom ou numéro>, compte bloques)
 #   sh serveur/local.sh psql                   (console PostgreSQL)
 #   MAIL_MODE=test sh serveur/local.sh lancer  (avec un faux serveur de mails, Mailpit)
 #   Vrai serveur de mails : variables SMTP_*, voir LISEZMOI.md
@@ -21,6 +22,7 @@ bd=$nom-bd
 mails=$nom-mails
 env_file=${ENV_FILE:-$ici/../.env.local}
 initial_secret=$nom-initial-account
+hash_secret=$nom-account-hash
 
 reseau() { podman network exists "$nom" || podman network create "$nom" >/dev/null; }
 attendre_bd() {
@@ -116,6 +118,10 @@ lancer)
 	elif [ -n "${SMTP_PASSWORD:-}" ]; then
 		printf %s "$SMTP_PASSWORD" | podman secret create --replace "$mails-mdp" - >/dev/null
 	fi
+	# Recognizes the blocked accounts: drawn once, then kept. If it is lost while
+	# accounts are blocked, the server refuses to start.
+	podman secret exists "$hash_secret" ||
+		od -An -N32 -tx1 /dev/urandom | tr -d ' \n' | podman secret create "$hash_secret" - >/dev/null
 	set --
 	[ -z "${SMTP_PASSWORD_FILE:-}${SMTP_PASSWORD:-}" ] ||
 		set -- --secret "$mails-mdp,uid=1654,gid=1654,mode=0400" -e "SMTP_PASSWORD_FILE=/run/secrets/$mails-mdp"
@@ -134,6 +140,9 @@ lancer)
 		--read-only --tmpfs /tmp --tmpfs /home/app/.local/share:mode=1777 --tmpfs /home/app/.config:mode=1777 \
 		--cap-drop=all --security-opt=no-new-privileges --memory=2g --pids-limit=512 \
 		--secret "$bd-adresse,uid=1654,gid=1654,mode=0400" -e "DATABASE_URL_FILE=/run/secrets/$bd-adresse" \
+		--secret "$hash_secret,uid=1654,gid=1654,mode=0400" -e "ACCOUNT_HASH_SECRET_FILE=/run/secrets/$hash_secret" \
+		-e UPLOAD_QUOTA_COUNT -e UPLOAD_QUOTA_SIZE_MB -e UPLOAD_QUOTA_HOURS -e MAX_DEVICES \
+		-e QUEUE_MAX_PER_ACCOUNT -e QUEUE_MAX_TOTAL -e MIN_FREE_SPACE_GB \
 		-e ALLOWED_ORIGINS -e SITE_URL -e SMTP_HOST -e SMTP_PORT -e SMTP_FROM -e SMTP_USER -e SMTP_DISABLE_TLS \
 		-p "127.0.0.1:${SERVER_PORT:-8787}:8787" -v "$donnees:/donnees:Z" "$@" "$image" >/dev/null || code=$?
 	# The container has its own copy, which also serves its restarts.
@@ -147,5 +156,5 @@ arreter) podman stop "$nom" "$bd" >/dev/null && podman rm "$nom" "$bd" >/dev/nul
 journal) podman logs "$nom" ;;
 jeton | log | compte) podman exec "$nom" historique "$@" ;;
 psql) shift; podman exec -i $([ -t 0 ] && echo -t) "$bd" psql -U historique "$@" ;;
-*) sed -n '2,11p' "$0"; exit 1 ;;
+*) sed -n '2,12p' "$0"; exit 1 ;;
 esac

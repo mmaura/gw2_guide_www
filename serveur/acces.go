@@ -102,7 +102,10 @@ func (a *API) noterEnvoi(ctx context.Context, tx pgx.Tx, log int64, j Jeton) err
 		WHERE uploads.guild_id IS NULL AND (SELECT represented_guilds IS NOT NULL FROM logs WHERE id = $1)`, log, *j.Compte, nom, guildes); err != nil {
 		return err
 	}
-	return etiqueter(ctx, tx, log)
+	if err := etiqueter(ctx, tx, log); err != nil {
+		return err
+	}
+	return a.extendDevice(ctx, tx, j)
 }
 
 // guildesDe rend les guildes d'un compte et la date de leur preuve.
@@ -136,8 +139,7 @@ func peutEnvoyer(j Jeton) error {
 	return nil
 }
 
-// enregistrerGuildes stores the proven guilds, possibly none, and extends the
-// devices: the proof of the GW2 account is what counts, not the guilds.
+// enregistrerGuildes stores the proven guilds, possibly none.
 func (a *API) enregistrerGuildes(ctx context.Context, tx pgx.Tx, compte int64, guildes []string) error {
 	if _, err := tx.Exec(ctx, "UPDATE accounts SET membership_verified_at = now() WHERE id = $1", compte); err != nil {
 		return err
@@ -148,11 +150,5 @@ func (a *API) enregistrerGuildes(ctx context.Context, tx pgx.Tx, compte int64, g
 	if _, err := tx.Exec(ctx, "INSERT INTO account_guilds (account_id, guild_id) SELECT $1, unnest($2::text[])", compte, guildes); err != nil {
 		return err
 	}
-	if err := classerSeules(ctx, tx, compte); err != nil {
-		return err
-	}
-	// Only devices still active are extended.
-	_, err := tx.Exec(ctx, "UPDATE tokens SET expires_at = $2 WHERE account_id = $1 AND kind = 'device' AND "+jetonActif,
-		compte, time.Now().Add(a.config.DureeAppareil))
-	return err
+	return classerSeules(ctx, tx, compte)
 }

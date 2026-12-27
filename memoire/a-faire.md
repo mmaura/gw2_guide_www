@@ -7,7 +7,7 @@ Ordre, un seul lot à la fois (validé par le responsable le 26 décembre 2026) 
 1. Lot 15, choix de la méthode de traduction : **terminé**, résultat dans [conventions.md](conventions.md).
 2. Lot 16 : passage à l'anglais (16a, table des noms, **terminé** : [correspondances.md](correspondances.md) ; 16b, essai du cloud, **terminé** : [Contrôles du lot 16](#contrôles-du-lot-16) ; 16c, codes d'erreur, 16d, comptes, sessions et appareils, 16e, logs et combats, et 16f, base de données, **terminés**).
 3. Lots 17a à 17k : traduction.
-4. Lots 2 (lecture publique, serveur) et 26 (retrait de la limitation de guilde) : **terminés**, faits avant le 16g à la demande du responsable ; `serveur/bout-en-bout.sh` a réussi le 27 décembre 2026 sur `dev` avec 9 vrais logs (36 contrôles). Lots 3, 4, 27, puis 7 à 11 (place du lot 27 proposée, à valider), écrits directement en anglais et traduisibles. Leurs noms français de fichiers, routes et champs se lisent alors dans la table du lot 16a. Tout texte va dans les deux catalogues ; une page citée vaut pour ses deux langues, captures comprises. Le lot 10 attend une réponse, sans retenir les autres.
+4. Lots 2 (lecture publique, serveur) et 26 (retrait de la limitation de guilde) : **terminés**, faits avant le 16g à la demande du responsable ; `serveur/bout-en-bout.sh` a réussi le 27 décembre 2026 sur `dev` avec 9 vrais logs (36 contrôles). Lot 27 (garde-fous : 27a, serveur ; 27b, programme du PC et textes du site) : **terminé** le 27 décembre 2026. Lots 3, 4, puis 7 à 11, écrits directement en anglais et traduisibles. Leurs noms français de fichiers, routes et champs se lisent alors dans la table du lot 16a. Tout texte va dans les deux catalogues ; une page citée vaut pour ses deux langues, captures comprises. Le lot 10 attend une réponse, sans retenir les autres.
 
 Lots 18 à 25, rencontres PVE : après le lot 16 et les lots 3 et 4 (ordre laissé à notre choix par le responsable).
 
@@ -21,7 +21,7 @@ Contrôles communs :
 
 ## À trancher avec le responsable
 
-- Avant les lots 7 et 27 : conservation, quotas et seuils, prolongation des appareils, « À trancher » dans [compte-utilisateur.md](compte-utilisateur.md).
+- Avant le lot 7 : conservation, « À trancher » dans [compte-utilisateur.md](compte-utilisateur.md).
 - Avant le lot 19 : revendication et rôle de la guilde, « À trancher » dans [rencontres.md](rencontres.md), avec les autres points sur les rencontres.
 
 Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilisateur.md) s'appliquent en attendant.
@@ -45,7 +45,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 - **Lire** : [rendu-combats.md](rendu-combats.md), « Demandé » ; [compte-utilisateur.md](compte-utilisateur.md), « Lecture publique ».
 - **Fichiers** : `src/pages/historique/index.astro:18-30` (écran de connexion), `:57` (`afficher`), `:75` (`verifier`), `:87` (`rappeler`, à garder pour un visiteur connecté) ; `src/lib/historique.js:267-269` (envoyer le jeton s'il existe, sinon rien), `:9`, `:18` et `:29` (messages) ; `src/lib/rendu-combat.js:77` et `:155` (compte absent : personnage seul, sinon « Joueur » et son numéro) ; `tests/session.test.mjs`, `tests/serveur-simule.mjs`.
 - **Connexion** : remplacer les deux boutons « Se connecter » et « Créer un compte » par un lien discret vers `/compte/`, pour se connecter ou créer un compte et voir les noms de compte. À la connexion ou à la déconnexion, relire le combat ; aucun nom de compte ne doit rester affiché après la déconnexion.
-- **Attention** : la visite de cette page renouvelait la preuve d'appartenance (`profil()`, `src/lib/historique.js:183`). Le garder en arrière-plan pour un joueur connecté : l'accès de son PC en dépend encore, et la conservation peut-être (« À trancher » de [compte-utilisateur.md](compte-utilisateur.md)). Son échec n'empêche pas de lire.
+- **Attention** : la visite de cette page renouvelle la preuve d'appartenance (`profil()`, `src/lib/historique.js`). Le garder en arrière-plan pour un joueur connecté : la conservation en dépend peut-être (« À trancher » de [compte-utilisateur.md](compte-utilisateur.md)). Son échec n'empêche pas de lire.
 - **Textes** : `src/pages/compte/index.astro:14`, `:185`, `:195`, `:214`, `:254`, `:281` ; `src/fonctions.js:24` ; `README.md:25`. Dire avant l'envoi que les combats sont publics avec les noms de personnage, et que les noms de compte sont réservés aux visiteurs connectés à leur compte.
 - **Fini quand** : liste et combat s'affichent dans un navigateur vide, seuls et en iframe, sans nom de compte ; les noms de compte s'affichent après connexion par mot de passe ; contrôles du site et captures sans anomalie.
 
@@ -101,6 +101,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 - **Compte créé ensuite par un joueur anon** : la réponse à la preuve par clé le signale, pour l'avertir avant la création. Retirer l'empreinte HMAC quand le compte devient vérifié, pas avant. Les anciens combats restent « anon », même si un autre joueur envoie plus tard son propre log de l'un d'eux ; proposé : garder sur le compte la date de sa vérification, et anonymiser le joueur dans tout combat commencé avant.
 - **Combats futurs** : remplacer les noms avant `ranger` et `enregistrerCombat` (`serveur/file.go:176-191`). Le log d'origine est rangé avant la conversion : le supprimer ensuite. Un log en attente ou en échec n'a pas de joueurs connus en base : prévoir son cas. Un ancien log renvoyé par un PC, ou reconverti, ne doit pas ramener le nom.
 - **Attention** : vider le cache du lot 3. Un arrêt entre base et fichiers ne doit laisser aucun nom. `logs.sha256` sert à reconnaître un fichier déjà reçu : le garder même si le fichier est supprimé. Ni nom, ni empreinte, ni IP dans les journaux.
+- **Garde-fous (lot 27a)** : le blocage survit à l'effacement de `accounts.gw2_id` (`account_blocks`, testé). Le quota, lui, est compté par ligne `accounts` : un joueur anon qui recrée un compte en a une nouvelle, donc un quota neuf ; proposé : refuser la demande tant que ses envois de la période comptent encore. Le secret `ACCOUNT_HASH_SECRET` peut servir aux empreintes de ce lot, avec un autre préfixe (`accountHash`, `serveur/safeguards.go`) ; étendre alors `checkHashSecret`.
 - **Sauvegardes** : elles gardent les noms jusqu'à leur échéance (à fixer, voir « Autres tâches ouvertes »). Après une restauration, refaire les masquages.
 - **Documentation** : `serveur/LISEZMOI.md` (route), [compte-utilisateur.md](compte-utilisateur.md) (« API »).
 - **Fini quand** : tests d'une demande valable, d'une sous-clé refusée, d'un joueur qui a un compte (refusé, rien de modifié), du même après suppression de son compte (accepté, ligne `accounts` sans nom), d'un joueur anon qui crée un compte (visible dans un nouveau combat, « anon » dans les anciens), d'un log envoyé par un autre (fichier supprimé, combat gardé), d'un joueur sans guilde, d'un combat passé déjà en cache, d'un combat futur et d'un ancien log renvoyé, d'une rencontre dont le nom et la description citent son compte et un personnage (remplacés, mots voisins intacts) ; seule l'empreinte HMAC en base, ni IP ni empreinte de la clé ; ni nom de compte ni personnage du joueur dans la base et les fichiers ; ni compte ni personnage du joueur dans les réponses, connecté ou non ; contrôles du serveur passent.
@@ -499,27 +500,11 @@ Règles communes : fichiers désignés par leur nom actuel, le nouveau se lit da
 - **Affichage** : Legendary Insight, Unstable Fractal Essence, Boneskinner Ritual Vial, titres de CM ; icône, nombre, date des données, visibles de tous. **Recommandé, pas validé** : lien vers la page du compte pour les connectés seulement ; sans connexion, compteurs une seule fois, sur le personnage le plus joué de la rencontre. Le choix se fait dans la réponse du serveur, qui ne dit pas pourquoi les autres personnages n'en ont pas.
 - **Fini quand** : réponse sans session sans lien, ni nom de compte, ni compteurs en double pour un joueur à deux personnages ; tests avec un faux serveur (réponse normale, profil absent, panne, lenteur, JSON invalide) ; importation ni retardée ni en échec ; pas de second appel avant 24 h, ni avec deux exemplaires ; aucun appel pour un anon ; aucune requête du navigateur vers killproof.me ; captures sans anomalie.
 
-## Lot 27. Garde-fous contre les abus
-
-**Exigé avant la mise en ligne** : l'inscription est ouverte à tous. Valeurs à trancher par le responsable ([compte-utilisateur.md](compte-utilisateur.md), « À trancher ») ; toutes réglables par variable d'environnement.
-
-- **But** : qu'un compte ne puisse ni remplir le disque, ni bloquer la conversion des autres, et qu'on puisse l'arrêter.
-- **Dépend de** : lot 26, terminé ; valeurs des quotas et seuils.
-- **Lire** : [compte-utilisateur.md](compte-utilisateur.md), « Ouverture à tous les joueurs » et « Identité et sessions » ; [historique.md](historique.md), « Choisi par nous ».
-- **Fichiers** : `serveur/api.go:211` (`envoyer`) et `:293` (`dejaRecu`), `comptes.go` (`associer`, `echanger`), `file.go:94` (`prendre`), `jetons.go`, `profil.go:122` (`detacher`), `:261` (`registerUnverified`) et `:381` (`confirmer`), `main.go` (commandes), `config.go`, `base.go` (migration : blocage), `gw2_arcdps_loader/src/client.rs` et `envoi.rs` (nouveaux refus), textes du site, `serveur/LISEZMOI.md`.
-- **Quota par compte** : envois et volume par période, comptés en base. La limite actuelle est par jeton (`api.go:213`) : associer plusieurs PC la multiplie.
-- **Appareils** : nombre maximal d'accès actifs par compte, contrôlé dans la transaction qui crée le jeton.
-- **File Elite Insights** : taille maximale, et tour de rôle entre comptes au lieu de l'ordre d'arrivée (`file.go:104`, `ORDER BY id`), même avec plusieurs exemplaires du serveur.
-- **Disque** : sous un seuil d'espace libre, refuser les envois avant de lire le corps ; lecture du site inchangée.
-- **Blocage** : commandes pour bloquer et débloquer un compte. Bloqué : tous ses accès sont fermés ; inscription, connexion et envoi refusés. `compte detacher` ne suffit pas : il permet de se réinscrire.
-- **Attention** : le blocage doit survivre à la suppression du compte, et à la demande d'anonymat du lot 10, qui efface `accounts.gw2_id` : prévoir comment le reconnaître sans garder de nom. Un refus temporaire (quota, file, disque) porte `Retry-After`, et le programme du PC réessaie plus tard sans perdre le log : il ne lit aujourd'hui `Retry-After` que sur un 429. Un compte bloqué doit arrêter ses envois, au lieu de les réessayer sans fin. Ni nom ni adresse dans les journaux.
-- **Fini quand** : tests de chaque limite, juste avant et juste après ; deux PC d'un même compte partagent le quota ; envois et associations simultanés ne dépassent pas les plafonds ; un compte à la file pleine ne retarde pas un autre ; disque sous le seuil ; compte bloqué, supprimé puis réinscrit (refusé), puis débloqué ; reprise par le programme du PC ; contrôles des trois parties passent.
-
 ## Autres tâches ouvertes
 
 - Relancer `serveur/bout-en-bout.sh` avec un log de raid et un log CM, dès qu'il y en aura (testés le 27 décembre 2026 : une fractale et des strikes, réussites et échecs). La preuve d'un compte GW2 par une vraie clé n'est pas couverte par le script.
 - Valider la page de rendu d'un combat et les points « à valider » de [historique.md](historique.md), [programme-pc.md](programme-pc.md) et [rendu-combats.md](rendu-combats.md).
 - Sessions et bilan par boss (tries avant le down, meilleur temps, meilleur try) : proposés, ni validés ni commencés. **Recommandé** : les fusionner avec les rencontres PVE.
-- Déploiement sur K3S, après les lots 26 et 27, et 10 et 11 (recommandé) : PostgreSQL, volume persistant, sauvegardes de la base et des fichiers (échéance à fixer), vrai serveur de mails (`SMTP_*`), `TRUSTED_PROXIES` réglé, sinon tous les visiteurs partagent la même limite de débit.
+- Déploiement sur K3S, après les lots 10 et 11 (recommandé) : secret `ACCOUNT_HASH_SECRET_FILE`, sauvegardé à part de la base, PostgreSQL, volume persistant, sauvegardes de la base et des fichiers (échéance à fixer), vrai serveur de mails (`SMTP_*`), `TRUSTED_PROXIES` réglé, sinon tous les visiteurs partagent la même limite de débit.
 - Tableau de bord du joueur : [compte-api.md](compte-api.md).
 - Mise à disposition du programme du PC : [programme-pc.md](programme-pc.md), « Reste à faire ».

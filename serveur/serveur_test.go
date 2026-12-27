@@ -104,6 +104,9 @@ func monter(t *testing.T, regler func(*Config)) *banc {
 		Origines: []string{"https://permis.example"}, DelaiEI: 10 * time.Second, EssaisMax: 2,
 		TailleMax: 1 << 20, TailleMaxBrut: 1 << 20, EnvoisParMin: 100, Tolerance: 10 * time.Second,
 		Bail: time.Minute, BD: withPool(baseVide(t), 1), DureeSite: time.Hour, DureeAppareil: 48 * time.Hour, DemandesParIP: 1000,
+		UploadQuotaCount: 1000, UploadQuotaSize: 1 << 30, UploadQuotaPeriod: 24 * time.Hour, MaxDevices: 100,
+		QueueMaxPerAccount: 1000, QueueMaxTotal: 1000, MinFreeSpace: 1,
+		AccountHashSecret: []byte(strings.Repeat("test-secret-", 3)),
 	}
 	if regler != nil {
 		regler(&c)
@@ -164,9 +167,12 @@ func (b *banc) envoyer(contenu string) string {
 	return fmt.Sprint(v["id"])
 }
 
+// vider converts every waiting log, in order of arrival whatever the account:
+// the number of a fight then tells its log. TestQueueTurns covers the turns.
 func (b *banc) vider() {
 	b.Helper()
 	for {
+		b.sql("DELETE FROM conversion_turns")
 		t, err := b.file.prendre(context.Background())
 		if err != nil {
 			return
@@ -370,7 +376,13 @@ func TestLimiteDeDebit(t *testing.T) {
 	b.attendu("3e envoi", code, 429)
 	_, autre, _ := creerJeton(context.Background(), b.base, "device", &b.account, "Autre", time.Hour)
 	code, _ = b.appel("POST", "/api/logs", autre, []byte("EVTC3"))
-	b.attendu("autre jeton", code, 202)
+	b.attendu("other device of the same account", code, 429)
+	var other int64
+	b.base.QueryRow(context.Background(), `INSERT INTO accounts (gw2_id, name, membership_verified_at, email, password_hash)
+		VALUES ('OTHER', 'Other.0000', now(), 'other@exemple.test', 'x') RETURNING id`).Scan(&other)
+	_, autre, _ = creerJeton(context.Background(), b.base, "device", &other, "Autre", time.Hour)
+	code, _ = b.appel("POST", "/api/logs", autre, []byte("EVTC3"))
+	b.attendu("other account", code, 202)
 	l := limites{nombre: 60}
 	t0 := time.Now()
 	for range 60 {

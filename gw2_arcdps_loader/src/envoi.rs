@@ -7,7 +7,7 @@ use jiff::{SignedDuration, Timestamp};
 use serde::Deserialize;
 
 use crate::client::{self, Erreur};
-use crate::etat::{App, Etape, Interne};
+use crate::etat::{App, Etape, Interne, ServerWait};
 use crate::journal::journal;
 use crate::veille::nom_de;
 
@@ -20,6 +20,18 @@ struct Reponse {
     status: String,
     duplicate: bool,
     error: String,
+}
+
+const BLOCKED_NOTICE: &str = "Le serveur a bloqué ce compte : les envois sont arrêtés. Vos logs restent sur ce PC. Le détail est dans la fenêtre du programme.";
+
+/// When the server asks to slow down without saying how long.
+const MIN_WAIT: Duration = Duration::from_secs(10);
+
+impl Interne {
+    fn wait_for_server(&mut self, code: String, wait: Duration) {
+        self.etat.server_wait = Some(ServerWait { until: Timestamp::now() + wait, code });
+        self.liaison.clear();
+    }
 }
 
 impl App {
@@ -35,7 +47,7 @@ impl App {
         let (chemin, sha, serveur, jeton, racine) = {
             let i = self.verrou();
             let maintenant = Timestamp::now();
-            if !i.actif() || i.reprise.is_some_and(|r| maintenant < r) {
+            if !i.actif() || i.reprise.is_some_and(|r| maintenant < r) || i.server_wait(maintenant).is_some() {
                 return false;
             }
             let pret = i.etat.logs.iter().filter(|(_, l)| l.etat == Etape::Attente && l.reprise.is_none_or(|r| maintenant >= r)).min_by_key(|(_, l)| l.modif);
@@ -62,8 +74,10 @@ impl App {
                 l.essais = 0;
                 l.reprise = None;
                 i.echecs = 0;
+                i.etat.server_wait = None;
                 i.liaison.clear();
             }
+            Err(e) if e.is_blocked() => self.stop_blocked(i),
             Err(Erreur::Refus { code, nom, .. }) if code == 401 || (code == 403 && nom == "insufficient_scope") => self.perdre_association(i),
             Err(e @ Erreur::Refus { code: 413 | 422, .. }) => {
                 l.etat = Etape::Refuse;
@@ -73,10 +87,9 @@ impl App {
                 }
                 i.refus_a_dire += 1;
             }
-            Err(Erreur::Refus { code: 429, attente, .. }) => {
-                i.reprise = Some(Timestamp::now() + attente.unwrap_or_default().max(Duration::from_secs(10)));
-                i.liaison = "Le serveur demande de ralentir.".into();
-            }
+            // Not a failure of this log: its attempts are not counted, and it stays first in the queue.
+            Err(Erreur::Refus { code: 429, nom, attente, .. }) => i.wait_for_server(nom, attente.unwrap_or_default().max(MIN_WAIT)),
+            Err(Erreur::Refus { code: 503, nom, attente: Some(wait), .. }) => i.wait_for_server(nom, wait),
             Err(Erreur::Fichier(e)) if e.kind() == std::io::ErrorKind::NotFound && Path::new(&racine).exists() => {
                 l.etat = Etape::Refuse;
                 l.erreur = "fichier supprimé avant l'envoi".into();
@@ -95,6 +108,9 @@ impl App {
         if let Some(l) = i.etat.logs.get(&chemin) {
             journal!("envoi : {} {:?} id={} {} {}", nom_de(&chemin), l.etat, l.id, l.suivi, l.erreur);
         }
+        if let Some(w) = i.server_wait(Timestamp::now()) {
+            journal!("uploads suspended by the server until {}: {}", w.until, w.code);
+        }
         self.enregistrer(i);
         true
     }
@@ -107,6 +123,18 @@ impl App {
         }
         i.a_notifier.push_back("Le serveur n'accepte plus ce PC : les envois sont arrêtés. L'associer de nouveau depuis la page « Mon compte » du site.".into());
         journal!("association refusée par le serveur");
+    }
+
+    /// The account is blocked: every access is revoked for good, and associating again
+    /// is only possible once unblocked. The logs keep waiting.
+    fn stop_blocked(&self, i: &mut Interne) {
+        i.etat.blocked = true;
+        i.jeton.clear();
+        if let Err(e) = self.oublier_jeton() {
+            journal!("token removal: {e}");
+        }
+        i.a_notifier.push_back(BLOCKED_NOTICE.into());
+        journal!("uploads stopped: account blocked by the server");
     }
 
     /// Demande où en est la conversion d'un log envoyé. Le jeton, limité à
@@ -133,6 +161,15 @@ impl App {
             self.perdre_association(i);
             return true;
         }
+        if resultat.as_ref().is_err_and(Erreur::is_blocked) {
+            self.stop_blocked(i);
+            self.enregistrer(i);
+            return true;
+        }
+        let asked = match &resultat {
+            Err(Erreur::Refus { code: 429 | 503, attente, .. }) => attente.and_then(|w| SignedDuration::try_from(w).ok()).unwrap_or_default(),
+            _ => SignedDuration::ZERO,
+        };
         let Some(l) = i.etat.logs.get_mut(&chemin).filter(|l| l.id == id) else { return true };
         match resultat {
             Ok(v) => {
@@ -146,7 +183,7 @@ impl App {
             let age = Timestamp::now().duration_since(l.maj);
             if age <= DUREE_SUIVI {
                 // De plus en plus rarement.
-                l.reprise = Some(Timestamp::now() + (age / 2).clamp(SignedDuration::from_secs(3), SignedDuration::from_mins(10)));
+                l.reprise = Some(Timestamp::now() + (age / 2).clamp(SignedDuration::from_secs(3), SignedDuration::from_mins(10)).max(asked));
                 return true;
             }
             l.suivi = "unknown".into();

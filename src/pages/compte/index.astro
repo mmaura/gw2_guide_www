@@ -188,6 +188,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
           <p data-si="!mdp">Pour associer un PC, il faut un compte vérifié et être <a href="#connexion">connecté</a> avec son adresse mail et son mot de passe.</p>
           <div data-si="mdp">
             <p>Associer un PC lui donne le droit d'envoyer vos combats, rien d'autre. Tout le monde peut lire les combats envoyés, avec les noms des personnages ; les noms de compte sont réservés aux joueurs connectés. Lancez d'abord <strong>gw2_arcdps_loader</strong> sur ce PC : voir <a href="#import">la notice</a>.</p>
+            <p>Vous pouvez associer un nombre limité de PC. L'accès d'un PC est prolongé de 30 jours à chaque combat envoyé.</p>
             <p class="compte-boutons"><button type="button" class="primary" data-action="associer">Associer ce PC</button></p>
             <p id="lien-programme" hidden><a target="_blank" rel="noopener noreferrer">Continuer dans gw2_arcdps_loader</a> <span class="discret">Lien valable deux minutes, une seule fois.</span></p>
             <h3>Accès en cours</h3>
@@ -247,7 +248,8 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
         <li>Flèche dorée : tout va bien. Deux barres grises : en pause. Point d'exclamation rouge : rien ne part, ouvrez la fenêtre pour savoir pourquoi.</li>
         <li><strong>Une guilde n'est pas nécessaire.</strong> Si vous représentez une de vos guildes en jeu pendant le combat, il est classé dans cette guilde, et y reste si vous la quittez.</li>
         <li>Vous n'en représentiez aucune ? Si vous n'avez qu'une guilde, le combat y est classé. Si vous en avez plusieurs, vous pouvez en choisir une dans « Combats à classer », qui apparaît alors sur cette page.</li>
-        <li><strong>Passez sur ce site au moins une fois par mois</strong>, connecté avec votre adresse mail et votre clé API enregistrée. Sinon l'envoi s'arrête : vos combats attendent sur votre PC, et il faut l'associer de nouveau.</li>
+        <li><strong>L'accès d'un PC dure 30 jours, et repart pour 30 jours à chaque combat envoyé.</strong> Vous n'avez rien à faire tant que vous jouez. Après une plus longue pause, il faut associer ce PC de nouveau : vos combats attendent sur votre PC, puis partent.</li>
+        <li>Si le serveur demande d'attendre, parce qu'il est plein ou que vous avez envoyé beaucoup de combats en 24 heures, le programme garde vos combats et les envoie plus tard, tout seul.</li>
         <li>Un combat enregistré contient les noms de compte de tout le groupe.</li>
         <li>PC vendu ou perdu ? Retirez-le dans «&nbsp;Mes appareils&nbsp;», avec «&nbsp;Révoquer&nbsp;».</li>
       </ul>

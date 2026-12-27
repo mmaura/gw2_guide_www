@@ -98,12 +98,28 @@ func (c *Convertisseur) prendre(ctx context.Context) (t travail, err error) {
 		return
 	}
 	t.bail = secret("")
-	err = c.base.QueryRow(ctx, `UPDATE logs SET status = $1, attempts = attempts + 1, lease = $2, lease_expires_at = now() + $3::bigint * interval '1 millisecond'
-		WHERE id = (SELECT id FROM logs
-			WHERE (status = $4 AND next_attempt_at <= now()) OR (status = $1 AND lease_expires_at < now())
-			ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
-		RETURNING id, sha256, path, attempts`,
-		enCours, t.bail, c.config.Bail.Milliseconds(), enAttente).Scan(&t.id, &t.sha, &t.chemin, &t.essais)
+	// Each account in turn, the one served longest ago first; within an account,
+	// in order of arrival. The turns are in the base and chosen one at a time, so
+	// they hold for all the instances of the server.
+	err = pgx.BeginFunc(ctx, c.base, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", turnLock); err != nil {
+			return err
+		}
+		var account int64
+		if err := tx.QueryRow(ctx, `SELECT l.id, coalesce(t.account_id, 0) FROM logs l JOIN tokens t ON t.id = l.token_id
+			LEFT JOIN conversion_turns c ON c.account_id = coalesce(t.account_id, 0)
+			WHERE (l.status = $1 AND l.next_attempt_at <= now()) OR (l.status = $2 AND l.lease_expires_at < now())
+			ORDER BY c.turn NULLS FIRST, l.id LIMIT 1 FOR UPDATE OF l SKIP LOCKED`, enAttente, enCours).Scan(&t.id, &account); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO conversion_turns (account_id, turn) VALUES ($1, nextval('conversion_turn_seq'))
+			ON CONFLICT (account_id) DO UPDATE SET turn = excluded.turn`, account); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `UPDATE logs SET status = $1, attempts = attempts + 1, lease = $2, lease_expires_at = now() + $3::bigint * interval '1 millisecond'
+			WHERE id = $4 RETURNING sha256, path, attempts`,
+			enCours, t.bail, c.config.Bail.Milliseconds(), t.id).Scan(&t.sha, &t.chemin, &t.essais)
+	})
 	return
 }
 

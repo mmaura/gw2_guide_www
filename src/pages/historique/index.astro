@@ -69,8 +69,7 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
       $("h-classer").hidden = true;
       if (s) verifier(s.id);
     }
-    // Reading the profile proves the GW2 account again, which extends the paired PCs. An old proof
-    // does not prevent from reading the fights.
+    // Reading the profile proves the GW2 account again. An old proof does not prevent from reading the fights.
     async function verifier(id: number) {
       const perimee = () => id !== verifiee;
       dire("Lecture de l'historique…");

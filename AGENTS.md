@@ -66,7 +66,7 @@ Ne lire que le fichier utile, sans l'importer ici.
 - **Historiques visibles par tout le monde, sans clé API ni compte** (codé dans le serveur, pas encore dans les pages du site ; « anon » et conservation à faire). Noms de compte visibles seulement des visiteurs connectés à un compte de notre serveur. Aucun téléchargement du log d'origine. Un joueur sans compte peut se faire remplacer par « anon », définitivement pour les combats passés ; s'il a un compte, il doit d'abord le supprimer. Conservation limitée sans compte actif. Voir `memoire/compte-utilisateur.md`.
 - Une seule connexion, par mail et mot de passe. La clé API ne connecte pas : elle affiche des informations (succès, points de maîtrise) et prouve un compte GW2.
 - Pas d'administration : ni rôle, ni jeton, ni envoi à part. Tâches du serveur en ligne de commande.
-- Envoi de logs : compte vérifié obligatoire, **sans condition de guilde** (codé, lot 26). La guilde n'est qu'une étiquette facultative du combat. Garde-fous contre les abus requis avant la mise en ligne. Voir `memoire/compte-utilisateur.md`.
+- Envoi de logs : compte vérifié obligatoire, **sans condition de guilde** (codé, lot 26). La guilde n'est qu'une étiquette facultative du combat. Garde-fous contre les abus décidés le 27 décembre 2026 : codés dans le serveur, le programme du PC et le site (lot 27). Voir `memoire/compte-utilisateur.md`.
 - Killproofs : exclusion levée le 26 décembre 2026. Compteurs killproof.me intégrés aux rencontres PVE (pas encore codé), voir `memoire/rencontres.md`.
 - Les pages `statut.md` ne sont pas publiées et leurs liens sont retirés.
 - Règles de la clé API, licence (`LICENSE` et `NOTICE.md`) : voir `memoire/compte-api.md` et `memoire/recherche-pdf-licence.md`.
@@ -75,7 +75,7 @@ Ne lire que le fichier utile, sans l'importer ici.
 
 ## À décider avec le responsable du projet
 
-- Ouverture à toutes les guildes (quotas, appareils, conservation) : « À trancher » dans `memoire/compte-utilisateur.md`.
+- Ouverture à toutes les guildes (conservation) : « À trancher » dans `memoire/compte-utilisateur.md`.
 - Rencontres PVE : « À trancher » dans `memoire/rencontres.md`.
 - Contenu de la signature des PDF.
 - Relance de la génération sur K3S : le workflow GitHub Actions prévu dans `memoire/guides.md` est à revoir.

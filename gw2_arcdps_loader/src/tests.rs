@@ -14,9 +14,9 @@ use zip::write::SimpleFileOptions;
 use crate::archive::{Erreur, verifier};
 use crate::association::{Avancement, nom_appareil};
 use crate::client::lire_serveur;
-use crate::etat::{App, Date, Etape, Etat, Interne, Ordre, Statut, reprendre_ancien};
+use crate::etat::{App, Date, Etape, Etat, Interne, Ordre, ServerWait, Statut, reprendre_ancien};
 use crate::porte::repondre;
-use crate::tube::Action;
+use crate::tube::{Action, describe_wait};
 
 fn archive(fichiers: &[(&str, &[u8])]) -> Vec<u8> {
     let mut z = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -222,6 +222,9 @@ struct Faux {
     code: u16,
     error: String, // error code of the answer to an upload
     entetes: String,
+    early: bool, // uploads are answered before their body is read, as the server does
+    tracking: Option<(u16, &'static str)>,
+    pairing_error: String, // error code of the answer to a pairing exchange
     compte: String,
     recus: Vec<(String, Vec<u8>)>, // « POST /chemin », corps
     entetes_recus: Vec<String>,
@@ -246,9 +249,15 @@ fn faux_serveur() -> (String, Arc<Mutex<Faux>>) {
             }
             let tete = String::from_utf8(brut).unwrap();
             let taille = tete.lines().find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse().unwrap())).unwrap_or(0);
-            let mut corps = vec![0; taille];
-            s.read_exact(&mut corps).unwrap();
             let demande = tete.split(" HTTP/").next().unwrap_or("").to_owned();
+            let early = f.lock().unwrap().early && demande == "POST /api/logs";
+            let mut corps = vec![0; if early { 0 } else { taille }];
+            if !early {
+                if tete.to_ascii_lowercase().contains("expect: 100-continue") {
+                    s.write_all(b"HTTP/1.1 100 Continue\r\n\r\n").unwrap();
+                }
+                s.read_exact(&mut corps).unwrap();
+            }
             let mut f = f.lock().unwrap();
             f.recus.push((demande.clone(), corps));
             f.entetes_recus.push(tete.clone());
@@ -256,13 +265,21 @@ fn faux_serveur() -> (String, Arc<Mutex<Faux>>) {
                 "POST /api/logs" if !tete.contains("Bearer secret-jeton") => (401, json!({ "code": "invalid_token" })),
                 "POST /api/logs" if !f.error.is_empty() => (f.code, json!({ "code": f.error, "message": "in English" })),
                 "POST /api/logs" => (f.code, json!({ "id": 7, "status": "pending", "duplicate": f.code == 200 })),
+                "GET /api/logs/7" if f.tracking.is_some() => f.tracking.map(|(code, error)| (code, json!({ "code": error }))).unwrap(),
                 "GET /api/logs/7" => (200, json!({ "status": "done" })),
                 "POST /api/pairings/preview" => (200, json!({ "account_name": f.compte })),
+                "POST /api/pairings/exchange" if !f.pairing_error.is_empty() => (409, json!({ "code": f.pairing_error })),
                 "POST /api/pairings/exchange" => (201, json!({ "token": "secret-jeton", "account_name": f.compte, "expires_at": "2027-01-01T00:00:00Z" })),
                 _ => (404, json!({})),
             };
             let rep = rep.to_string();
             let _ = write!(s, "HTTP/1.1 {code} X\r\n{}Content-Length: {}\r\nConnection: close\r\n\r\n{rep}", f.entetes, rep.len());
+            if early {
+                let _ = s.shutdown(std::net::Shutdown::Write);
+                let mut rest = Vec::new();
+                let _ = s.read_to_end(&mut rest);
+                f.recus.last_mut().unwrap().1 = rest; // what the client sent in spite of the refusal
+            }
         }
     });
     (adresse, faux)
@@ -327,9 +344,174 @@ fn refus_du_serveur() {
         assert_eq!(i.a_notifier.drain(..).count(), usize::from(code == 401), "{code} : notification");
         assert_eq!(i.refus_a_dire, u32::from(etape == Etape::Refuse), "{code}");
         if code == 429 {
-            assert!(i.reprise.unwrap().duration_since(Timestamp::now()) > SignedDuration::from_secs(110), "Retry-After ignoré");
+            assert!(i.etat.server_wait.as_ref().unwrap().until.duration_since(Timestamp::now()) > SignedDuration::from_secs(110), "Retry-After ignoré");
         }
     }
+}
+
+/// Restarts the program on the same settings.
+fn restart(e: &Essai) -> App {
+    App::nouvelle(&e.app.dossier, channel().0).unwrap()
+}
+
+#[test]
+fn temporary_refusals_wait_and_keep_the_log() {
+    for (code, error, seconds, text) in [
+        (429, "upload_quota_exceeded", 86_400, "sur 24 heures"),
+        (429, "account_queue_full", 300, "de ce compte"),
+        (503, "queue_full", 300, "trop de logs à convertir"),
+        (503, "storage_full", 1800, "assez de place"),
+        (429, "rate_limited", 60, "ralentir"),
+    ] {
+        let (server, fake) = faux_serveur();
+        {
+            let mut f = fake.lock().unwrap();
+            (f.code, f.error, f.entetes) = (code, error.into(), format!("Retry-After: {seconds}\r\n"));
+        }
+        let (e, path) = pret(&server);
+        e.app.garder_jeton("secret-jeton").unwrap();
+        assert!(e.app.envoyer_un() && !e.app.envoyer_un(), "{error}");
+        e.app.agir(Action::Reessayer);
+        assert!(!e.app.envoyer_un(), "{error}: the button must not shorten the wait of the server");
+        {
+            let i = e.app.verrou();
+            let l = &i.etat.logs[&path];
+            assert_eq!((l.etat, l.essais, l.erreur.as_str(), l.reprise, i.echecs), (Etape::Attente, 0, "", None, 0), "{error}");
+            assert_eq!((i.statut(), i.refus_a_dire, i.a_notifier.len()), (Statut::Actif, 0, 0), "{error}");
+            let wait = i.server_wait(Timestamp::now()).unwrap();
+            let left = wait.until.duration_since(Timestamp::now()).as_secs();
+            assert!((seconds - 5..=seconds).contains(&left), "{error}: {left}");
+            let shown = describe_wait(wait);
+            assert!(shown.contains(text) && !shown.contains("{time}"), "{shown}");
+        }
+
+        // The wait survives a restart, then the log leaves.
+        let b = restart(&e);
+        assert!(!b.envoyer_un(), "{error}: wait forgotten by the restart");
+        assert_eq!(fake.lock().unwrap().recus.len(), 1, "{error}");
+        fake.lock().unwrap().error.clear();
+        fake.lock().unwrap().code = 202;
+        b.verrou().etat.server_wait.as_mut().unwrap().until = Timestamp::now();
+        assert!(b.envoyer_un(), "{error}");
+        let i = b.verrou();
+        assert_eq!(i.etat.logs[&path].etat, Etape::Envoye, "{error}");
+        assert!(i.etat.server_wait.is_none());
+    }
+}
+
+/// Real time: nothing before the end of the wait, then the log leaves by itself.
+#[test]
+fn retry_after_of_a_503_is_really_waited() {
+    let (server, fake) = faux_serveur();
+    {
+        let mut f = fake.lock().unwrap();
+        (f.code, f.error, f.entetes, f.early) = (503, "storage_full".into(), "Retry-After: 2\r\n".into(), true);
+    }
+    let (e, path) = pret(&server);
+    let start = Instant::now();
+    assert!(e.app.envoyer_un());
+    {
+        let mut f = fake.lock().unwrap();
+        assert!(f.recus[0].1.is_empty(), "the log was sent in spite of the refusal");
+        (f.code, f.early) = (202, false);
+        f.error.clear();
+    }
+    while !e.app.envoyer_un() {
+        assert!(start.elapsed() < Duration::from_secs(10), "never sent again");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(start.elapsed() >= Duration::from_secs(2), "sent after {:?}", start.elapsed());
+    assert_eq!(e.etape(&path), Some(Etape::Envoye));
+    assert_eq!(fake.lock().unwrap().recus[1].1, fs::read(&path).unwrap());
+}
+
+/// The clock of the PC was set back: the wait must not last for years.
+#[test]
+fn wait_too_far_away_is_ignored() {
+    let (server, _fake) = faux_serveur();
+    let (e, _) = pret(&server);
+    e.app.verrou().etat.server_wait = Some(ServerWait { until: Timestamp::now() + SignedDuration::from_hours(48), code: "queue_full".into() });
+    assert!(e.app.envoyer_un());
+}
+
+fn pair(e: &Essai, server: &str, code: &str) {
+    oublier_repit(e);
+    assert_eq!(demander(&e.app, &lien(server, code), HOTE).0, 303);
+    let id = attendre_apercu(e);
+    e.app.confirmer_association(id, "PC", true);
+}
+
+#[test]
+fn blocked_account_stops_everything_until_paired_again() {
+    let (server, fake) = faux_serveur();
+    let (e, first) = pret(&server);
+    e.app.verrou().etat.compte = "Essai.1234".into();
+    e.app.garder_jeton("secret-jeton").unwrap();
+    let second = e.ecrire("b.zevtc", &zevtc("y"));
+    e.passer(Timestamp::now(), &[0, 10]);
+    {
+        let mut f = fake.lock().unwrap();
+        (f.code, f.error, f.early) = (403, "account_blocked".into(), true);
+    }
+    assert!(e.app.envoyer_un());
+    e.app.agir(Action::Reessayer);
+    assert!(!e.app.envoyer_un() && !e.app.suivre_un());
+    assert!(!e.app.fichier("jeton").exists());
+    {
+        let mut i = e.app.verrou();
+        assert_eq!(i.a_notifier.drain(..).count(), 1, "said once");
+        assert_eq!((i.statut(), i.refus_a_dire), (Statut::Probleme, 0));
+        assert!(i.resume().starts_with("Compte bloqué"));
+    }
+    let b = restart(&e);
+    assert!(!b.envoyer_un(), "sent after a restart");
+    assert!(b.verrou().resume().starts_with("Compte bloqué"));
+    assert_eq!(fake.lock().unwrap().recus.len(), 1, "one refusal is enough");
+    assert_eq!((e.etape(&first), e.etape(&second)), (Some(Etape::Attente), Some(Etape::Attente)), "logs lost");
+
+    // Unblocked: associating again is enough.
+    {
+        let mut f = fake.lock().unwrap();
+        (f.code, f.early) = (202, false);
+        f.error.clear();
+    }
+    pair(&e, &server, "new-code");
+    assert!(!e.app.verrou().etat.blocked);
+    assert!(e.app.envoyer_un() && e.app.envoyer_un() && !e.app.envoyer_un());
+    assert_eq!((e.etape(&first), e.etape(&second)), (Some(Etape::Envoye), Some(Etape::Envoye)));
+}
+
+#[test]
+fn blocked_account_seen_while_following_a_conversion() {
+    let (server, fake) = faux_serveur();
+    let (e, path) = pret(&server);
+    assert!(e.app.envoyer_un());
+    fake.lock().unwrap().tracking = Some((503, "database_unavailable"));
+    fake.lock().unwrap().entetes = "Retry-After: 900\r\n".into();
+    assert!(e.app.suivre_un() && !e.app.suivre_un());
+    let left = e.app.verrou().etat.logs[&path].reprise.unwrap().duration_since(Timestamp::now());
+    assert!(left > SignedDuration::from_secs(890), "Retry-After ignored: {left}");
+    e.app.verrou().etat.logs.get_mut(&path).unwrap().reprise = None;
+    fake.lock().unwrap().tracking = Some((403, "account_blocked"));
+    assert!(e.app.suivre_un() && !e.app.suivre_un());
+    assert_eq!(e.suivi(&path), "pending", "still to be followed once unblocked");
+    let i = e.app.verrou();
+    assert!(i.etat.blocked && i.jeton.is_empty());
+}
+
+#[test]
+fn too_many_devices() {
+    let (server, fake) = faux_serveur();
+    let e = essai();
+    fake.lock().unwrap().pairing_error = "device_limit_reached".into();
+    pair(&e, &server, "code");
+    let Some(Avancement::Erreur(text)) = avancement(&e) else { panic!("{:?}", avancement(&e)) };
+    assert!(text.contains("nombre maximal de PC") && text.contains("révoquer"), "{text}");
+    assert!(e.app.verrou().jeton.is_empty());
+    // A device was revoked: the same code still works.
+    fake.lock().unwrap().pairing_error.clear();
+    pair(&e, &server, "code");
+    assert_eq!(e.app.verrou().jeton, "secret-jeton");
 }
 
 #[test]
@@ -340,7 +522,7 @@ fn refusal_messages() {
         (403, "account_not_verified", "l'envoi de logs demande un compte vérifié (403)", true),
         (500, "internal_error", "erreur interne (500)", true),
         (418, "from_the_future", "réponse inattendue du serveur (418)", true),
-        // The only 403 that loses the association.
+        // Loses the association, like a blocked account.
         (403, "insufficient_scope", "", false),
     ] {
         let (serveur, faux) = faux_serveur();

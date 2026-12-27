@@ -1,6 +1,6 @@
 # Compte utilisateur : contrat entre le site et le serveur
 
-**Ce fichier décrit la cible.** Comptes vérifiés, coffre et appareils sont en place, avec inscription et envoi ouverts à tout compte vérifié ; mais la page Historique demande encore une connexion, et le code n'archive et ne masque rien. Lots 3, 4, 7 à 11 et 27 de [a-faire.md](a-faire.md).
+**Ce fichier décrit la cible.** Comptes vérifiés, coffre et appareils sont en place, avec inscription et envoi ouverts à tout compte vérifié ; mais la page Historique demande encore une connexion, et le code n'archive et ne masque rien. Lots 3, 4 et 7 à 11 de [a-faire.md](a-faire.md).
 
 Clé API dans le navigateur et preuve par sous-clé : [compte-api.md](compte-api.md), [historique.md](historique.md).
 
@@ -18,7 +18,7 @@ Le 26 décembre 2026 :
 
 - **Étiquette de guilde d'un log** : la guilde que son expéditeur représente en jeu pendant le combat (`guildID` d'Elite Insights), s'il en était membre prouvé à l'envoi. Facultative : « Ouverture à tous les joueurs ».
 - S'il n'en représentait aucune des siennes, il peut choisir sur le site parmi les guildes dont il est membre. S'il n'y en a qu'une, elle est prise d'office.
-- L'accès d'un PC dure 30 jours. Prolongation : « À trancher ».
+- L'accès d'un PC dure 30 jours, prolongés à chaque envoi accepté : « Garde-fous contre les abus ».
 - **Une seule connexion : adresse mail et mot de passe.** La clé API ne connecte pas. Elle affiche des informations (succès…) et prouve un compte GW2 et ses guildes : à la création du compte, puis pour rester actif.
 - **Pas d'administration** : ni rôle, ni jeton, ni envoi à part. Le responsable du projet est un utilisateur comme les autres ; les tâches du serveur se font en ligne de commande.
 - Le serveur de mails se règle par variables d'environnement : [serveur/LISEZMOI.md](../serveur/LISEZMOI.md).
@@ -28,16 +28,33 @@ Le 26 décembre 2026 :
 - **La limitation de guilde est levée.** Tout joueur ayant un compte vérifié (mail confirmé et compte GW2 prouvé par la clé) peut s'inscrire, associer un PC et envoyer des logs, quelle que soit sa guilde, ou sans guilde. La preuve du compte GW2 reste obligatoire.
 - La guilde est une **étiquette facultative** du combat (classement, filtre futur), jamais une condition d'accès ni de visibilité. Un combat sans guilde est visible comme les autres ; ne pas le classer n'est pas une anomalie.
 - La liste des guildes admises (`GUILDS`) a disparu, sans remplaçant.
-- **Exigé avant la mise en ligne** : garde-fous contre les abus, absents du code (lot 27 de [a-faire.md](a-faire.md)). **Recommandé** : que le remplacement par « anon » soit prêt aussi (lots 10 et 11).
+- **Exigé avant la mise en ligne** : garde-fous contre les abus, codés (lot 27). **Recommandé** : que le remplacement par « anon » soit prêt aussi (lots 10 et 11).
 - **Vérifié par les tests** : un joueur sans guilde, ou d'une guilde quelconque, crée son compte, associe un PC et envoie ; ses combats sont visibles de tous. Aucune migration. Les envois d'avant le lot 26 ne connaissent que les guildes admises à l'époque.
 - **Validé par le responsable** (26 décembre 2026) : toutes les guildes du compte GW2 sont enregistrées, puisqu'il n'y a plus de liste pour les filtrer. La page du compte le dit au joueur. Pour en changer : `recordedGuilds` (`serveur/acces.go`) et les textes de `src/pages/compte/index.astro` (`GUILDS_RECORDED`, « Nous voyons »).
+
+### Garde-fous contre les abus (décidé le 27 décembre 2026, codé)
+
+Code : `serveur/safeguards.go`. Réaction du programme du PC : [programme-pc.md](programme-pc.md), « Refus du serveur ». Site : `account_blocked` ferme la session du navigateur, comme `invalid_token` ; la clé API y reste. Variables, codes d'erreur et commandes : [serveur/LISEZMOI.md](../serveur/LISEZMOI.md).
+
+- **Quota par compte**, tous PC confondus : 300 envois et 2 Go par 24 h glissantes. Supprimer puis recréer le compte ne le remet pas à zéro.
+- **5 PC associés** au plus par compte.
+- **File Elite Insights** : 300 logs par compte, 2 000 au total ; tour de rôle entre comptes.
+- **Disque** : sous 20 Go libres, envois refusés avant lecture du corps ; la lecture du site ne change pas.
+- **Blocage** d'un compte en ligne de commande : accès fermés ; inscription, connexion et envoi refusés, même après suppression ou anonymat. Seule trace : une empreinte HMAC de l'identifiant GW2, avec un secret du serveur, sans nom.
+- **Prolongation d'un PC** : 30 jours de plus à chaque envoi accepté de ce PC, si le compte est vérifié et non bloqué. La preuve du compte GW2 ne prolonge plus rien.
+
+Choisi par nous, à valider :
+
+- Un fichier déjà reçu est toujours accepté (200), ne compte pas dans le quota et prolonge le PC. En contrepartie, le corps est lu avant le refus pour quota ou file pleine.
+- La limite de 60 envois par minute vaut par compte, et non plus par jeton.
+- Un log en cours de conversion compte dans la file ; ceux d'un compte bloqué sont convertis quand même.
+- Un compte bloqué garde adresse et mot de passe, rendus au déblocage. Son mot de passe est contrôlé avant de dire qu'il est bloqué ; « mot de passe oublié » n'envoie rien.
+- Secret changé ou perdu alors que des comptes sont bloqués : le serveur refuse de démarrer.
 
 ### À trancher
 
 Propositions, rien n'est décidé :
 
-- **Quotas et seuils** : envois et volume par compte, nombre d'appareils, taille de la file, espace disque minimal. Aucune valeur choisie.
-- **Prolongation des appareils** : elle dépend aujourd'hui de la preuve du compte GW2, avec ou sans guilde. Proposé : prolonger à chaque envoi accepté, tant que le compte est vérifié et non bloqué.
 - **Conservation** : prévue par guilde active. Recommandé : par compte actif, celui de l'un des expéditeurs du combat ; définir alors ce qui rend un compte actif (preuve par la clé, connexion ou envoi).
 - **Rencontres** : revendication et rôle de la guilde, [rencontres.md](rencontres.md), « À trancher ».
 

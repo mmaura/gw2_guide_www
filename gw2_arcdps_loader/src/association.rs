@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::client;
+use crate::client::{self, DEVICE_LIMIT_REACHED, Erreur};
 use crate::etat::{App, Interne, Ordre, dire_erreur};
 use crate::journal::journal;
 
@@ -58,6 +58,16 @@ impl Interne {
 fn propre(s: &str, max: usize) -> String {
     let caches = |c: char| c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{fffd}');
     s.chars().filter(|c| !caches(*c)).collect::<String>().trim().chars().take(max).collect::<String>().trim_end().to_owned()
+}
+
+/// What to do when the account has too many PCs. The code itself stays valid until its end.
+const DEVICE_LIMIT_HELP: &str = "ce compte a déjà le nombre maximal de PC associés. Sur la page « Mon compte » du site, dans « Mes appareils », révoquer un PC qui ne sert plus, puis cliquer de nouveau sur « Associer ce PC »";
+
+fn explain_refusal(e: &Erreur) -> String {
+    match e {
+        Erreur::Refus { nom, .. } if nom == DEVICE_LIMIT_REACHED => DEVICE_LIMIT_HELP.into(),
+        e => e.to_string(),
+    }
 }
 
 /// Ce que le serveur accepte : 1 à 60 caractères visibles.
@@ -113,7 +123,7 @@ impl App {
         let avancement = match resultat.map(|v| propre(&v.account_name, 80)) {
             Ok(compte) if !compte.is_empty() => Avancement::Prete { compte },
             Ok(_) => Avancement::Erreur("Association impossible : réponse inattendue du serveur.".into()),
-            Err(e) => Avancement::Erreur(format!("Association impossible : {e}.")),
+            Err(e) => Avancement::Erreur(format!("Association impossible : {}.", explain_refusal(&e))),
         };
         if let Some(d) = self.verrou().demande.as_mut().filter(|d| d.id == id) {
             d.avancement = avancement;
@@ -165,7 +175,8 @@ impl App {
             #[serde(default)]
             expires_at: String,
         }
-        let v: Echange = client::poster_json(serveur, "/api/pairings/exchange", &json!({ "code": code, "device_name": nom_appareil(appareil) })).map_err(|e| e.to_string())?;
+        let v: Echange =
+            client::poster_json(serveur, "/api/pairings/exchange", &json!({ "code": code, "device_name": nom_appareil(appareil) })).map_err(|e| explain_refusal(&e))?;
         if v.token.is_empty() || !v.token.bytes().all(|c| c.is_ascii_graphic()) || propre(&v.account_name, 80) != compte {
             return Err("réponse inattendue du serveur".into());
         }
@@ -182,6 +193,8 @@ impl App {
         i.liaison.clear();
         i.echecs = 0;
         i.reprise = None;
+        i.etat.server_wait = None;
+        i.etat.blocked = false;
         self.enregistrer(i);
         journal!("associé à {serveur}");
         Ok(())
@@ -198,6 +211,8 @@ impl App {
         i.etat.serveur.clear();
         i.etat.compte.clear();
         i.etat.expire.clear();
+        i.etat.server_wait = None;
+        i.etat.blocked = false;
         i.liaison.clear();
         i.oublier_suivis();
         i.alerte = "PC dissocié. Pour fermer aussi son accès sur le serveur, le révoquer dans « Mes appareils », sur la page « Mon compte » du site.".into();

@@ -22,7 +22,11 @@ const aide = `Usage :
   historique jeton revoquer <id>
   historique log relancer-echecs    remet en file les logs en échec
   historique compte detacher <nom>  retire adresse, mot de passe et clé d'un compte GW2 (Nom.1234)
-                                    et ferme ses accès, pour un joueur qui a tout perdu`
+                                    et ferme ses accès, pour un joueur qui a tout perdu
+  historique compte bloquer <nom>   ferme les accès d'un compte GW2 (Nom.1234) et refuse inscription,
+                                    connexion et envoi, même s'il est supprimé puis recréé
+  historique compte debloquer <nom ou numéro>
+  historique compte bloques         liste les blocages : numéro, date, nom s'il est encore connu`
 
 func main() {
 	syscall.Umask(0o077) // les logs contiennent des noms de compte
@@ -46,6 +50,9 @@ func executer(args []string) error {
 	case commande == "jeton revoquer" && len(args) == 3:
 	case commande == "log relancer-echecs" && len(args) == 2:
 	case commande == "compte detacher" && len(args) == 3:
+	case commande == "compte bloquer" && len(args) == 3:
+	case commande == "compte debloquer" && len(args) == 3:
+	case commande == "compte bloques" && len(args) == 2:
 	default:
 		return errors.New("commande inconnue\n" + aide)
 	}
@@ -106,6 +113,25 @@ func executer(args []string) error {
 		}
 		fmt.Println("Compte détaché : le joueur peut créer un nouveau compte vérifié, en prouvant son compte GW2 avec sa clé API.")
 		return nil
+	case "compte bloquer":
+		number, err := base.blockAccount(ctx, config.AccountHashSecret, mot(2))
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Compte bloqué, blocage n° %d. Garder ce numéro : il permet de débloquer même si le nom est effacé.\n", number)
+		return nil
+	case "compte debloquer":
+		if err := base.unblockAccount(ctx, config.AccountHashSecret, mot(2)); err != nil {
+			return err
+		}
+		fmt.Println("Compte débloqué. Ses anciens accès restent fermés : le joueur se connecte et associe ses PC de nouveau.")
+		return nil
+	case "compte bloques":
+		blocks, err := base.listBlocks(ctx, config.AccountHashSecret)
+		for _, b := range blocks {
+			fmt.Println(b)
+		}
+		return err
 	}
 	return servir(config, base)
 }
@@ -113,6 +139,9 @@ func executer(args []string) error {
 func servir(config Config, base *Base) error {
 	ctx, arreter := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer arreter()
+	if err := checkHashSecret(ctx, base, config.AccountHashSecret); err != nil {
+		return err
+	}
 	file := nouveauConvertisseur(base, config)
 	if err := file.Nettoyer(); err != nil {
 		return err

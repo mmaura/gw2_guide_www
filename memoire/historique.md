@@ -28,7 +28,7 @@ Annoncé au responsable du projet avant de commencer :
 - Go pour le serveur. Le contrôle des logs y est écrit une fois (`serveur/evtc`), et une autre dans le programme du PC (`src/archive.rs`) : garder les mêmes règles.
 - Logs d'origine et JSON sur disque, la base ne garde que les résumés et des chemins relatifs. Une conversion à la fois par exemplaire du serveur.
 - Plusieurs exemplaires possibles s'ils partagent la base **et** le dossier de données (volume partagé sur K3S). Un log est pris avec un bail d'une minute, renouvelé pendant la conversion : après un arrêt brutal, il est repris une minute plus tard au plus.
-- Création de compte et envoi : ouverts à tout compte vérifié, avec ou sans guilde (lot 26). Session du site : 30 jours. Appareil : 30 jours, prolongés aujourd'hui à chaque preuve du compte GW2 sur le site (se connecter sans clé dans le navigateur ne prouve rien) ; règle de remplacement à trancher, [compte-utilisateur.md](compte-utilisateur.md). Expiré, il n'est pas prolongé : il faut associer le PC de nouveau.
+- Création de compte et envoi : ouverts à tout compte vérifié, avec ou sans guilde (lot 26). Session du site : 30 jours. Appareil : 30 jours, prolongés à chaque envoi accepté (décidé, « Garde-fous contre les abus » de [compte-utilisateur.md](compte-utilisateur.md)). Expiré, il n'est pas prolongé : il faut associer le PC de nouveau.
 - Le départ d'une guilde est constaté à la preuve suivante. Il n'a d'effet que sur l'étiquette des combats.
 - Une portée `manage`, en plus de l'envoi (`upload`) : [compte-utilisateur.md](compte-utilisateur.md).
 - Le log est envoyé tel quel dans le corps de la requête, sans nom de fichier ; son type se déduit du contenu.

@@ -9,10 +9,11 @@ use std::sync::mpsc::Sender;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::association::Demande;
+use crate::client::MAX_WAIT;
 use crate::journal::journal;
 use crate::systeme;
 use crate::veille::{Candidat, Choix};
@@ -76,6 +77,14 @@ fn read_tracking<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     })
 }
 
+/// The server asked to wait before the next upload. Kept across restarts.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct ServerWait {
+    pub until: Date,
+    /// Error code of the server.
+    pub code: String,
+}
+
 /// Même format que gw2-surveillance, dont les réglages sont repris tels quels.
 #[derive(Serialize, Deserialize, Default, Clone)]
 #[serde(default)]
@@ -88,6 +97,10 @@ pub struct Etat {
     pub pause: bool,
     /// La fermeture de la fenêtre a déjà été expliquée.
     pub fermeture_expliquee: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub server_wait: Option<ServerWait>,
+    /// The server blocked the account: nothing leaves until this PC is associated again.
+    pub blocked: bool,
     /// Par chemin complet.
     pub logs: HashMap<String, Log>,
 }
@@ -128,6 +141,12 @@ impl Interne {
     pub fn actif(&self) -> bool {
         !self.jeton.is_empty() && !self.etat.dossier.is_empty() && !self.etat.pause
     }
+    /// The wait asked by the server, if it is not over.
+    pub fn server_wait(&self, now: Date) -> Option<&ServerWait> {
+        // Further away than the server can ask: the clock of the PC was changed.
+        let limit = now + SignedDuration::try_from(MAX_WAIT).unwrap_or(SignedDuration::MAX);
+        self.etat.server_wait.as_ref().filter(|w| now < w.until && w.until <= limit)
+    }
     pub fn statut(&self) -> Statut {
         if self.jeton.is_empty() || self.etat.dossier.is_empty() || !self.lecture.is_empty() {
             Statut::Probleme
@@ -138,7 +157,9 @@ impl Interne {
         }
     }
     pub fn resume(&self) -> &'static str {
-        if self.jeton.is_empty() {
+        if self.jeton.is_empty() && self.etat.blocked {
+            "Compte bloqué : rien n'est envoyé"
+        } else if self.jeton.is_empty() {
             "PC non associé : rien n'est envoyé"
         } else if self.etat.dossier.is_empty() {
             "Dossier des logs à choisir"

@@ -256,13 +256,16 @@ func (a *API) demanderCompte(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// registerUnverified stores a proven GW2 account and its guilds, if any. A verified
-// account is refused and left untouched: only its own session may change it.
+// registerUnverified stores a proven GW2 account and its guilds, if any. A blocked
+// account is refused, even deleted since. A verified account is refused and left untouched: only its own session may change it.
 func (a *API) registerUnverified(ctx context.Context, g compteGW2) (id int64, err error) {
 	err = pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
 		var verified bool
 		err := tx.QueryRow(ctx, "SELECT id, password_hash IS NOT NULL FROM accounts WHERE gw2_id = $1 FOR UPDATE", g.ID).Scan(&id, &verified)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if err := a.refuseBlocked(ctx, tx, g.ID); err != nil {
 			return err
 		}
 		if verified {
@@ -292,12 +295,16 @@ func (a *API) oublier(w http.ResponseWriter, r *http.Request) {
 		lien := secret("")
 		err = pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
 			var id int64
+			var gw2ID string
 			var nom *string
-			err := tx.QueryRow(ctx, "SELECT id, name FROM accounts WHERE email = $1 FOR UPDATE", courriel).Scan(&id, &nom)
+			err := tx.QueryRow(ctx, "SELECT id, gw2_id, name FROM accounts WHERE email = $1 FOR UPDATE", courriel).Scan(&id, &gw2ID, &nom)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil // adresse inconnue : aucun mail
 			} else if err != nil {
 				return err
+			}
+			if err := a.refuseBlocked(ctx, tx, gw2ID); err != nil {
+				return err // no mail either
 			}
 			m = messageOubli(a.lien(lien), nom)
 			return creerLien(ctx, tx, id, reinitialisation, courriel, lien, dureeReinit)
@@ -408,6 +415,9 @@ func (a *API) confirmer(w http.ResponseWriter, r *http.Request) {
 		} else if err != nil {
 			return err
 		}
+		if err := a.refuseBlocked(ctx, tx, c.GW2ID); err != nil {
+			return err
+		}
 		switch {
 		case but == creation && c.Preuve == nil:
 			// Un verrou par adresse plutôt qu'une erreur d'unicité : PostgreSQL
@@ -482,6 +492,10 @@ func (a *API) entrer(w http.ResponseWriter, r *http.Request) {
 			}
 			if c.Preuve == nil || *c.Preuve != connue { // changé pendant le calcul
 				return errIdentifiants
+			}
+			// Only told to who knows the password.
+			if err := a.refuseBlocked(ctx, tx, c.GW2ID); err != nil {
+				return err
 			}
 			s, err = a.ouvrirSession(ctx, tx, c)
 			return err

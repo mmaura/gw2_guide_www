@@ -28,7 +28,7 @@ Le code vaut 2 minutes et une seule fois ; il ne vaut plus rien si la session du
 2. Il appelle `POST {serveur}/api/pairings/preview` avec `{"code": "…"}` : réponse `{account_name, expires_at}`, sans consommer le code.
 3. Il ouvre **sa fenêtre** au premier plan, avec le **serveur**, le **compte** et un bouton de confirmation. Rien n'est changé avant.
 4. Après confirmation, `POST {serveur}/api/pairings/exchange` avec `{"code": "…", "device_name": "<nom du PC>"}` (1 à 60 caractères) : réponse 201 `{token, id, account_name, scopes: ["upload"], expires_at}`.
-5. Il range le jeton dans un fichier lisible par le seul utilisateur, puis envoie les logs avec `POST /api/logs`. Sur 401, il arrête ses envois et demande une nouvelle association. Un log en doublon n'est pas à suivre.
+5. Il range le jeton dans un fichier lisible par le seul utilisateur, puis envoie les logs avec `POST /api/logs`. Sur 401, il arrête ses envois et demande une nouvelle association ; autres refus : « Refus du serveur ». Un log en doublon n'est pas à suivre.
 
 Protections du programme, en place et testées :
 
@@ -40,6 +40,16 @@ Protections du programme, en place et testées :
 - Exiger `https` pour le serveur, sauf `127.0.0.1` et `localhost`. Ne suivre aucune redirection.
 - Demander une confirmation renforcée si le serveur ou le compte diffère de ceux déjà associés : un lien piégé peut mener à un faux serveur, ou envoyer les logs du joueur vers le compte d'un autre.
 - Ne jamais écrire le code ni le jeton dans un journal.
+
+## Refus du serveur (lot 27b, 27 décembre 2026)
+
+Codé et testé.
+
+- **429, ou 503 avec `Retry-After`** : plus aucun envoi avant l'heure donnée (24 h au plus), gardée dans `etat.json` (`server_wait`) et donc valable après un redémarrage. Le log reste en attente, sans essai compté ni échec. La fenêtre dit pourquoi et jusqu'à quand. À valider : « Réessayer maintenant » est masqué pendant cette attente. Le suivi des conversions continue.
+- **503 sans `Retry-After`, serveur muet** : nouvel essai de 5 secondes à 10 minutes plus tard, comme avant.
+- **403 `account_blocked`** : jeton effacé, `blocked` gardé dans `etat.json`, une notification, plus aucune demande. Les logs restent en attente. Reprise : débloquer le compte, puis associer de nouveau le PC.
+- **409 `device_limit_reached`** : la fenêtre dit de révoquer un PC dans « Mes appareils ».
+- **`Expect: 100-continue`** à chaque envoi : le serveur refuse avant de lire le corps (compte bloqué, jeton refusé, disque plein). Vérifié avec un serveur Go et un fichier de 20 Mo : sans cet en-tête, la liaison se coupe et le refus n'est jamais lu ; avec, il l'est à chaque fois. Sans réponse en 3 secondes, le log part quand même. **À vérifier au déploiement** : que le proxy de K3S transmette cet en-tête.
 
 ## Vérifié (25 décembre 2026)
 

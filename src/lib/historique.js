@@ -9,6 +9,8 @@ export const MESSAGES_HISTORIQUE = {
   server_unreachable: SERVER_DOWN,
   internal_error: SERVER_DOWN,
   database_unavailable: SERVER_DOWN,
+  account_blocked: "Ce compte est bloqué sur ce serveur : il ne permet plus de s'inscrire, de se connecter ni d'envoyer des combats. Pour en connaître la raison, contacter le responsable du site.",
+  device_limit_reached: "Ce compte a déjà le nombre maximal de PC associés. Révoquer un PC qui ne sert plus dans la liste « Accès en cours », puis cliquer de nouveau sur « Associer ce PC ».",
   invalid_token: "La session a pris fin. Se reconnecter pour continuer.",
   bad_request: NOT_UNDERSTOOD,
   invalid_parameter: NOT_UNDERSTOOD,
@@ -34,6 +36,8 @@ export const MESSAGES_HISTORIQUE = {
   details_unavailable: "Le détail de ce combat n'est pas disponible sur le serveur.",
   encryption_unavailable: "Ce navigateur ne peut pas chiffrer ici. Ouvrir le site avec une adresse qui commence par « https », dans un navigateur à jour.",
 };
+// Refusals after which the session of this browser is worth nothing. Blocking an account revokes all its accesses.
+const SESSION_ENDED = new Set(["invalid_token", "account_blocked"]);
 // Error of our server whose code this version of the site does not know.
 const UNKNOWN_ERROR = "Le serveur d'historique a répondu par une erreur inattendue. Réessayer plus tard.";
 // Same refusal as "rate_limited", when the server says how long to wait.
@@ -107,7 +111,7 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
     try {
       return await appeler(methode, chemin, { corps, jeton: s.token });
     } catch (e) {
-      if (e.code === "invalid_token" && readSession(magasin)?.token === s.token) oublier();
+      if (SESSION_ENDED.has(e.code) && readSession(magasin)?.token === s.token) oublier();
       throw e;
     }
   }
@@ -117,7 +121,7 @@ export function creerHistorique({ api, fetch, magasin, compte, portProgramme, ma
     try {
       await appeler("DELETE", `tokens/${Number(s.id)}`, { jeton: s.token });
     } catch (e) {
-      return e.code === "invalid_token" || e.code === "device_not_found";
+      return SESSION_ENDED.has(e.code) || e.code === "device_not_found";
     }
     return true;
   }

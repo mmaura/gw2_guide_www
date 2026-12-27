@@ -432,3 +432,55 @@ test("combats à classer : un choix pour plusieurs, une seule fois", async () =>
   await lecteur.compte.enregistrer(A);
   await echoue(lecteur.h.aClasser(), "invalid_token");
 });
+
+test("blocked account: refused everywhere, local session closed, API key kept", async () => {
+  const s = nouveauServeur();
+  const n = await verifie(s);
+  s.blocked.add("Un.1111");
+  await echoue(n.h.appareils(), "account_blocked");
+  assert.equal(n.h.session(), null);
+  assert.ok(!JSON.stringify([...n.clair, ...n.deSession]).includes("gw2h_"), "no token left");
+  assert.equal(enregistree(n), A);
+  const count = s.recus.length;
+  await echoue(n.h.appareils(), "invalid_token");
+  assert.equal(s.recus.length, count, "nothing more is sent");
+  await echoue(n.h.connecterMotDePasse(COURRIEL, MOT), "account_blocked");
+  await echoue(n.h.connecterMotDePasse(COURRIEL, MOT2), "invalid_credentials");
+  assert.equal(n.h.session(), null);
+  await echoue(n.h.associerCourriel(COURRIEL), "account_blocked");
+  assert.match(expliquer({ code: "account_blocked" }), /bloqué/);
+  s.blocked.clear();
+  await n.h.connecterMotDePasse(COURRIEL, MOT);
+  assert.ok(n.h.session(), "unblocked: signs in again");
+});
+
+test("account blocked between the mail and its link", async () => {
+  const s = nouveauServeur();
+  const n = navigateur(s);
+  await n.compte.enregistrer(A);
+  await n.h.associerCourriel(COURRIEL);
+  const { token } = s.mails[0];
+  const preview = await n.h.apercuLien(token);
+  s.blocked.add("Un.1111");
+  await echoue(n.h.confirmerLien(token, preview, MOT), "account_blocked");
+  assert.equal(n.h.session(), null);
+});
+
+test("signing out of a blocked account is complete", async () => {
+  const s = nouveauServeur();
+  const n = await verifie(s);
+  s.blocked.add("Un.1111");
+  assert.equal(await n.h.deconnecter(), true, "the server has already closed the session");
+  assert.equal(n.clair.size + n.deSession.size, 0);
+});
+
+test("too many devices: refused with what to do, then accepted once one is revoked", async () => {
+  const s = nouveauServeur();
+  const n = await verifie(s);
+  const devices = Array.from({ length: s.maxDevices }, (_, k) => s.ajouterAppareil("Un.1111", `PC ${k}`));
+  await echoue(n.h.associer(), "device_limit_reached");
+  assert.match(expliquer({ code: "device_limit_reached" }), /Révoquer un PC/);
+  assert.ok(n.h.session(), "the session stays");
+  await n.h.revoquer(devices[0].id);
+  assert.ok((await n.h.associer()).adresse);
+});

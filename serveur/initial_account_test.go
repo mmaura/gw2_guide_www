@@ -253,6 +253,7 @@ func TestInitialAccountFile(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "account")
 	os.WriteFile(file, []byte("first@exemple.test\na.b.c\n"), 0o600)
 	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("ACCOUNT_HASH_SECRET", strings.Repeat("s", minHashSecret))
 	if c, err := lireConfig(); err != nil || c.InitialAccount != nil {
 		t.Error("active without settings", err)
 	}

@@ -10,6 +10,9 @@ sh serveur/local.sh jeton lister
 sh serveur/local.sh jeton revoquer <id>
 sh serveur/local.sh log relancer-echecs    # après une mise à jour d'Elite Insights
 sh serveur/local.sh compte detacher <Nom.1234> # joueur sans adresse ni mot de passe : compte non vérifié, accès fermés
+sh serveur/local.sh compte bloquer <Nom.1234>  # ferme ses accès ; inscription, connexion et envoi refusés ; donne un numéro
+sh serveur/local.sh compte bloques             # numéro, date, nom s'il est encore connu
+sh serveur/local.sh compte debloquer <Nom.1234 ou numéro>
 sh serveur/local.sh psql                   # console PostgreSQL
 sh serveur/local.sh journal
 sh serveur/local.sh arreter
@@ -20,7 +23,12 @@ Contrôler le détail des combats sur de vraies conversions : `TestDetailsReels`
 
 Les logs et les JSON sont dans `serveur/donnees/`, la base dans le volume podman `gw2-historique-bd`. PostgreSQL n'a aucun port ouvert ; son mot de passe, tiré au hasard au premier lancement, est dans les secrets de podman.
 
-**Mise à jour** : la base migre au démarrage. La version 2 ferme les sessions du site et les appareils. La version 3 reconvertit tous les logs, pour lire la guilde représentée en jeu ; les combats retrouvent leur guilde au fur et à mesure. La version 4 révoque les anciens jetons créés en ligne de commande ; leurs logs restent en base, sans guilde, tant qu'un membre ne les envoie pas aussi.
+**Mise à jour** : la base migre au démarrage. La version 2 ferme les sessions du site et les appareils. La version 3 reconvertit tous les logs, pour lire la guilde représentée en jeu ; les combats retrouvent leur guilde au fur et à mesure. La version 4 révoque les anciens jetons créés en ligne de commande ; leurs logs restent en base, sans guilde, tant qu'un membre ne les envoie pas aussi. La version 10 ajoute les blocages et le tour de rôle, sans toucher aux données ; `ACCOUNT_HASH_SECRET_FILE` devient obligatoire (`local.sh` le crée).
+
+**Comptes bloqués** : la base ne garde qu'une empreinte HMAC de l'identifiant GW2, sans nom, calculée avec `ACCOUNT_HASH_SECRET`. Le blocage survit à la suppression du compte. Débloqué, le joueur retrouve son compte s'il existe encore, mais associe ses PC de nouveau. Les logs déjà en file sont convertis quand même.
+
+- Le secret est tiré une fois et ne change plus : `od -An -N32 -tx1 /dev/urandom | tr -d ' \n'`. En local, `local.sh` le garde dans le secret podman `gw2-historique-account-hash`. **Le sauvegarder à part de la base.**
+- Absent ou trop court, le serveur refuse de démarrer. Changé ou perdu, les blocages ne sont plus reconnus : le serveur refuse aussi de démarrer s'il en reste. Remettre l'ancien, ou retirer ces blocages (`compte debloquer <numéro>` dans un conteneur ponctuel ; en local, `sh serveur/local.sh psql -c 'DELETE FROM account_blocks WHERE id = <numéro>'`), puis bloquer de nouveau par le nom.
 
 **Compte initial** : si `.env.local`, à la racine du dépôt, contient `GW2_API_KEY` (permission `account`) et `FIRST_MAIL`, `lancer` crée ce compte, sans mail.
 
@@ -57,7 +65,24 @@ Jeton dans `Authorization: Bearer <jeton>`, avec la portée indiquée. Portée �
 
 Preuve du compte GW2 : [memoire/historique.md](../memoire/historique.md). Association : [memoire/programme-pc.md](../memoire/programme-pc.md). Comptes vérifiés, sessions, coffre, combats à classer, droits de lecture et d'envoi, avec leurs routes : [memoire/compte-utilisateur.md](../memoire/compte-utilisateur.md). Tout jeton est lié à un compte et vient du site : la ligne de commande sait seulement les lister et les révoquer.
 
-Refus d'un envoi : 401 jeton, 403 compte non vérifié, 413 trop gros, 422 pas un log arcdps complet, 429 trop d'envois (`Retry-After`).
+Refus d'un envoi :
+
+| Statut | Code | `Retry-After` | Sens |
+|---|---|---|---|
+| 401 | `invalid_token` | | jeton inconnu, périmé ou révoqué |
+| 403 | `account_not_verified` | | compte non vérifié |
+| 403 | `account_blocked` | | compte bloqué, définitif ; aussi pour toute route à jeton, l'inscription et la connexion |
+| 413 | `log_too_large` | | trop gros |
+| 422 | `invalid_log` | | pas un log arcdps complet |
+| 429 | `rate_limited` | oui | trop d'envois par minute |
+| 429 | `upload_quota_exceeded` | jusqu'à la place nécessaire, 24 h au plus | quota du compte atteint |
+| 429 | `account_queue_full` | 300 | trop de logs de ce compte en attente |
+| 503 | `queue_full` | 300 | file du serveur pleine |
+| 503 | `storage_full` | 1800 | disque presque plein, corps non lu |
+
+Un fichier déjà reçu répond 200 même si le quota ou une file est plein, et ne compte pas dans le quota. Pour le savoir, le serveur lit d'abord le corps ; un log refusé n'est pas gardé. Seuls les logs acceptés comptent, pour le compte qui les a envoyés le premier.
+
+`POST /api/pairings` et `POST /api/pairings/exchange` : 409 `device_limit_reached` si le compte a déjà `MAX_DEVICES` PC ; le code reste valable le temps d'en révoquer un.
 
 ```bash
 curl -H "Authorization: Bearer $JETON" --data-binary @combat.zevtc http://127.0.0.1:8787/api/logs
@@ -73,7 +98,10 @@ curl -H "Authorization: Bearer $JETON" --data-binary @combat.zevtc http://127.0.
 | `DATA_DIR` | `donnees` (`/donnees` dans l'image) | logs et JSON |
 | `INITIAL_ACCOUNT_FILE` | | serveur local seulement, écrit par `local.sh` : adresse mail, puis sous-clé, une par ligne ; refusé si une des `ALLOWED_ORIGINS` n'est pas ce PC |
 | `SITE_TOKEN_DAYS` | 30 | durée d'une session du site |
-| `DEVICE_TOKEN_DAYS` | 30 | durée d'un appareil, prolongée quand le joueur prouve de nouveau son compte GW2 sur le site, avec ou sans guilde |
+| `DEVICE_TOKEN_DAYS` | 30 | durée d'un appareil, repoussée à chaque envoi accepté de cet appareil, fichier déjà connu compris |
+| `MAX_DEVICES` | 5 | PC associés (accès actifs) par compte |
+| `ACCOUNT_HASH_SECRET_FILE` | | **obligatoire** : fichier contenant le secret des empreintes de comptes bloqués, 32 caractères au moins ; ne jamais le changer, voir « Comptes bloqués » |
+| `ACCOUNT_HASH_SECRET` | | le même, en clair dans l'environnement |
 | `REQUESTS_PER_MINUTE` | 20 | demandes par minute et par adresse IP, pour les routes sans jeton et les codes d'association |
 | `TRUSTED_PROXIES` | aucun | réseaux des proxys dont `X-Forwarded-For` est cru, comme `10.42.0.0/16` |
 | `GW2_API_URL` | `https://api.guildwars2.com` | remplaçable pour les tests |
@@ -91,10 +119,16 @@ curl -H "Authorization: Bearer $JETON" --data-binary @combat.zevtc http://127.0.
 | `EI_RETRY_SECONDS` | 30 | attente avant un nouvel essai, multipliée par leur nombre |
 | `LOG_MAX_SIZE_MB` | 64 | taille d'un envoi |
 | `LOG_MAX_RAW_SIZE_MB` | 512 | taille décompressée |
-| `LOG_UPLOADS_PER_MINUTE` | 60 | envois par minute et par jeton |
+| `LOG_UPLOADS_PER_MINUTE` | 60 | envois par minute et par compte |
+| `UPLOAD_QUOTA_COUNT` | 300 | logs acceptés par compte, tous PC confondus, sur la période |
+| `UPLOAD_QUOTA_SIZE_MB` | 2048 | volume accepté par compte sur la période ; au moins `LOG_MAX_SIZE_MB` |
+| `UPLOAD_QUOTA_HOURS` | 24 | période glissante du quota |
+| `QUEUE_MAX_PER_ACCOUNT` | 300 | logs d'un compte en attente ou en conversion |
+| `QUEUE_MAX_TOTAL` | 2000 | logs de tous les comptes en attente ou en conversion |
+| `MIN_FREE_SPACE_GB` | 20 | espace libre du disque de `DATA_DIR` sous lequel les envois sont refusés ; lecture et conversions continuent |
 | `FIGHT_TOLERANCE_SECONDS` | 10 | écart de début accepté entre deux logs du même combat |
 
-`local.sh` lit `ALLOWED_ORIGINS` (défaut `http://localhost:4321`), et pour le PC seulement `SERVER_PORT` (8787), `HOST_DATA_DIR` (dossier des logs et des JSON), `CONTAINER_NAME` (nom), `SERVER_IMAGE`, `MAIL_MODE`, `MAIL_PORT` et `ENV_FILE` (autre fichier que `.env.local`, pour les essais ; `GW2_API_URL` n'est lu qu'avec lui). Il transmet `SITE_URL` (défaut : la première origine) et les `SMTP_*` ; le mot de passe passe par un secret de podman.
+`local.sh` lit `ALLOWED_ORIGINS` (défaut `http://localhost:4321`), et pour le PC seulement `SERVER_PORT` (8787), `HOST_DATA_DIR` (dossier des logs et des JSON), `CONTAINER_NAME` (nom), `SERVER_IMAGE`, `MAIL_MODE`, `MAIL_PORT` et `ENV_FILE` (autre fichier que `.env.local`, pour les essais ; `GW2_API_URL` n'est lu qu'avec lui). Il transmet `SITE_URL` (défaut : la première origine) les `SMTP_*`, les quotas et les seuils (`UPLOAD_QUOTA_*`, `MAX_DEVICES`, `QUEUE_MAX_*`, `MIN_FREE_SPACE_GB`) ; le mot de passe passe par un secret de podman.
 
 Exemple complet, avec des valeurs fictives. Le fichier du mot de passe reste hors du dépôt :
 

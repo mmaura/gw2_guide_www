@@ -34,6 +34,16 @@ type Config struct {
 	Proxys        []netip.Prefix
 	SMTP          ConfigSMTP
 
+	// Safeguards against abuse, see safeguards.go.
+	UploadQuotaCount   int
+	UploadQuotaSize    int64
+	UploadQuotaPeriod  time.Duration
+	MaxDevices         int
+	QueueMaxPerAccount int
+	QueueMaxTotal      int
+	MinFreeSpace       int64
+	AccountHashSecret  []byte // never log it
+
 	InitialAccount *InitialAccount // nil unless configured, see initial_account.go
 }
 
@@ -83,6 +93,15 @@ func lireConfig() (Config, error) {
 		DureeSite:     time.Duration(entier("SITE_TOKEN_DAYS", 30)) * 24 * time.Hour,
 		DureeAppareil: time.Duration(entier("DEVICE_TOKEN_DAYS", 30)) * 24 * time.Hour,
 		DemandesParIP: entier("REQUESTS_PER_MINUTE", 20),
+
+		UploadQuotaCount:   entier("UPLOAD_QUOTA_COUNT", 300),
+		UploadQuotaSize:    int64(entier("UPLOAD_QUOTA_SIZE_MB", 2048)) << 20,
+		UploadQuotaPeriod:  time.Duration(entier("UPLOAD_QUOTA_HOURS", 24)) * time.Hour,
+		MaxDevices:         entier("MAX_DEVICES", 5),
+		QueueMaxPerAccount: entier("QUEUE_MAX_PER_ACCOUNT", 300),
+		QueueMaxTotal:      entier("QUEUE_MAX_TOTAL", 2000),
+		MinFreeSpace:       int64(entier("MIN_FREE_SPACE_GB", 20)) << 30,
+		AccountHashSecret:  []byte(strings.TrimSpace(os.Getenv("ACCOUNT_HASH_SECRET"))),
 	}
 	for _, o := range liste("ALLOWED_ORIGINS") {
 		c.Origines = append(c.Origines, strings.TrimSuffix(o, "/"))
@@ -101,6 +120,13 @@ func lireConfig() (Config, error) {
 		}
 		c.BD = strings.TrimSpace(string(contenu))
 	}
+	if f := os.Getenv("ACCOUNT_HASH_SECRET_FILE"); f != "" {
+		content, err := os.ReadFile(f)
+		if err != nil {
+			return c, fmt.Errorf("ACCOUNT_HASH_SECRET_FILE : %w", err)
+		}
+		c.AccountHashSecret = []byte(strings.TrimSpace(string(content)))
+	}
 	if f := os.Getenv("INITIAL_ACCOUNT_FILE"); f != "" {
 		content, err := os.ReadFile(f)
 		if err != nil {
@@ -113,6 +139,13 @@ func lireConfig() (Config, error) {
 	erreur = errors.Join(erreur, errSMTP)
 	if erreur == nil && c.BD == "" {
 		erreur = errors.New("DATABASE_URL ou DATABASE_URL_FILE est nécessaire")
+	}
+	// Without it, blocked accounts would not be recognized.
+	if erreur == nil && len(c.AccountHashSecret) < minHashSecret {
+		erreur = fmt.Errorf("ACCOUNT_HASH_SECRET_FILE ou ACCOUNT_HASH_SECRET est nécessaire : %d caractères tirés au hasard, au moins", minHashSecret)
+	}
+	if erreur == nil && c.UploadQuotaSize < c.TailleMax {
+		erreur = errors.New("UPLOAD_QUOTA_SIZE_MB ne peut pas être inférieur à LOG_MAX_SIZE_MB")
 	}
 	if erreur == nil && len(c.CommandeEI) == 0 {
 		erreur = fmt.Errorf("EI_COMMAND est vide")

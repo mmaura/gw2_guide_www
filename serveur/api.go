@@ -34,13 +34,14 @@ type API struct {
 	preuves                                                  *preuves
 	facteur                                                  *facteur
 	lectures                                                 chan struct{} // JSON en cours de lecture (details.go)
+	freeSpace                                                func(directory string) (int64, error)
 	http.Handler
 }
 
 func nouvelleAPI(b *Base, c Config, f *Convertisseur) *API {
 	a := &API{base: b, config: c, file: f, gw2: nouveauClientGW2(c.APIGW2),
 		preuves: nouvellesPreuves(), facteur: nouveauFacteur(c.SMTP),
-		lectures: make(chan struct{}, 1)}
+		lectures: make(chan struct{}, 1), freeSpace: freeSpace}
 	a.limiteEnvois.nombre = c.EnvoisParMin
 	a.limiteIP.nombre = c.DemandesParIP
 	// L'API officielle admet 300 demandes par minute et par IP ; une connexion en fait deux.
@@ -116,6 +117,10 @@ func (a *API) echec(w http.ResponseWriter, r *http.Request, err error) {
 		a.interne(w, r, err)
 		return
 	}
+	var later retryLater
+	if errors.As(err, &later) {
+		w.Header().Set("Retry-After", later.seconds())
+	}
 	if e.statut == http.StatusUnauthorized {
 		w.Header().Set("WWW-Authenticate", "Bearer")
 	}
@@ -169,10 +174,15 @@ type cleJeton struct{}
 
 func jetonDe(r *http.Request) Jeton { return r.Context().Value(cleJeton{}).(Jeton) }
 
+func bearer(r *http.Request) (clear string, ok bool) {
+	scheme, clear, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	return clear, strings.EqualFold(scheme, "Bearer") && clear != ""
+}
+
 // readToken returns the token of the request, if it has an active one.
 func (a *API) readToken(r *http.Request) (Jeton, bool, error) {
-	scheme, clear, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-	if !strings.EqualFold(scheme, "Bearer") || clear == "" {
+	clear, ok := bearer(r)
+	if !ok {
 		return Jeton{}, false, nil
 	}
 	return a.base.verifierJeton(r.Context(), clear)
@@ -204,7 +214,7 @@ func (a *API) protege(portee string, suite http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if !valide {
-			a.echec(w, r, errJeton)
+			a.echec(w, r, a.inactiveToken(r))
 			return
 		}
 		if !j.permet(portee) {
@@ -229,7 +239,8 @@ func (a *API) sante(w http.ResponseWriter, r *http.Request) {
 // fichier n'est demandé au client : le type se déduit du contenu.
 func (a *API) envoyer(w http.ResponseWriter, r *http.Request) {
 	jeton := jetonDe(r).ID
-	if !a.permis(w, &a.limiteEnvois, strconv.FormatInt(jeton, 10)) {
+	// Per account: associating more devices does not raise the limit.
+	if !a.permis(w, &a.limiteEnvois, strconv.FormatInt(*jetonDe(r).Compte, 10)) {
 		return
 	}
 	if err := peutEnvoyer(jetonDe(r)); err != nil {
@@ -238,6 +249,10 @@ func (a *API) envoyer(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.ContentLength > a.config.TailleMax {
 		erreurCode(w, http.StatusRequestEntityTooLarge, "log_too_large", "log too large")
+		return
+	}
+	if err := a.checkStorage(); err != nil {
+		a.echec(w, r, err)
 		return
 	}
 	tmp, err := os.CreateTemp(filepath.Join(a.base.dossier, "tmp"), "envoi-")
@@ -278,21 +293,38 @@ func (a *API) envoyer(w http.ResponseWriter, r *http.Request) {
 		a.interne(w, r, err)
 		return
 	}
-	// Fichier d'abord, base ensuite : une coupure laisse au pire un fichier
-	// orphelin, jamais un log enregistré sans fichier.
+	// The file is moved between the insertion and the commit: a refused log
+	// leaves nothing on the disk, and a crash leaves at worst an orphan file,
+	// never a recorded log without its file.
 	chemin := cheminLog(sha, extension)
-	if err := a.base.ranger(tmp.Name(), chemin); err != nil {
-		a.interne(w, r, err)
-		return
-	}
 	var id int64
 	err = pgx.BeginFunc(r.Context(), a.base, func(tx pgx.Tx) error {
+		if err := a.lockSender(r.Context(), tx, jetonDe(r)); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(r.Context(), "SELECT pg_advisory_xact_lock($1)", queueLock); err != nil {
+			return err
+		}
+		// Received in the meantime: it takes no more room, whatever the quota.
+		var known bool
+		if err := tx.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM logs WHERE sha256 = $1)", sha).Scan(&known); err != nil {
+			return err
+		}
+		if known {
+			return pgx.ErrNoRows
+		}
+		if err := a.admit(r.Context(), tx, *jetonDe(r).Compte, taille); err != nil {
+			return err
+		}
 		if err := tx.QueryRow(r.Context(), `INSERT INTO logs (sha256, path, size_bytes, token_id)
 			VALUES ($1, $2, $3, $4) ON CONFLICT (sha256) DO NOTHING RETURNING id`,
 			sha, chemin, taille, jeton).Scan(&id); err != nil {
 			return err
 		}
-		return a.noterEnvoi(r.Context(), tx, id, jetonDe(r))
+		if err := a.noterEnvoi(r.Context(), tx, id, jetonDe(r)); err != nil {
+			return err
+		}
+		return a.base.ranger(tmp.Name(), chemin)
 	})
 	if errors.Is(err, pgx.ErrNoRows) { // même log envoyé deux fois en même temps
 		if !a.dejaRecu(w, r, sha) {
@@ -313,6 +345,9 @@ func (a *API) dejaRecu(w http.ResponseWriter, r *http.Request, sha string) bool 
 	var id int64
 	var etat string
 	err := pgx.BeginFunc(r.Context(), a.base, func(tx pgx.Tx) error {
+		if err := a.lockSender(r.Context(), tx, jetonDe(r)); err != nil {
+			return err
+		}
 		if err := tx.QueryRow(r.Context(), "SELECT id, status FROM logs WHERE sha256 = $1", sha).Scan(&id, &etat); err != nil {
 			return err
 		}

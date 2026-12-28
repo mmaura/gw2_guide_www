@@ -59,7 +59,7 @@ func monterComptes(t *testing.T, regler func(*Config)) *bancComptes {
 	t.Cleanup(s.Close)
 	courrier, reglages := nouveauFauxSMTP(t)
 	b := monter(t, func(c *Config) {
-		c.APIGW2, c.SMTP = s.URL, reglages
+		c.GW2API, c.SMTP = s.URL, reglages
 		if regler != nil {
 			regler(c)
 		}
@@ -75,7 +75,7 @@ func (b *bancComptes) poster(chemin, jeton string, corps any) (int, map[string]a
 	return b.appel("POST", chemin, jeton, j)
 }
 
-func (b *bancComptes) defi() (string, time.Time) {
+func (b *bancComptes) challenge() (string, time.Time) {
 	b.Helper()
 	code, v := b.poster("/api/challenges", "", nil)
 	b.attendu("défi", code, 200)
@@ -84,10 +84,10 @@ func (b *bancComptes) defi() (string, time.Time) {
 }
 
 // sousCle fabrique une sous-clé conforme, que « changer » peut fausser.
-func (b *bancComptes) sousCle(defi string, fin time.Time, id, nom string, guildes any, changer func(map[string]any)) string {
+func (b *bancComptes) sousCle(challenge string, fin time.Time, id, nom string, guildes any, changer func(map[string]any)) string {
 	b.n++
 	cle := fmt.Sprintf("entete%d.corps.signature", b.n)
-	info := map[string]any{"type": "Subtoken", "permissions": []string{"account"}, "urls": urlsDefi(defi),
+	info := map[string]any{"type": "Subtoken", "permissions": []string{"account"}, "urls": challengeURLs(challenge),
 		"issued_at": time.Now().UTC().Format(time.RFC3339), "expires_at": fin.UTC().Format(time.RFC3339)}
 	if changer != nil {
 		changer(info)
@@ -102,8 +102,8 @@ func (b *bancComptes) sousCle(defi string, fin time.Time, id, nom string, guilde
 // request asks for a verified account, proving the GW2 account with a sub-key.
 func (b *bancComptes) request(id, nom, courriel string, guildes ...string) (int, map[string]any) {
 	b.Helper()
-	defi, fin := b.defi()
-	return b.poster("/api/email-links", "", map[string]string{"email": courriel, "challenge": defi, "subtoken": b.sousCle(defi, fin, id, nom, guildList(guildes), nil)})
+	challenge, fin := b.challenge()
+	return b.poster("/api/email-links", "", map[string]string{"email": courriel, "challenge": challenge, "subtoken": b.sousCle(challenge, fin, id, nom, guildList(guildes), nil)})
 }
 
 // guildList tells « no guild », an empty list, from a missing list.
@@ -112,8 +112,8 @@ func guildList(guilds []string) []string { return append([]string{}, guilds...) 
 // prove proves the guilds of a player again, with the session opened by « joueur ».
 func (b *bancComptes) prove(id, nom string, guildes ...string) (int, map[string]any) {
 	b.Helper()
-	defi, fin := b.defi()
-	return b.poster("/api/membership", b.sites[id], map[string]string{"challenge": defi, "subtoken": b.sousCle(defi, fin, id, nom, guildList(guildes), nil)})
+	challenge, fin := b.challenge()
+	return b.poster("/api/membership", b.sites[id], map[string]string{"challenge": challenge, "subtoken": b.sousCle(challenge, fin, id, nom, guildList(guildes), nil)})
 }
 
 func (b *bancComptes) scan(requete string, args ...any) (s string) {
@@ -124,7 +124,7 @@ func (b *bancComptes) scan(requete string, args ...any) (s string) {
 	return
 }
 
-func (b *bancComptes) associer(site, appareil string) string {
+func (b *bancComptes) createPairingCode(site, appareil string) string {
 	b.Helper()
 	_, v := b.poster("/api/pairings", site, nil)
 	code, e := b.poster("/api/pairings/exchange", "", map[string]any{"code": v["code"], "device_name": appareil})
@@ -134,7 +134,7 @@ func (b *bancComptes) associer(site, appareil string) string {
 
 func TestAccountIdentity(t *testing.T) {
 	b := monterComptes(t, nil)
-	b.interne().limiteCourriels.nombre = 100
+	b.interne().emailLimit.number = 100
 	request := func(id, nom string) {
 		b.Helper()
 		code, v := b.request(id, nom, "un@exemple.test", "other", strings.ToLower(guilde), guilde)
@@ -151,7 +151,7 @@ func TestAccountIdentity(t *testing.T) {
 	b.attendu("nom repris", b.scan("SELECT count(*)::text FROM accounts WHERE name IS NULL"), "1")
 	b.attendu("aucun jeton créé", b.scan("SELECT count(*)::text FROM tokens WHERE account_id <> $1", b.account), "0")
 
-	b.interne().facteur.Attendre()
+	b.interne().mailer.Wait()
 	if s := b.journal.String(); strings.Contains(s, "signature") || strings.Contains(s, "gw2h_") || strings.Contains(s, "1111") {
 		t.Error("donnée sensible dans le journal")
 	}
@@ -187,9 +187,9 @@ func proofRefused(t *testing.T, route string, success int) {
 	}
 	ok := []string{guilde}
 
-	defi, _ := b.defi()
+	challenge, _ := b.challenge()
 	appels := b.gw2.appels
-	refuser("clé principale", 403, "invalid_subtoken", map[string]string{"challenge": defi,
+	refuser("clé principale", 403, "invalid_subtoken", map[string]string{"challenge": challenge,
 		"subtoken": "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAAAAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA"})
 	refuser("sans preuve", 403, "invalid_subtoken", map[string]string{})
 	b.attendu("clé principale jamais transmise", b.gw2.appels, appels)
@@ -198,49 +198,49 @@ func proofRefused(t *testing.T, route string, success int) {
 		"type APIKey":        func(i map[string]any) { i["type"] = "APIKey" },
 		"trop de droits":     func(i map[string]any) { i["permissions"] = []string{"account", "wallet"} },
 		"sans limite d'urls": func(i map[string]any) { delete(i, "urls") },
-		"autre défi":         func(i map[string]any) { i["urls"] = urlsDefi("autre") },
+		"autre défi":         func(i map[string]any) { i["urls"] = challengeURLs("autre") },
 		"url en trop":        func(i map[string]any) { i["urls"] = append(i["urls"].([]string), "/v2/characters") },
 		"trop longue":        func(i map[string]any) { i["expires_at"] = time.Now().Add(time.Hour).UTC().Format(time.RFC3339) },
 		"sans fin":           func(i map[string]any) { delete(i, "expires_at") },
 		"ancienne":           func(i map[string]any) { i["issued_at"] = time.Now().Add(-time.Hour).UTC().Format(time.RFC3339) },
 	} {
-		defi, fin := b.defi()
-		refuser(quoi, 403, "invalid_subtoken", map[string]string{"challenge": defi, "subtoken": b.sousCle(defi, fin, "id-1", "Un.1111", ok, changer)})
+		challenge, fin := b.challenge()
+		refuser(quoi, 403, "invalid_subtoken", map[string]string{"challenge": challenge, "subtoken": b.sousCle(challenge, fin, "id-1", "Un.1111", ok, changer)})
 	}
-	defi, _ = b.defi()
-	refuser("sous-clé inconnue", 403, "invalid_subtoken", map[string]string{"challenge": defi, "subtoken": "x.y.z"})
+	challenge, _ = b.challenge()
+	refuser("sous-clé inconnue", 403, "invalid_subtoken", map[string]string{"challenge": challenge, "subtoken": "x.y.z"})
 
-	defi, fin := b.defi()
-	bonne := map[string]string{"challenge": defi, "subtoken": b.sousCle(defi, fin, "id-1", "Un.1111", ok, nil)}
+	challenge, fin := b.challenge()
+	bonne := map[string]string{"challenge": challenge, "subtoken": b.sousCle(challenge, fin, "id-1", "Un.1111", ok, nil)}
 	code, _ := post(bonne)
 	b.attendu("bonne sous-clé", code, success)
 	refuser("rejeu", 403, "invalid_challenge", bonne)
-	defi, fin = b.defi()
-	refuser("rejeu avec un autre défi", 403, "invalid_subtoken", map[string]string{"challenge": defi, "subtoken": bonne["subtoken"]})
-	defi, fin = b.defi()
+	challenge, fin = b.challenge()
+	refuser("rejeu avec un autre défi", 403, "invalid_subtoken", map[string]string{"challenge": challenge, "subtoken": bonne["subtoken"]})
+	challenge, fin = b.challenge()
 	b.sql("UPDATE challenges SET expires_at = now() - interval '1 second'")
-	refuser("défi expiré", 403, "invalid_challenge", map[string]string{"challenge": defi, "subtoken": b.sousCle(defi, fin, "id-1", "Un.1111", ok, nil)})
+	refuser("défi expiré", 403, "invalid_challenge", map[string]string{"challenge": challenge, "subtoken": b.sousCle(challenge, fin, "id-1", "Un.1111", ok, nil)})
 	refuser("défi inventé", 403, "invalid_challenge", map[string]string{"challenge": "x", "subtoken": "x.y.z"})
 	code, _ = b.appel("POST", route, session, []byte("{"))
 	b.attendu("JSON coupé", code, 400)
 
 	b.gw2.panne = 503
-	defi, fin = b.defi()
-	refuser("API en panne", 502, "gw2_unavailable", map[string]string{"challenge": defi, "subtoken": b.sousCle(defi, fin, "id-1", "Un.1111", ok, nil)})
+	challenge, fin = b.challenge()
+	refuser("API en panne", 502, "gw2_unavailable", map[string]string{"challenge": challenge, "subtoken": b.sousCle(challenge, fin, "id-1", "Un.1111", ok, nil)})
 }
 
 // Leaving every guild takes nothing away.
 func TestGuilde(t *testing.T) {
 	b := monterComptes(t, nil)
-	profil := b.joueur("id-1", "Un.1111", "un@exemple.test")
-	pc := b.associer(profil, "PC")
+	profile := b.joueur("id-1", "Un.1111", "un@exemple.test")
+	pc := b.createPairingCode(profile, "PC")
 	tiers := b.joueur("id-2", "Deux.2222", "deux@exemple.test")
 
 	// Réponse sans liste de guildes : erreur, mais aucun accès retiré.
-	defi, fin := b.defi()
-	code, _ := b.poster("/api/membership", profil, map[string]string{"challenge": defi, "subtoken": b.sousCle(defi, fin, "id-1", "Un.1111", nil, nil)})
+	challenge, fin := b.challenge()
+	code, _ := b.poster("/api/membership", profile, map[string]string{"challenge": challenge, "subtoken": b.sousCle(challenge, fin, "id-1", "Un.1111", nil, nil)})
 	b.attendu("compte incomplet", code, 502)
-	code, _ = b.appel("GET", "/api/assignments", profil, nil)
+	code, _ = b.appel("GET", "/api/assignments", profile, nil)
 	b.attendu("accès gardé", code, 200)
 
 	code, v := b.prove("id-1", "Un.1111")
@@ -250,14 +250,14 @@ func TestGuilde(t *testing.T) {
 	code, _ = b.appel("GET", "/api/assignments", tiers, nil)
 	b.attendu("autre joueur intact", code, 200)
 
-	code, v = b.appel("GET", "/api/account", profil, nil)
+	code, v = b.appel("GET", "/api/account", profile, nil)
 	b.attendu("profil gardé", fmt.Sprint(code, v["guild_count"], v["email"]), "200 0un@exemple.test")
 	for route, wanted := range map[string]int{"GET /api/assignments": 200, "POST /api/logs": 202, "POST /api/pairings": 201} {
 		m, chemin, _ := strings.Cut(route, " ")
-		code, _ = b.appel(m, chemin, profil, []byte("EVTC2"))
+		code, _ = b.appel(m, chemin, profile, []byte("EVTC2"))
 		b.attendu(route+" après le départ", code, wanted)
 	}
-	code, _ = b.appel("GET", "/api/fights", profil, nil)
+	code, _ = b.appel("GET", "/api/fights", profile, nil)
 	b.attendu("lecture après le départ", code, 200)
 }
 
@@ -269,32 +269,32 @@ func TestAssociation(t *testing.T) {
 		_, v := b.poster("/api/pairings", site, nil)
 		return fmt.Sprint(v["code"])
 	}
-	apercu := func(code string) string {
+	previewPairing := func(code string) string {
 		c, v := b.poster("/api/pairings/preview", "", map[string]string{"code": code})
 		return fmt.Sprint(c, v["account_name"])
 	}
-	echanger := func(code, nom string) (int, map[string]any) {
+	exchangePairingCode := func(code, nom string) (int, map[string]any) {
 		return b.poster("/api/pairings/exchange", "", map[string]string{"code": code, "device_name": nom})
 	}
 
 	code := demander()
-	b.attendu("aperçu", apercu(code), "200Un.1111")
-	b.attendu("aperçu, sans consommer", apercu(code), "200Un.1111")
-	c, _ := echanger(code, "")
+	b.attendu("aperçu", previewPairing(code), "200Un.1111")
+	b.attendu("aperçu, sans consommer", previewPairing(code), "200Un.1111")
+	c, _ := exchangePairingCode(code, "")
 	b.attendu("sans nom", c, 400)
-	c, _ = echanger(code, "a\x1bb")
+	c, _ = exchangePairingCode(code, "a\x1bb")
 	b.attendu("nom à caractères invisibles", c, 400)
-	c, v := echanger(code, " PC du salon ")
+	c, v := exchangePairingCode(code, " PC du salon ")
 	b.attendu("échange", fmt.Sprint(c, v["account_name"], v["scopes"]), "201Un.1111[upload]")
 	pc := fmt.Sprint(v["token"])
-	c, _ = echanger(code, "PC")
+	c, _ = exchangePairingCode(code, "PC")
 	b.attendu("code réutilisé", c, 403)
-	b.attendu("aperçu après usage", apercu(code), "403 <nil>")
+	b.attendu("aperçu après usage", previewPairing(code), "403 <nil>")
 
 	code = demander()
 	b.sql("UPDATE pairing_codes SET expires_at = now() - interval '1 second'")
-	b.attendu("aperçu d'un code expiré", apercu(code), "403 <nil>")
-	c, _ = echanger(code, "PC")
+	b.attendu("aperçu d'un code expiré", previewPairing(code), "403 <nil>")
+	c, _ = exchangePairingCode(code, "PC")
 	b.attendu("code expiré", c, 403)
 
 	// Portées : l'appareil envoie et suit ses logs, rien d'autre.
@@ -330,8 +330,8 @@ func TestAssociation(t *testing.T) {
 	b.attendu("appareil révoqué", c, 401)
 
 	// An accepted upload extends the device that sent it, and no other.
-	b.associer(site, "PC 3")
-	pc2 := b.associer(site, "PC 2")
+	b.createPairingCode(site, "PC 3")
+	pc2 := b.createPairingCode(site, "PC 2")
 	b.sql("UPDATE tokens SET expires_at = now() + interval '1 minute' WHERE kind = 'device'")
 	b.prove("id-1", "Un.1111", guilde)
 	c, _ = b.appel("POST", "/api/logs", pc2, []byte("not a log"))
@@ -351,19 +351,19 @@ func TestAssociation(t *testing.T) {
 	// Session du site fermée : son code en attente ne vaut plus rien.
 	code = demander()
 	b.sql("UPDATE tokens SET revoked_at = now() WHERE kind = 'password'")
-	b.attendu("aperçu, session fermée", apercu(code), "403 <nil>")
-	c, _ = echanger(code, "PC")
+	b.attendu("aperçu, session fermée", previewPairing(code), "403 <nil>")
+	c, _ = exchangePairingCode(code, "PC")
 	b.attendu("échange, session fermée", c, 403)
 }
 
 func TestUsagesSimultanes(t *testing.T) {
-	b := monterComptes(t, func(c *Config) { c.BD = withPool(c.BD, parallelPool) })
+	b := monterComptes(t, func(c *Config) { c.DatabaseURL = withPool(c.DatabaseURL, parallelPool) })
 	site := b.joueur("id-1", "Un.1111", "un@exemple.test")
 	_, v := b.poster("/api/pairings", site, nil)
-	defi, fin := b.defi()
+	challenge, fin := b.challenge()
 	demandes := map[string]map[string]any{
 		"/api/pairings/exchange": {"code": v["code"], "device_name": "PC"},
-		"/api/email-links":       {"email": "deux@exemple.test", "challenge": defi, "subtoken": b.sousCle(defi, fin, "id-2", "Deux.2222", []string{guilde}, nil)},
+		"/api/email-links":       {"email": "deux@exemple.test", "challenge": challenge, "subtoken": b.sousCle(challenge, fin, "id-2", "Deux.2222", []string{guilde}, nil)},
 	}
 	for chemin, corps := range demandes {
 		var g sync.WaitGroup
@@ -384,9 +384,9 @@ func TestUsagesSimultanes(t *testing.T) {
 }
 
 func TestLimiteParAdresse(t *testing.T) {
-	b := monterComptes(t, func(c *Config) { c.DemandesParIP = 2 })
-	b.defi()
-	b.defi()
+	b := monterComptes(t, func(c *Config) { c.RequestsPerIP = 2 })
+	b.challenge()
+	b.challenge()
 	code, v := b.poster("/api/challenges", "", nil)
 	b.attendu("3e demande", fmt.Sprint(code, v["code"]), "429rate_limited")
 
@@ -402,17 +402,17 @@ func TestLimiteParAdresse(t *testing.T) {
 		if cas.transmis != "" {
 			r.Header.Set("X-Forwarded-For", cas.transmis)
 		}
-		b.attendu("adresse "+cas.distant, adresseClient(r, proxys), cas.voulu)
+		b.attendu("adresse "+cas.distant, clientAddress(r, proxys), cas.voulu)
 	}
 }
 
 func TestConfig(t *testing.T) {
 	const mdp = "motdepasse-secret"
 	t.Setenv("DATABASE_URL", "")
-	if _, err := lireConfig(); err == nil {
+	if _, err := readConfig(); err == nil {
 		t.Error("base manquante acceptée")
 	}
-	if _, err := ouvrirBase(context.Background(), "postgres://u:"+mdp+"@[mal:formee/", t.TempDir()); err == nil || strings.Contains(err.Error(), mdp) {
+	if _, err := openDatabase(context.Background(), "postgres://u:"+mdp+"@[mal:formee/", t.TempDir()); err == nil || strings.Contains(err.Error(), mdp) {
 		t.Errorf("erreur attendue, sans mot de passe : %v", err)
 	}
 }

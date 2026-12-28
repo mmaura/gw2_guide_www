@@ -17,19 +17,19 @@ type Cible struct {
 	VieRestante float64 `json:"health_left"`
 }
 
-type Joueur struct {
-	Compte         string `json:"account_name,omitempty"` // absent for a visitor, see seenBy
-	Personnage     string `json:"character_name"`
-	Specialisation string `json:"specialization"`
-	Groupe         int    `json:"subgroup"`
+type Player struct {
+	AccountName    string `json:"account_name,omitempty"` // absent for a visitor, see seenBy
+	CharacterName  string `json:"character_name"`
+	Specialization string `json:"specialization"`
+	Subgroup       int    `json:"subgroup"`
 }
 
 // seenBy returns the player as this reader may see them. Only a session opened
 // with a password sees account names: neither a visitor nor a device does.
 // Every public answer that holds players goes through here.
-func (j Joueur) seenBy(reader Jeton) Joueur {
-	if !reader.duSite() {
-		j.Compte = ""
+func (j Player) seenBy(reader Token) Player {
+	if !reader.isSiteSession() {
+		j.AccountName = ""
 	}
 	return j
 }
@@ -46,7 +46,7 @@ type Resume struct {
 	DureeMS      int64
 	VieRestante  *float64
 	Cibles       []Cible
-	Joueurs      []Joueur
+	Players      []Player
 	Portees      map[string]string // guilde représentée par chaque compte, brute
 	VersionEI    string
 }
@@ -54,8 +54,8 @@ type Resume struct {
 // Comptes identifie le groupe, quel que soit l'ordre des joueurs dans le log.
 func (r Resume) Comptes() string {
 	var c []string
-	for _, j := range r.Joueurs {
-		c = append(c, j.Compte)
+	for _, j := range r.Players {
+		c = append(c, j.AccountName)
 	}
 	sort.Strings(c)
 	return strings.Join(c, "\n")
@@ -157,13 +157,13 @@ func resumer(brut []byte) (Resume, []byte, error) {
 
 	for _, j := range e.Players {
 		if !j.IsFake && !j.FriendlyNPC {
-			r.Joueurs = append(r.Joueurs, Joueur{j.Account, j.Name, j.Profession, j.Group})
+			r.Players = append(r.Players, Player{j.Account, j.Name, j.Profession, j.Group})
 			if r.Portees[j.Account] == "" { // un compte peut y être avec deux personnages
 				r.Portees[j.Account] = j.GuildID
 			}
 		}
 	}
-	if len(r.Joueurs) == 0 {
+	if len(r.Players) == 0 {
 		return r, nil, errors.New("aucun joueur dans le JSON")
 	}
 

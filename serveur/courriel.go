@@ -24,7 +24,7 @@ import (
 )
 
 // ConfigSMTP règle l'envoi des mails. Sans hôte, il est fermé.
-type ConfigSMTP struct {
+type SMTPConfig struct {
 	Site        string // adresse publique du site, pour les liens
 	Hote        string
 	Port        int
@@ -47,8 +47,8 @@ func siteOrigin(site string) (string, error) {
 	return u.Scheme + "://" + strings.TrimSuffix(host, map[string]string{"https": ":443", "http": ":80"}[u.Scheme]), nil
 }
 
-func lireConfigSMTP(port int) (c ConfigSMTP, err error) {
-	c = ConfigSMTP{Site: strings.TrimRight(os.Getenv("SITE_URL"), "/"), Hote: os.Getenv("SMTP_HOST"), Port: port,
+func readSMTPConfig(port int) (c SMTPConfig, err error) {
+	c = SMTPConfig{Site: strings.TrimRight(os.Getenv("SITE_URL"), "/"), Hote: os.Getenv("SMTP_HOST"), Port: port,
 		Utilisateur: os.Getenv("SMTP_USER"), MDP: os.Getenv("SMTP_PASSWORD"),
 		SansTLS: os.Getenv("SMTP_DISABLE_TLS") == "true"}
 	if c.Hote == "" {
@@ -84,24 +84,24 @@ const (
 )
 
 // facteur envoie les mails en arrière-plan, un nombre borné à la fois.
-type facteur struct {
-	config         ConfigSMTP
+type mailer struct {
+	config         SMTPConfig
 	places, envois chan struct{}
 	attente        sync.WaitGroup
 }
 
-func nouveauFacteur(c ConfigSMTP) *facteur {
-	return &facteur{config: c, places: make(chan struct{}, mailsEnAttente), envois: make(chan struct{}, mailsSimultanes)}
+func newMailer(c SMTPConfig) *mailer {
+	return &mailer{config: c, places: make(chan struct{}, mailsEnAttente), envois: make(chan struct{}, mailsSimultanes)}
 }
 
-func (f *facteur) ouvert() bool { return f.config.Hote != "" }
+func (f *mailer) ouvert() bool { return f.config.Hote != "" }
 
 // Attendre laisse finir les envois commencés, à l'arrêt du serveur.
-func (f *facteur) Attendre() { f.attente.Wait() }
+func (f *mailer) Wait() { f.attente.Wait() }
 
 // confier rend faux si trop de mails attendent déjà. Sinon, la tâche ne dépend
 // plus de la demande qui l'a créée.
-func (f *facteur) confier(tache func(context.Context)) bool {
+func (f *mailer) confier(tache func(context.Context)) bool {
 	select {
 	case f.places <- struct{}{}:
 	default:
@@ -120,7 +120,7 @@ func (f *facteur) confier(tache func(context.Context)) bool {
 
 // envoyer remet un mail au serveur SMTP. L'erreur rendue peut être journalisée :
 // la réponse du serveur, qui cite souvent l'adresse, est réduite à son code.
-func (f *facteur) envoyer(ctx context.Context, courriel string, m message) error {
+func (f *mailer) envoyer(ctx context.Context, courriel string, m message) error {
 	etape, err := f.remettre(ctx, courriel, m)
 	var reponse *textproto.Error
 	switch {
@@ -134,7 +134,7 @@ func (f *facteur) envoyer(ctx context.Context, courriel string, m message) error
 	return fmt.Errorf("serveur de mails, %s : %w", etape, err)
 }
 
-func (f *facteur) remettre(ctx context.Context, courriel string, m message) (etape string, err error) {
+func (f *mailer) remettre(ctx context.Context, courriel string, m message) (etape string, err error) {
 	c := f.config
 	etape = "connexion"
 	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(c.Hote, strconv.Itoa(c.Port)))
@@ -203,12 +203,12 @@ type message struct{ sujet, texte string }
 
 // composer écrit le mail en texte brut. L'adresse a passé formatCourriel, qui
 // refuse tout saut de ligne ; le reste des en-têtes ne vient pas du joueur.
-func (c ConfigSMTP) composer(courriel string, m message) []byte {
+func (c SMTPConfig) composer(courriel string, m message) []byte {
 	_, domaine, _ := strings.Cut(c.Expediteur.Address, "@")
 	var b bytes.Buffer
 	for _, e := range [][2]string{
 		{"From", c.Expediteur.String()}, {"To", "<" + courriel + ">"}, {"Subject", mime.QEncoding.Encode("utf-8", m.sujet)},
-		{"Date", time.Now().Format(time.RFC1123Z)}, {"Message-ID", "<" + secret("") + "@" + domaine + ">"},
+		{"Date", time.Now().Format(time.RFC1123Z)}, {"Message-ID", "<" + newSecret("") + "@" + domaine + ">"},
 		{"Auto-Submitted", "auto-generated"}, {"MIME-Version", "1.0"},
 		{"Content-Type", "text/plain; charset=utf-8"}, {"Content-Transfer-Encoding", "quoted-printable"},
 	} {

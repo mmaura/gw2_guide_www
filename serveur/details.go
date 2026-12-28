@@ -31,7 +31,7 @@ type Details struct {
 	PasMS    int64           `json:"step_ms"` // durée d'une tranche ; la dernière peut être plus courte
 	Cibles   []GroupeCibles  `json:"targets"`
 	Defiance bool            `json:"defiance"` // faux si Elite Insights n'en dit rien
-	Joueurs  []JoueurDetails `json:"players"`
+	Players  []JoueurDetails `json:"players"`
 	Boons    []Boon          `json:"boons"`
 	Replay   *Replay         `json:"replay"`
 }
@@ -46,7 +46,7 @@ type GroupeCibles struct {
 }
 
 type JoueurDetails struct {
-	Joueur
+	Player
 	Degats   []*Quantite `json:"damage"`   // dans l'ordre des cibles, nul si rien
 	Defiance []*Quantite `json:"defiance"` // de même
 }
@@ -66,7 +66,7 @@ type Mesure struct {
 // Dons d'un joueur. Groupe et escouade sont des moyennes par autre joueur, sans lui.
 type Dons struct {
 	Soi      *Mesure `json:"self"`
-	Groupe   *Mesure `json:"subgroup"`
+	Subgroup *Mesure `json:"subgroup"`
 	Escouade *Mesure `json:"squad"`
 }
 
@@ -101,7 +101,7 @@ type Mecanique struct {
 const mecaniquesCommunes = 0x01
 
 type Acteur struct {
-	Joueur    *int         `json:"player"` // rang dans joueurs, nul pour un ennemi
+	Player    *int         `json:"player"` // rang dans joueurs, nul pour un ennemi
 	Nom       string       `json:"name"`
 	Principal bool         `json:"main"`
 	DebutMS   int64        `json:"start_ms"` // instant de la première position
@@ -187,7 +187,7 @@ type detailsEI struct {
 		TargetDefiance1S [][][]float64 `json:"targetBreakbarDamage1S"`
 		Recus            buffsEI       `json:"buffUptimes"`      // la première entrée de buffData couvre tout le combat
 		Soi              buffsEI       `json:"selfBuffs"`        //
-		Groupe           buffsEI       `json:"groupBuffs"`       // sans le joueur
+		Subgroup         buffsEI       `json:"groupBuffs"`       // sans le joueur
 		Escouade         buffsEI       `json:"squadBuffs"`       // sans le joueur
 		Replay           *replayEI     `json:"combatReplayData"` //
 	} `json:"players"`
@@ -308,7 +308,7 @@ func detailler(brut []byte) (*Details, error) {
 	}
 	pas := pasDeTranche(duree)
 	n := int((duree + pas - 1) / pas)
-	d := &Details{DureeMS: duree, PasMS: pas, Cibles: []GroupeCibles{}, Joueurs: []JoueurDetails{}, Boons: []Boon{}}
+	d := &Details{DureeMS: duree, PasMS: pas, Cibles: []GroupeCibles{}, Players: []JoueurDetails{}, Boons: []Boon{}}
 
 	ids := make([]int, len(e.Targets))
 	for i, t := range e.Targets {
@@ -376,19 +376,19 @@ func detailler(brut []byte) (*Details, error) {
 				defiancePar[c].Evolution = parTranche(j.TargetDefiance1S[c][0], pas, duree, n)
 			}
 		}
-		d.Joueurs = append(d.Joueurs, JoueurDetails{
-			Joueur:   Joueur{j.Account, j.Name, j.Profession, j.Group},
+		d.Players = append(d.Players, JoueurDetails{
+			Player:   Player{j.Account, j.Name, j.Profession, j.Group},
 			Degats:   repartir(degats, degatsPar, groupe, len(d.Cibles)),
 			Defiance: repartir(defiance, defiancePar, groupe, len(d.Cibles)),
 		})
 	}
 	// Sans reste, pas d'entrée « autres ».
-	if dernier := len(d.Cibles) - 1; !slices.ContainsFunc(d.Joueurs, func(j JoueurDetails) bool {
+	if dernier := len(d.Cibles) - 1; !slices.ContainsFunc(d.Players, func(j JoueurDetails) bool {
 		return j.Degats[dernier] != nil || j.Defiance[dernier] != nil
 	}) {
 		d.Cibles = d.Cibles[:dernier]
-		for i := range d.Joueurs {
-			d.Joueurs[i].Degats, d.Joueurs[i].Defiance = d.Joueurs[i].Degats[:dernier], d.Joueurs[i].Defiance[:dernier]
+		for i := range d.Players {
+			d.Players[i].Degats, d.Players[i].Defiance = d.Players[i].Degats[:dernier], d.Players[i].Defiance[:dernier]
 		}
 	}
 
@@ -459,7 +459,7 @@ func detailler(brut []byte) (*Details, error) {
 			}
 			b.Donnes = append(b.Donnes, Dons{
 				Soi:      dons(j.Soi, func(r int) bool { return r == i }),
-				Groupe:   dons(j.Groupe, func(r int) bool { return r != i && joueurs[r].Group == j.Group }),
+				Subgroup: dons(j.Subgroup, func(r int) bool { return r != i && joueurs[r].Group == j.Group }),
 				Escouade: dons(j.Escouade, func(r int) bool { return r != i }),
 			})
 		}
@@ -495,7 +495,7 @@ func detailler(brut []byte) (*Details, error) {
 			avant := len(r.Acteurs)
 			acteur(j.Replay, j.Name)
 			if len(r.Acteurs) > avant {
-				r.Acteurs[avant].Joueur, positions = &i, true
+				r.Acteurs[avant].Player, positions = &i, true
 			}
 		}
 		if positions {
@@ -528,13 +528,13 @@ func detailler(brut []byte) (*Details, error) {
 }
 
 var (
-	errCombat  = refus{http.StatusNotFound, "fight_not_found", "unknown fight"}
-	errDetails = refus{http.StatusNotFound, "details_unavailable", "the details of this fight are not available"}
+	errCombat  = refusal{http.StatusNotFound, "fight_not_found", "unknown fight"}
+	errDetails = refusal{http.StatusNotFound, "details_unavailable", "the details of this fight are not available"}
 )
 
 // combatLisible returns a fight. All of them are public, with or without a guild.
-func (a *API) combatLisible(ctx context.Context, id int64) (Combat, error) {
-	c, err := lireCombat(a.base.QueryRow(ctx, "SELECT "+colonnesCombat+" FROM fights WHERE id = $1", id))
+func (a *API) readableFight(ctx context.Context, id int64) (Combat, error) {
+	c, err := readFight(a.db.QueryRow(ctx, "SELECT "+fightColumns+" FROM fights WHERE id = $1", id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = errCombat
 	}
@@ -543,19 +543,19 @@ func (a *API) combatLisible(ctx context.Context, id int64) (Combat, error) {
 
 func (a *API) details(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	c, err := a.combatLisible(ctx, identifiant(r))
+	c, err := a.readableFight(ctx, pathID(r))
 	if err != nil {
-		a.echec(w, r, err)
+		a.fail(w, r, err)
 		return
 	}
 	var chemin *string
-	if err := a.base.QueryRow(ctx, "SELECT l.json_path FROM fights c JOIN logs l ON l.id = c.log_id WHERE c.id = $1", c.ID).
+	if err := a.db.QueryRow(ctx, "SELECT l.json_path FROM fights c JOIN logs l ON l.id = c.log_id WHERE c.id = $1", c.ID).
 		Scan(&chemin); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		a.interne(w, r, err)
+		a.internalError(w, r, err)
 		return
 	}
 	if chemin == nil || *chemin == "" {
-		a.echec(w, r, errDetails)
+		a.fail(w, r, errDetails)
 		return
 	}
 	d, err := a.lireDetails(ctx, *chemin)
@@ -563,15 +563,15 @@ func (a *API) details(w http.ResponseWriter, r *http.Request) {
 		err = errDetails
 	}
 	if err != nil {
-		a.echec(w, r, err)
+		a.fail(w, r, err)
 		return
 	}
-	for i := range d.Joueurs {
-		d.Joueurs[i].Joueur = d.Joueurs[i].seenBy(jetonDe(r))
+	for i := range d.Players {
+		d.Players[i].Player = d.Players[i].seenBy(tokenFrom(r))
 	}
 	w.Header().Add("Vary", "Accept-Encoding")
 	if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
-		repondre(w, http.StatusOK, d)
+		writeJSON(w, http.StatusOK, d)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -584,12 +584,12 @@ func (a *API) details(w http.ResponseWriter, r *http.Request) {
 // lireDetails : un JSON de raid décompressé prend beaucoup de mémoire, donc un à la fois.
 func (a *API) lireDetails(ctx context.Context, chemin string) (*Details, error) {
 	select {
-	case a.lectures <- struct{}{}:
-		defer func() { <-a.lectures }()
+	case a.readings <- struct{}{}:
+		defer func() { <-a.readings }()
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	brut, err := lireGzip(a.base.absolu(chemin))
+	brut, err := lireGzip(a.db.absolutePath(chemin))
 	if err != nil {
 		return nil, err
 	}

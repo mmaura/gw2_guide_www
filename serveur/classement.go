@@ -16,7 +16,7 @@ import (
 
 const maxClassement = 100 // combats rendus, ou classés, en une fois
 
-var errClassement = refus{http.StatusConflict, "not_assignable", "one of these fights no longer needs an assignment, or cannot be assigned to this guild"}
+var errClassement = refusal{http.StatusConflict, "not_assignable", "one of these fights no longer needs an assignment, or cannot be assigned to this guild"}
 
 // candidates est la condition SQL « envoi e d'un log converti, sans guilde »,
 // avec la liste de ses guildes encore possibles : celles de l'envoi dont le
@@ -31,7 +31,7 @@ type faiseur interface {
 }
 
 // classerSeules règle les envois auxquels il ne reste qu'une guilde possible.
-func classerSeules(ctx context.Context, e faiseur, compte int64) error {
+func assignSingleGuild(ctx context.Context, e faiseur, compte int64) error {
 	_, err := e.Exec(ctx, `UPDATE uploads SET guild_id = seule.id FROM (SELECT e.log_id, possibles.ids[1] AS id `+candidates+`
 		AND cardinality(possibles.ids) = 1) seule
 		WHERE uploads.log_id = seule.log_id AND uploads.account_id = $1 AND uploads.guild_id IS NULL`, compte)
@@ -49,35 +49,35 @@ type aClasser struct {
 }
 
 // classements liste les combats à classer du joueur, du plus récent au plus ancien.
-func (a *API) classements(w http.ResponseWriter, r *http.Request) {
-	ctx, j := r.Context(), jetonDe(r)
-	if _, err := a.guildesLisibles(ctx, a.base, j); err != nil {
-		a.echec(w, r, err)
+func (a *API) assignments(w http.ResponseWriter, r *http.Request) {
+	ctx, j := r.Context(), tokenFrom(r)
+	if _, err := a.readableGuilds(ctx, a.db, j); err != nil {
+		a.fail(w, r, err)
 		return
 	}
 	// A guild may have been left between an upload and its conversion.
-	err := classerSeules(ctx, a.base, *j.Compte)
+	err := assignSingleGuild(ctx, a.db, *j.Account)
 	total := 0
 	liste := []aClasser{}
 	if err == nil {
-		liste, err = lister(ctx, a.base, func(l ligne) (c aClasser, err error) {
+		liste, err = queryAll(ctx, a.db, func(l row) (c aClasser, err error) {
 			var debut time.Time
 			err = l.Scan(&c.LogID, &c.BossID, &c.BossNom, &c.Resultat, &debut, &c.DureeMS, &c.Guildes, &total)
 			c.Debut = date(debut)
 			return
 		}, `SELECT s.log_id, c.boss_id, c.boss_name, c.result, c.started_at, c.duration_ms, s.ids, count(*) OVER ()
 			FROM (SELECT e.log_id, l.fight_id, possibles.ids `+candidates+` AND cardinality(possibles.ids) > 1) s
-			JOIN fights c ON c.id = s.fight_id ORDER BY c.started_at DESC, s.log_id DESC LIMIT $2`, *j.Compte, maxClassement)
+			JOIN fights c ON c.id = s.fight_id ORDER BY c.started_at DESC, s.log_id DESC LIMIT $2`, *j.Account, maxClassement)
 	}
 	if err != nil {
-		a.interne(w, r, err)
+		a.internalError(w, r, err)
 		return
 	}
-	repondre(w, http.StatusOK, map[string]any{"total": total, "fights": liste})
+	writeJSON(w, http.StatusOK, map[string]any{"total": total, "fights": liste})
 }
 
 // classer donne une guilde à un ou plusieurs combats : tous, ou aucun.
-func (a *API) classer(w http.ResponseWriter, r *http.Request) {
+func (a *API) assign(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Logs   []int64 `json:"logs"`
 		Guilde string  `json:"guild_id"`
@@ -88,14 +88,14 @@ func (a *API) classer(w http.ResponseWriter, r *http.Request) {
 	slices.Sort(q.Logs)
 	q.Logs = slices.Compact(q.Logs)
 	if len(q.Logs) == 0 || len(q.Logs) > maxClassement {
-		erreurCode(w, http.StatusBadRequest, "bad_request", "1 to 100 fights expected")
+		writeErrorCode(w, http.StatusBadRequest, "bad_request", "1 to 100 fights expected")
 		return
 	}
-	ctx, j := r.Context(), jetonDe(r)
+	ctx, j := r.Context(), tokenFrom(r)
 	// Le compte est verrouillé : ni un second choix, ni un départ de guilde ne
 	// passent entre le contrôle et l'écriture.
 	err := a.avecCompte(ctx, j, func(tx pgx.Tx, c compte) error {
-		if _, err := a.guildesLisibles(ctx, tx, j); err != nil {
+		if _, err := a.readableGuilds(ctx, tx, j); err != nil {
 			return err
 		}
 		res, err := tx.Exec(ctx, `UPDATE uploads SET guild_id = $3 FROM (SELECT e.log_id, possibles.ids `+candidates+`) s
@@ -107,8 +107,8 @@ func (a *API) classer(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		a.echec(w, r, err)
+		a.fail(w, r, err)
 		return
 	}
-	repondre(w, http.StatusOK, map[string]int{"assigned": len(q.Logs)})
+	writeJSON(w, http.StatusOK, map[string]int{"assigned": len(q.Logs)})
 }

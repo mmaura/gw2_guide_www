@@ -32,7 +32,7 @@ func TestPasswordProof(t *testing.T) {
 }
 
 func mountInitial(t *testing.T) *bancComptes {
-	return monterComptes(t, func(c *Config) { c.Origines = []string{"http://localhost:4321"} })
+	return monterComptes(t, func(c *Config) { c.Origins = []string{"http://localhost:4321"} })
 }
 
 // initialSubtoken is what local.sh asks for: no challenge in its addresses.
@@ -96,7 +96,7 @@ func TestInitialAccount(t *testing.T) {
 	b.attendu("login", code, 201)
 	b.attendu("upload allowed", b.demander("POST", "/api/logs", site, nil), "422 invalid_log")
 	b.attendu("vault", b.demander("PUT", "/api/vault", site, map[string]string{"vault": coffreA}), 200)
-	device := b.associer(site, "PC")
+	device := b.createPairingCode(site, "PC")
 
 	// Restart: the sub-key has expired and the API is not even needed.
 	b.gw2.panne = 503
@@ -167,7 +167,7 @@ func TestInitialPasswordCleared(t *testing.T) {
 
 	for _, leave := range []func(){
 		func() {
-			if err := b.base.detacherNom(b.Context(), "First.1234"); err != nil {
+			if err := b.base.detachByName(b.Context(), "First.1234"); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -213,12 +213,12 @@ func TestInitialAccountRefused(t *testing.T) {
 		"main key":    {firstMail, "AAAA-BBBB", nil, "unreadable sub-key"},
 		"expired":     {firstMail, "a.b.c", nil, "refused or expired"},
 		"permissions": {firstMail, bad("permissions", []string{"account", "wallet"}), nil, "refused or expired"},
-		"addresses":   {firstMail, bad("urls", urlsDefi("x")), nil, "refused or expired"},
+		"addresses":   {firstMail, bad("urls", challengeURLs("x")), nil, "refused or expired"},
 		"long life":   {firstMail, bad("expires_at", time.Now().Add(time.Hour).UTC().Format(time.RFC3339)), nil, "refused or expired"},
 		"taken":       {"bench@exemple.test", good(), nil, "left unchanged"},
 		"API down":    {firstMail, good(), func() { b.gw2.panne = 503 }, "API unavailable"},
-		"deployed":    {firstMail, good(), func() { api.config.Origines = []string{"http://localhost:4321", "https://site.example"} }, "ALLOWED_ORIGINS"},
-		"no origin":   {firstMail, good(), func() { api.config.Origines = nil }, "ALLOWED_ORIGINS"},
+		"deployed":    {firstMail, good(), func() { api.config.Origins = []string{"http://localhost:4321", "https://site.example"} }, "ALLOWED_ORIGINS"},
+		"no origin":   {firstMail, good(), func() { api.config.Origins = nil }, "ALLOWED_ORIGINS"},
 	} {
 		config := api.config
 		if c.set != nil {
@@ -254,11 +254,11 @@ func TestInitialAccountFile(t *testing.T) {
 	os.WriteFile(file, []byte("first@exemple.test\na.b.c\n"), 0o600)
 	t.Setenv("DATABASE_URL", "postgres://x")
 	t.Setenv("ACCOUNT_HASH_SECRET", strings.Repeat("s", minHashSecret))
-	if c, err := lireConfig(); err != nil || c.InitialAccount != nil {
+	if c, err := readConfig(); err != nil || c.InitialAccount != nil {
 		t.Error("active without settings", err)
 	}
 	t.Setenv("INITIAL_ACCOUNT_FILE", file)
-	c, err := lireConfig()
+	c, err := readConfig()
 	if err != nil || c.InitialAccount == nil || *c.InitialAccount != (InitialAccount{firstMail, "a.b.c"}) {
 		t.Error("settings not read", err)
 	}

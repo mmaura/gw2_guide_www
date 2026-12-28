@@ -14,11 +14,11 @@ import (
 // Deux logs décrivent le même combat si le boss et l'ensemble des comptes sont
 // identiques et si les débuts sont proches. Règle à confirmer avec de vrais
 // logs enregistrés par deux joueurs.
-func (b *Base) enregistrerCombat(ctx context.Context, t travail, r Resume, tolerance time.Duration) error {
+func (b *Database) enregistrerCombat(ctx context.Context, t travail, r Resume, tolerance time.Duration) error {
 	return pgx.BeginFunc(ctx, b, func(tx pgx.Tx) error {
 		// Un combat à la fois par boss : deux joueurs envoient souvent le même
 		// au même moment, et deux exemplaires le convertiraient en double.
-		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1, $2)", verrouCombats, r.BossID); err != nil {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1, $2)", fightsLock, r.BossID); err != nil {
 			return err
 		}
 		id, err := rattacher(ctx, tx, t.id, r, tolerance)
@@ -30,14 +30,14 @@ func (b *Base) enregistrerCombat(ctx context.Context, t travail, r Resume, toler
 			return err
 		}
 		res, err := tx.Exec(ctx, `UPDATE logs SET status = $1, error = '', ei_version = $2, fight_id = $3, json_path = $4,
-			lease = NULL, lease_expires_at = NULL, represented_guilds = $7 WHERE id = $5 AND lease = $6`, termine, r.VersionEI, id, cheminJSON(t.sha), t.id, t.bail, string(portees))
+			lease = NULL, lease_expires_at = NULL, represented_guilds = $7 WHERE id = $5 AND lease = $6`, statusDone, r.VersionEI, id, jsonPath(t.sha), t.id, t.bail, string(portees))
 		if err == nil && res.RowsAffected() == 0 {
 			err = errBailPerdu
 		}
 		if err != nil {
 			return err
 		}
-		return etiqueter(ctx, tx, t.id)
+		return assignGuilds(ctx, tx, t.id)
 	})
 }
 
@@ -85,9 +85,9 @@ func rattacher(ctx context.Context, tx pgx.Tx, logID int64, r Resume, tolerance 
 	if _, err := tx.Exec(ctx, "DELETE FROM players WHERE fight_id = $1", id); err != nil {
 		return 0, err
 	}
-	for _, j := range r.Joueurs {
+	for _, j := range r.Players {
 		if _, err := tx.Exec(ctx, `INSERT INTO players (fight_id, account_name, character_name, specialization, subgroup)
-			VALUES ($1, $2, $3, $4, $5)`, id, j.Compte, j.Personnage, j.Specialisation, j.Groupe); err != nil {
+			VALUES ($1, $2, $3, $4, $5)`, id, j.AccountName, j.CharacterName, j.Specialization, j.Subgroup); err != nil {
 			return 0, err
 		}
 	}
@@ -108,16 +108,16 @@ type Combat struct {
 	VieRestante  *float64        `json:"health_left"`
 	Cibles       json.RawMessage `json:"targets"`
 	NbLogs       int             `json:"log_count"`
-	Joueurs      []Joueur        `json:"players,omitempty"`
+	Players      []Player        `json:"players,omitempty"`
 	Logs         []int64         `json:"logs,omitempty"`
 }
 
-const colonnesCombat = `id, boss_id, boss_name, result, cm, legendary_cm, fractal_scale, started_at, duration_ms,
+const fightColumns = `id, boss_id, boss_name, result, cm, legendary_cm, fractal_scale, started_at, duration_ms,
 	health_left, targets, (SELECT count(*) FROM logs WHERE fight_id = fights.id)`
 
-type ligne interface{ Scan(...any) error }
+type row interface{ Scan(...any) error }
 
-func lireCombat(l ligne) (c Combat, err error) {
+func readFight(l row) (c Combat, err error) {
 	var debut time.Time
 	var cibles []byte
 	err = l.Scan(&c.ID, &c.BossID, &c.BossNom, &c.Resultat, &c.CM, &c.CMLegendaire, &c.Echelle,

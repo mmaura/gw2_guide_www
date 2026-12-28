@@ -43,10 +43,10 @@ func (a *API) ensureInitialAccount(ctx context.Context) {
 		return
 	}
 	password, err := a.prepareInitialAccount(ctx, *a.config.InitialAccount)
-	var refused refus
+	var refused refusal
 	switch {
 	case errors.As(err, &refused):
-		slog.Warn("initial account not ready", "code", refused.nom)
+		slog.Warn("initial account not ready", "code", refused.name)
 	case err != nil:
 		slog.Warn("initial account not ready", "cause", err)
 	case password == "":
@@ -60,7 +60,7 @@ func (a *API) ensureInitialAccount(ctx context.Context) {
 // already has one chosen by its owner.
 func (a *API) prepareInitialAccount(ctx context.Context, wanted InitialAccount) (password string, err error) {
 	// The log of a deployed server may be kept or read elsewhere.
-	if !onlyLocalOrigins(a.config.Origines) {
+	if !onlyLocalOrigins(a.config.Origins) {
 		return "", errors.New("ALLOWED_ORIGINS is not limited to this computer")
 	}
 	email, ok := normaliser(wanted.Email)
@@ -70,7 +70,7 @@ func (a *API) prepareInitialAccount(ctx context.Context, wanted InitialAccount) 
 	var id int64
 	var initial bool
 	proven := false
-	err = a.base.QueryRow(ctx, "SELECT id, initial_password FROM accounts WHERE email = $1", email).Scan(&id, &initial)
+	err = a.db.QueryRow(ctx, "SELECT id, initial_password FROM accounts WHERE email = $1", email).Scan(&id, &initial)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		if id, err = a.proveInitialAccount(ctx, wanted.Subtoken); err != nil {
@@ -88,11 +88,11 @@ func (a *API) prepareInitialAccount(ctx context.Context, wanted InitialAccount) 
 	if err != nil {
 		return "", err
 	}
-	hash, err := a.preuves.empreindre(ctx, proof)
+	hash, err := a.proofs.empreindre(ctx, proof)
 	if err != nil {
 		return "", err
 	}
-	err = pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
 		c, err := verrouiller(ctx, tx, id)
 		if err != nil {
 			return err
@@ -109,10 +109,10 @@ func (a *API) prepareInitialAccount(ctx context.Context, wanted InitialAccount) 
 			return err
 		}
 		if c.Preuve == nil && !proven {
-			return errNonVerifie
+			return errNotVerified
 		}
 		// Same lock as confirmer, for the same reason.
-		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1, hashtext($2))", verrouCourriels, email); err != nil {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1, hashtext($2))", emailsLock, email); err != nil {
 			return err
 		}
 		var taken bool
@@ -142,13 +142,13 @@ func (a *API) proveInitialAccount(ctx context.Context, subtoken string) (int64, 
 	if subtoken == "" {
 		return 0, errors.New("no sub-key, the Guild Wars 2 API did not give one at launch")
 	}
-	if len(subtoken) > 4096 || !formatSousCle.MatchString(subtoken) {
+	if len(subtoken) > 4096 || !subtokenFormat.MatchString(subtoken) {
 		return 0, errors.New("unreadable sub-key")
 	}
 	now := time.Now()
-	g, err := a.gw2.verifier(ctx, subtoken, initialAccountURLs, now.Add(-initialSubtokenLife), now.Add(initialSubtokenLife))
+	g, err := a.gw2.verify(ctx, subtoken, initialAccountURLs, now.Add(-initialSubtokenLife), now.Add(initialSubtokenLife))
 	switch {
-	case errors.Is(err, errSousCle):
+	case errors.Is(err, errSubtoken):
 		return 0, errors.New("sub-key refused or expired, launch the server again")
 	case errors.Is(err, errGW2):
 		return 0, errors.New("Guild Wars 2 API unavailable, launch the server again later")

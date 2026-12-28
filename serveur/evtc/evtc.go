@@ -11,17 +11,17 @@ import (
 	"os"
 )
 
-// ErrInvalide accompagne tout refus dû au contenu du fichier.
-var ErrInvalide = errors.New("invalid log")
+// ErrInvalid accompagne tout refus dû au contenu du fichier.
+var ErrInvalid = errors.New("invalid log")
 
 func refus(format string, a ...any) error {
-	return fmt.Errorf("%w: %s", ErrInvalide, fmt.Sprintf(format, a...))
+	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, a...))
 }
 
-// Verifier renvoie l'extension du log (".zevtc" ou ".evtc"), déduite de son
+// Check renvoie l'extension du log (".zevtc" ou ".evtc"), déduite de son
 // contenu. Une archive est décompressée pour de vrai, sans rien garder, et
 // s'arrête à tailleMax : la taille annoncée par une archive peut mentir.
-func Verifier(chemin string, tailleMax int64) (string, error) {
+func Check(chemin string, tailleMax int64) (string, error) {
 	f, err := os.Open(chemin)
 	if err != nil {
 		return "", err

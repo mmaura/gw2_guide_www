@@ -6,13 +6,13 @@ Reçoit les logs arcdps, les convertit avec [Elite Insights](https://github.com/
 sh serveur/local.sh construire             # teste le code et construit l'image
 sh serveur/local.sh tester                 # tests Go, avec un PostgreSQL jetable
 sh serveur/local.sh lancer                 # http://127.0.0.1:8787, avec son PostgreSQL
-sh serveur/local.sh jeton lister
-sh serveur/local.sh jeton revoquer <id>
-sh serveur/local.sh log relancer-echecs    # après une mise à jour d'Elite Insights
-sh serveur/local.sh compte detacher <Nom.1234> # joueur sans adresse ni mot de passe : compte non vérifié, accès fermés
-sh serveur/local.sh compte bloquer <Nom.1234>  # ferme ses accès ; inscription, connexion et envoi refusés ; donne un numéro
-sh serveur/local.sh compte bloques             # numéro, date, nom s'il est encore connu
-sh serveur/local.sh compte debloquer <Nom.1234 ou numéro>
+sh serveur/local.sh token list
+sh serveur/local.sh token revoke <id>
+sh serveur/local.sh log retry-failed       # après une mise à jour d'Elite Insights
+sh serveur/local.sh account detach <Nom.1234> # joueur sans adresse ni mot de passe : compte non vérifié, accès fermés
+sh serveur/local.sh account block <Nom.1234>  # ferme ses accès ; inscription, connexion et envoi refusés ; donne un numéro
+sh serveur/local.sh account blocks              # numéro, date, nom s'il est encore connu
+sh serveur/local.sh account unblock <Nom.1234 ou numéro>
 sh serveur/local.sh psql                   # console PostgreSQL
 sh serveur/local.sh journal
 sh serveur/local.sh arreter
@@ -28,7 +28,7 @@ Les logs et les JSON sont dans `serveur/donnees/`, la base dans le volume podman
 **Comptes bloqués** : la base ne garde qu'une empreinte HMAC de l'identifiant GW2, sans nom, calculée avec `ACCOUNT_HASH_SECRET`. Le blocage survit à la suppression du compte. Débloqué, le joueur retrouve son compte s'il existe encore, mais associe ses PC de nouveau. Les logs déjà en file sont convertis quand même.
 
 - Le secret est tiré une fois et ne change plus : `od -An -N32 -tx1 /dev/urandom | tr -d ' \n'`. En local, `local.sh` le garde dans le secret podman `gw2-historique-account-hash`. **Le sauvegarder à part de la base.**
-- Absent ou trop court, le serveur refuse de démarrer. Changé ou perdu, les blocages ne sont plus reconnus : le serveur refuse aussi de démarrer s'il en reste. Remettre l'ancien, ou retirer ces blocages (`compte debloquer <numéro>` dans un conteneur ponctuel ; en local, `sh serveur/local.sh psql -c 'DELETE FROM account_blocks WHERE id = <numéro>'`), puis bloquer de nouveau par le nom.
+- Absent ou trop court, le serveur refuse de démarrer. Changé ou perdu, les blocages ne sont plus reconnus : le serveur refuse aussi de démarrer s'il en reste. Remettre l'ancien, ou retirer ces blocages (`account unblock <numéro>` dans un conteneur ponctuel ; en local, `sh serveur/local.sh psql -c 'DELETE FROM account_blocks WHERE id = <numéro>'`), puis bloquer de nouveau par le nom.
 
 **Compte initial** : si `.env.local`, à la racine du dépôt, contient `GW2_API_KEY` (permission `account`) et `FIRST_MAIL`, `lancer` crée ce compte, sans mail.
 

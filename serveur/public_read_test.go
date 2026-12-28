@@ -60,7 +60,7 @@ func TestPublicReading(t *testing.T) {
 	b := monter(t, nil)
 	token := func(kind string) string {
 		b.Helper()
-		_, clear, err := creerJeton(context.Background(), b.base, kind, &b.account, kind, time.Hour)
+		_, clear, err := createToken(context.Background(), b.base, kind, &b.account, kind, time.Hour)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -70,8 +70,8 @@ func TestPublicReading(t *testing.T) {
 	b.envoyer(publicLog(t))
 	b.vider()
 	b.sql("UPDATE uploads SET guild_id = NULL, guild_ids = '{}'") // a fight without guild is public too
-	b.sql("UPDATE tokens SET expires_at = now() - interval '1 second' WHERE secret_hash = $1", empreinte(expired))
-	b.sql("UPDATE tokens SET revoked_at = now() WHERE secret_hash = $1", empreinte(revoked))
+	b.sql("UPDATE tokens SET expires_at = now() - interval '1 second' WHERE secret_hash = $1", hashSecret(expired))
+	b.sql("UPDATE tokens SET revoked_at = now() WHERE secret_hash = $1", hashSecret(revoked))
 
 	for _, reader := range []struct {
 		name, token string

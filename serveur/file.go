@@ -26,18 +26,18 @@ import (
 //
 // Chaque log pris l'est avec un bail court, renouvelé pendant la conversion. Si
 // l'exemplaire s'arrête brutalement, le bail expire et un autre reprend le log.
-type Convertisseur struct {
-	base   *Base
+type Converter struct {
+	base   *Database
 	config Config
 	reveil chan struct{}
 }
 
-func nouveauConvertisseur(b *Base, c Config) *Convertisseur {
-	return &Convertisseur{b, c, make(chan struct{}, 1)}
+func newConverter(b *Database, c Config) *Converter {
+	return &Converter{b, c, make(chan struct{}, 1)}
 }
 
 // Reveiller signale un nouveau log, sans jamais bloquer.
-func (c *Convertisseur) Reveiller() {
+func (c *Converter) Wake() {
 	select {
 	case c.reveil <- struct{}{}:
 	default:
@@ -57,11 +57,11 @@ var errBailPerdu = errors.New("log repris par un autre exemplaire")
 
 // Nettoyer efface les fichiers temporaires laissés par un arrêt brutal, sans
 // toucher à ceux, récents, d'un autre exemplaire du serveur.
-func (c *Convertisseur) Nettoyer() error {
-	d := c.base.absolu("tmp")
+func (c *Converter) CleanUp() error {
+	d := c.base.absolutePath("tmp")
 	entrees, err := os.ReadDir(d)
 	for _, e := range entrees {
-		if i, errInfo := e.Info(); errInfo == nil && time.Since(i.ModTime()) > time.Hour+2*c.config.DelaiEI {
+		if i, errInfo := e.Info(); errInfo == nil && time.Since(i.ModTime()) > time.Hour+2*c.config.EITimeout {
 			err = errors.Join(err, os.RemoveAll(filepath.Join(d, e.Name())))
 		}
 	}
@@ -69,7 +69,7 @@ func (c *Convertisseur) Nettoyer() error {
 }
 
 // Tourner traite la file jusqu'à l'arrêt du serveur.
-func (c *Convertisseur) Tourner(ctx context.Context) {
+func (c *Converter) Run(ctx context.Context) {
 	// Relit la base de temps en temps : essais différés, baux expirés, logs
 	// reçus par un autre exemplaire ou relancés en ligne de commande.
 	tic := time.NewTicker(5 * time.Second)
@@ -91,13 +91,13 @@ func (c *Convertisseur) Tourner(ctx context.Context) {
 	}
 }
 
-func (c *Convertisseur) prendre(ctx context.Context) (t travail, err error) {
+func (c *Converter) prendre(ctx context.Context) (t travail, err error) {
 	// Un log interrompu à chaque essai fait sans doute tomber le serveur.
 	if _, err = c.base.Exec(ctx, `UPDATE logs SET status = $1, error = 'conversion interrompue', lease = NULL, lease_expires_at = NULL
-		WHERE status = $2 AND lease_expires_at < now() AND attempts >= $3`, echec, enCours, c.config.EssaisMax); err != nil {
+		WHERE status = $2 AND lease_expires_at < now() AND attempts >= $3`, statusFailed, statusProcessing, c.config.MaxAttempts); err != nil {
 		return
 	}
-	t.bail = secret("")
+	t.bail = newSecret("")
 	// Each account in turn, the one served longest ago first; within an account,
 	// in order of arrival. The turns are in the base and chosen one at a time, so
 	// they hold for all the instances of the server.
@@ -109,7 +109,7 @@ func (c *Convertisseur) prendre(ctx context.Context) (t travail, err error) {
 		if err := tx.QueryRow(ctx, `SELECT l.id, coalesce(t.account_id, 0) FROM logs l JOIN tokens t ON t.id = l.token_id
 			LEFT JOIN conversion_turns c ON c.account_id = coalesce(t.account_id, 0)
 			WHERE (l.status = $1 AND l.next_attempt_at <= now()) OR (l.status = $2 AND l.lease_expires_at < now())
-			ORDER BY c.turn NULLS FIRST, l.id LIMIT 1 FOR UPDATE OF l SKIP LOCKED`, enAttente, enCours).Scan(&t.id, &account); err != nil {
+			ORDER BY c.turn NULLS FIRST, l.id LIMIT 1 FOR UPDATE OF l SKIP LOCKED`, statusPending, statusProcessing).Scan(&t.id, &account); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO conversion_turns (account_id, turn) VALUES ($1, nextval('conversion_turn_seq'))
@@ -118,14 +118,14 @@ func (c *Convertisseur) prendre(ctx context.Context) (t travail, err error) {
 		}
 		return tx.QueryRow(ctx, `UPDATE logs SET status = $1, attempts = attempts + 1, lease = $2, lease_expires_at = now() + $3::bigint * interval '1 millisecond'
 			WHERE id = $4 RETURNING sha256, path, attempts`,
-			enCours, t.bail, c.config.Bail.Milliseconds(), t.id).Scan(&t.sha, &t.chemin, &t.essais)
+			statusProcessing, t.bail, c.config.Lease.Milliseconds(), t.id).Scan(&t.sha, &t.chemin, &t.essais)
 	})
 	return
 }
 
 // tenir renouvelle le bail et interrompt la conversion s'il est perdu.
-func (c *Convertisseur) tenir(ctx context.Context, t travail, abandonner context.CancelCauseFunc) {
-	tic := time.NewTicker(c.config.Bail / 3)
+func (c *Converter) tenir(ctx context.Context, t travail, abandonner context.CancelCauseFunc) {
+	tic := time.NewTicker(c.config.Lease / 3)
 	defer tic.Stop()
 	for {
 		select {
@@ -133,7 +133,7 @@ func (c *Convertisseur) tenir(ctx context.Context, t travail, abandonner context
 			return
 		case <-tic.C:
 			r, err := c.base.Exec(ctx, `UPDATE logs SET lease_expires_at = now() + $1::bigint * interval '1 millisecond'
-				WHERE id = $2 AND lease = $3`, c.config.Bail.Milliseconds(), t.id, t.bail)
+				WHERE id = $2 AND lease = $3`, c.config.Lease.Milliseconds(), t.id, t.bail)
 			if err == nil && r.RowsAffected() == 0 {
 				abandonner(errBailPerdu)
 				return
@@ -142,7 +142,7 @@ func (c *Convertisseur) tenir(ctx context.Context, t travail, abandonner context
 	}
 }
 
-func (c *Convertisseur) traiter(ctx context.Context, t travail) {
+func (c *Converter) traiter(ctx context.Context, t travail) {
 	debut := time.Now()
 	ctxBail, abandonner := context.WithCancelCause(ctx)
 	go c.tenir(ctxBail, t, abandonner)
@@ -172,18 +172,18 @@ func (c *Convertisseur) traiter(ctx context.Context, t travail) {
 	var definitive erreurDefinitive
 	switch {
 	case ctx.Err() != nil: // arrêt demandé : l'essai ne compte pas
-		liberer(enAttente, "", 0, 1)
-	case errors.As(err, &definitive) || t.essais >= c.config.EssaisMax:
+		liberer(statusPending, "", 0, 1)
+	case errors.As(err, &definitive) || t.essais >= c.config.MaxAttempts:
 		slog.Warn("conversion abandonnée", "log", t.id, "essais", t.essais, "erreur", err)
-		liberer(echec, err.Error(), 0, 0)
+		liberer(statusFailed, err.Error(), 0, 0)
 	default:
 		slog.Warn("conversion à refaire", "log", t.id, "essais", t.essais, "erreur", err)
-		liberer(enAttente, err.Error(), c.config.Reessai*time.Duration(t.essais), 0)
+		liberer(statusPending, err.Error(), c.config.RetryDelay*time.Duration(t.essais), 0)
 	}
 }
 
-func (c *Convertisseur) convertir(ctx context.Context, t travail) error {
-	dossier, err := os.MkdirTemp(filepath.Join(c.base.dossier, "tmp"), "travail-")
+func (c *Converter) convertir(ctx context.Context, t travail) error {
+	dossier, err := os.MkdirTemp(filepath.Join(c.base.folder, "tmp"), "travail-")
 	if err != nil {
 		return err
 	}
@@ -201,7 +201,7 @@ func (c *Convertisseur) convertir(ctx context.Context, t travail) error {
 	if err := ecrireGzip(provisoire, propre); err != nil {
 		return err
 	}
-	if err := c.base.ranger(provisoire, cheminJSON(t.sha)); err != nil {
+	if err := c.base.moveIntoPlace(provisoire, jsonPath(t.sha)); err != nil {
 		return err
 	}
 	return c.base.enregistrerCombat(ctx, t, resume, c.config.Tolerance)
@@ -224,7 +224,7 @@ SendEmbedToWebhook=false
 SendSimpleMessageToWebhook=false
 `
 
-func (c *Convertisseur) lancerEI(ctx context.Context, t travail, dossier string) ([]byte, error) {
+func (c *Converter) lancerEI(ctx context.Context, t travail, dossier string) ([]byte, error) {
 	sortie := filepath.Join(dossier, "sortie")
 	if err := os.Mkdir(sortie, 0o700); err != nil {
 		return nil, err
@@ -235,14 +235,14 @@ func (c *Convertisseur) lancerEI(ctx context.Context, t travail, dossier string)
 	}
 	// Copie : EI ne touche jamais au log conservé.
 	entree := filepath.Join(dossier, "log"+filepath.Ext(t.chemin))
-	if err := copier(c.base.absolu(t.chemin), entree); err != nil {
+	if err := copier(c.base.absolutePath(t.chemin), entree); err != nil {
 		return nil, err
 	}
 
-	ctxEI, annuler := context.WithTimeout(ctx, c.config.DelaiEI)
+	ctxEI, annuler := context.WithTimeout(ctx, c.config.EITimeout)
 	defer annuler()
-	args := append(append([]string{}, c.config.CommandeEI[1:]...), "-c", conf, entree)
-	cmd := exec.CommandContext(ctxEI, c.config.CommandeEI[0], args...)
+	args := append(append([]string{}, c.config.EICommand[1:]...), "-c", conf, entree)
+	cmd := exec.CommandContext(ctxEI, c.config.EICommand[0], args...)
 	cmd.Dir = dossier
 	// EI ne reçoit que l'utile : ni l'accès à la base, ni celui aux mails.
 	for _, v := range os.Environ() {
@@ -263,7 +263,7 @@ func (c *Convertisseur) lancerEI(ctx context.Context, t travail, dossier string)
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, fmt.Errorf("conversion arrêtée après %s", c.config.DelaiEI)
+		return nil, fmt.Errorf("conversion arrêtée après %s", c.config.EITimeout)
 	}
 
 	// Le code de retour d'EI vaut 0 même en cas d'échec : seule la ligne

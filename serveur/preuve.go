@@ -32,20 +32,20 @@ func lirePreuve(texte string) ([]byte, bool) {
 	return p, err == nil && len(p) == 32
 }
 
-type preuves struct {
+type proofHasher struct {
 	places  chan struct{}
 	factice string
 }
 
-func nouvellesPreuves() *preuves {
-	p := &preuves{places: make(chan struct{}, calculsSimultanes)}
+func newProofHasher() *proofHasher {
+	p := &proofHasher{places: make(chan struct{}, calculsSimultanes)}
 	alea := make([]byte, 32)
 	rand.Read(alea)
 	p.factice, _ = p.empreindre(context.Background(), alea)
 	return p
 }
 
-func (p *preuves) calculer(ctx context.Context, preuve, sel []byte, memoire, tours uint32, fils uint8, taille uint32) ([]byte, error) {
+func (p *proofHasher) calculer(ctx context.Context, preuve, sel []byte, memoire, tours uint32, fils uint8, taille uint32) ([]byte, error) {
 	select {
 	case p.places <- struct{}{}:
 		defer func() { <-p.places }()
@@ -56,7 +56,7 @@ func (p *preuves) calculer(ctx context.Context, preuve, sel []byte, memoire, tou
 }
 
 // empreindre garde ses réglages dans le résultat, pour pouvoir les changer.
-func (p *preuves) empreindre(ctx context.Context, preuve []byte) (string, error) {
+func (p *proofHasher) empreindre(ctx context.Context, preuve []byte) (string, error) {
 	sel := make([]byte, 16)
 	rand.Read(sel)
 	h, err := p.calculer(ctx, preuve, sel, argonMemoire, argonTours, argonFils, 32)
@@ -65,7 +65,7 @@ func (p *preuves) empreindre(ctx context.Context, preuve []byte) (string, error)
 
 // verifier compare à temps constant. Sans empreinte connue (adresse inconnue),
 // elle fait le même calcul et refuse.
-func (p *preuves) verifier(ctx context.Context, preuve []byte, connue string) (bool, error) {
+func (p *proofHasher) verifier(ctx context.Context, preuve []byte, connue string) (bool, error) {
 	existe := connue != ""
 	if !existe {
 		connue = p.factice

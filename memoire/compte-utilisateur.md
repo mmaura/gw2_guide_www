@@ -213,9 +213,9 @@ Règles :
 
 ## Risques connus
 
-- Une clé API volée à un joueur **sans** compte vérifié permet de créer ce compte avec une autre adresse, donc d'envoyer des logs. La levée de la limitation de guilde étend ce risque à tous les joueurs. Remède : supprimer la clé chez ArenaNet, puis `compte detacher` sur le serveur.
+- Une clé API volée à un joueur **sans** compte vérifié permet de créer ce compte avec une autre adresse, donc d'envoyer des logs. La levée de la limitation de guilde étend ce risque à tous les joueurs. Remède : supprimer la clé chez ArenaNet, puis `account detach` sur le serveur.
 - Une clé API volée permet de demander l'anonymat d'un joueur **sans** compte, sans retour possible pour les combats passés. Elle ne permet ni de masquer un joueur qui a un compte, ni de supprimer des rencontres. L'adresse IP n'étant pas gardée, rien n'aide à en retrouver l'auteur.
-- Déduit : un compte créé avec une clé volée empêche aussi le vrai joueur de demander l'anonymat, et le rend de nouveau visible s'il était anon. Même remède : `compte detacher`.
+- Déduit : un compte créé avec une clé volée empêche aussi le vrai joueur de demander l'anonymat, et le rend de nouveau visible s'il était anon. Même remède : `account detach`.
 - Qui connaît l'adresse d'un joueur peut gêner sa connexion en épuisant la limite d'essais. Ces limites sont propres à chaque exemplaire du serveur et repartent à zéro à son redémarrage.
 - Coffre modifié par un autre appareil pendant un changement de mot de passe : l'ancien contenu l'emporte.
 - Un mail en échec n'est pas renvoyé : le joueur refait sa demande.

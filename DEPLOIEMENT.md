@@ -153,7 +153,7 @@ Aucune restauration n'a été essayée.
 ## Mises à jour
 
 - **Guides** : reconstruire l'image du site et la remplacer. `podman build --no-cache -t gw2-site .` prend la dernière version ; sans `--no-cache`, l'ancienne peut venir du cache. Pour une version précise : `--build-arg GUIDES_COMMIT=<commit>`. La version affichée au bas des guides permet de contrôler.
-- **Serveur** : sauvegarder, remplacer l'image, contrôler. Après un changement d'Elite Insights : `historique log relancer-echecs`.
+- **Serveur** : sauvegarder, remplacer l'image, contrôler. Après un changement d'Elite Insights : `historique log retry-failed`.
 - Donner aux images une étiquette par version (commit de ce dépôt), pas `latest`.
 
 ## Contrôle après installation
@@ -174,12 +174,12 @@ Puis dans un navigateur : créer un compte (le mail arrive et son lien ouvre `/c
 Pas de page d'administration. Dans le conteneur du serveur (`podman exec <conteneur> …`, ou l'équivalent du cluster) :
 
 ```bash
-historique compte bloquer <Nom.1234>     # ferme ses accès, refuse inscription, connexion et envoi ; donne un numéro à garder
-historique compte bloques                # liste
-historique compte debloquer <Nom.1234 ou numéro>
-historique compte detacher <Nom.1234>    # joueur qui a perdu son adresse et son mot de passe
-historique jeton lister                  # sessions et PC ; jeton revoquer <id>
-historique log relancer-echecs
+historique account block <Nom.1234>     # ferme ses accès, refuse inscription, connexion et envoi ; donne un numéro à garder
+historique account blocks                 # liste
+historique account unblock <Nom.1234 ou numéro>
+historique account detach <Nom.1234>    # joueur qui a perdu son adresse et son mot de passe
+historique token list                    # sessions et PC ; token revoke <id>
+historique log retry-failed
 ```
 
 ## Version de test

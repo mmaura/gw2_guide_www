@@ -24,7 +24,7 @@ func (b *banc) sender(name string, devices ...string) (tokens []string) {
 		b.Fatal(err)
 	}
 	for _, d := range devices {
-		_, clear, err := creerJeton(context.Background(), b.base, "device", &id, d, time.Hour)
+		_, clear, err := createToken(context.Background(), b.base, "device", &id, d, time.Hour)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -68,7 +68,7 @@ func (b *banc) near(what string, got, want int) {
 }
 
 func (b *banc) storedFiles() (n int) {
-	filepath.Walk(b.base.dossier, func(_ string, i os.FileInfo, _ error) error {
+	filepath.Walk(b.base.folder, func(_ string, i os.FileInfo, _ error) error {
 		if !i.IsDir() {
 			n++
 		}
@@ -94,13 +94,13 @@ func TestUploadCountQuota(t *testing.T) {
 	b.expectUpload("other account", other, "5", "202")
 
 	// Deleting the account, then creating it again, resets nothing.
-	if err := b.base.detacherNom(context.Background(), "One"); err != nil {
+	if err := b.base.detachByName(context.Background(), "One"); err != nil {
 		t.Fatal(err)
 	}
 	b.sql("UPDATE accounts SET email = 'again@exemple.test', password_hash = 'x' WHERE name = 'One'")
 	var id int64
 	b.base.QueryRow(context.Background(), "SELECT id FROM accounts WHERE name = 'One'").Scan(&id)
-	_, again, _ := creerJeton(context.Background(), b.base, "device", &id, "New PC", time.Hour)
+	_, again, _ := createToken(context.Background(), b.base, "device", &id, "New PC", time.Hour)
 	b.expectUpload("account created again", again, "4", "429 upload_quota_exceeded")
 
 	b.sql("UPDATE logs SET received_at = now() - interval '24 hours 1 second' WHERE id = 1")
@@ -133,13 +133,13 @@ func TestSimultaneousUploads(t *testing.T) {
 		"queue":         {func(c *Config) { c.QueueMaxTotal = 5 }, "503 queue_full"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			b := monter(t, func(c *Config) { c.BD = withPool(c.BD, parallelPool); limit.set(c) })
-			second, err := ouvrirBase(context.Background(), b.config.BD, b.config.Donnees)
+			b := monter(t, func(c *Config) { c.DatabaseURL = withPool(c.DatabaseURL, parallelPool); limit.set(c) })
+			second, err := openDatabase(context.Background(), b.config.DatabaseURL, b.config.DataDir)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer second.Close()
-			instances := []*banc{b, {T: t, base: second, api: nouvelleAPI(second, b.config, nouveauConvertisseur(second, b.config))}}
+			instances := []*banc{b, {T: t, base: second, api: newAPI(second, b.config, newConverter(second, b.config))}}
 			tokens := b.sender("One", "PC 1", "PC 2")
 			if name == "queue" {
 				tokens = append(tokens[:1], b.sender("Two", "PC")...)
@@ -182,12 +182,12 @@ func TestQueueLimits(t *testing.T) {
 
 func TestQueueTurns(t *testing.T) {
 	b := monter(t, nil)
-	second, err := ouvrirBase(context.Background(), b.config.BD, b.config.Donnees)
+	second, err := openDatabase(context.Background(), b.config.DatabaseURL, b.config.DataDir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer second.Close()
-	files := []*Convertisseur{b.file, nouveauConvertisseur(second, b.config)}
+	files := []*Converter{b.file, newConverter(second, b.config)}
 	one, two, three := b.sender("One", "PC 1", "PC 2"), b.sender("Two", "PC")[0], b.sender("Three", "PC")[0]
 	for i := range 5 {
 		b.expectUpload("one", one[i%2], fmt.Sprint("one", i), "202") // logs 1 to 5
@@ -240,13 +240,13 @@ func TestStorage(t *testing.T) {
 	b.attendu("following a log", code, 200)
 	free = 1000
 	b.expectUpload("room again", pc, "2", "202")
-	if n, err := freeSpace(b.base.dossier); err != nil || n <= 0 {
+	if n, err := freeSpace(b.base.folder); err != nil || n <= 0 {
 		t.Errorf("real free space: %d, %v", n, err)
 	}
 }
 
 func TestDeviceLimit(t *testing.T) {
-	b := monterComptes(t, func(c *Config) { c.MaxDevices = 3; c.BD = withPool(c.BD, parallelPool) })
+	b := monterComptes(t, func(c *Config) { c.MaxDevices = 3; c.DatabaseURL = withPool(c.DatabaseURL, parallelPool) })
 	site := b.joueur("id-1", "Un.1111", "un@exemple.test")
 	code := func() string {
 		_, v := b.poster("/api/pairings", site, nil)
@@ -255,7 +255,7 @@ func TestDeviceLimit(t *testing.T) {
 	exchange := func(code string) string {
 		return b.demander("POST", "/api/pairings/exchange", "", map[string]string{"code": code, "device_name": "PC"})
 	}
-	b.associer(site, "First")
+	b.createPairingCode(site, "First")
 	codes := []string{}
 	for range 6 {
 		codes = append(codes, code())
@@ -280,7 +280,7 @@ func TestDeviceLimit(t *testing.T) {
 	b.sql("UPDATE tokens SET revoked_at = now() WHERE name = 'First'")
 	b.attendu("same code, once a device is revoked", exchange(refused), 201)
 	b.sql("UPDATE tokens SET expires_at = now() - interval '1 second' WHERE id = (SELECT max(id) FROM tokens)")
-	b.associer(site, "Instead of the expired one")
+	b.createPairingCode(site, "Instead of the expired one")
 	b.attendu("full", b.demander("POST", "/api/pairings", site, nil), "409 device_limit_reached")
 }
 
@@ -290,10 +290,10 @@ func TestBlocking(t *testing.T) {
 	site, pc := b.membre("id-1", "Un.1111", guilde)
 	other, _ := b.membre("id-2", "Deux.2222", guilde)
 	signUp := func() string {
-		b.interne().limiteCourriels = limites{nombre: 100, periode: time.Minute}
-		b.interne().limiteCourrielsCompte = limites{nombre: 100, periode: time.Minute}
+		b.interne().emailLimit = rateLimiter{number: 100, period: time.Minute}
+		b.interne().accountEmailLimit = rateLimiter{number: 100, period: time.Minute}
 		c, v := b.request("id-1", "Un.1111", "new@exemple.test", guilde)
-		b.interne().facteur.Attendre()
+		b.interne().mailer.Wait()
 		if c >= 400 {
 			return fmt.Sprintf("%d %s", c, v["code"])
 		}
@@ -323,7 +323,7 @@ func TestBlocking(t *testing.T) {
 	b.attendu("wrong password", b.demander("POST", "/api/sessions", "", map[string]string{"email": email, "password_proof": preuveDe("wrong")}), "403 invalid_credentials")
 	mails := b.smtp.nombre(email)
 	b.attendu("reset asked", b.demander("POST", "/api/password-resets", "", map[string]string{"email": email}), 202)
-	b.interne().facteur.Attendre()
+	b.interne().mailer.Wait()
 	b.attendu("no reset mail", b.smtp.nombre(email), mails)
 
 	// Only a keyed hash is kept.
@@ -335,7 +335,7 @@ func TestBlocking(t *testing.T) {
 	b.attendu("list", fmt.Sprint(err, len(lines), strings.HasSuffix(lines[0], "\tUn.1111")), "<nil> 1 true")
 
 	// Deleted: still blocked, even once its row is gone, as lot 10 may do.
-	if err := b.base.detacherNom(ctx, "Un.1111"); err != nil {
+	if err := b.base.detachByName(ctx, "Un.1111"); err != nil {
 		t.Fatal(err)
 	}
 	b.attendu("deleted, sign-up", signUp(), "403 account_blocked")
@@ -368,7 +368,7 @@ func TestUnblockedLogin(t *testing.T) {
 	ctx, secret := context.Background(), b.config.AccountHashSecret
 	b.joueur("id-1", "Un.1111", "un@exemple.test")
 	login := func() string {
-		c, v := b.entrer("un@exemple.test", "mdp")
+		c, v := b.signIn("un@exemple.test", "mdp")
 		if c >= 400 {
 			return fmt.Sprintf("%d %s", c, v["code"])
 		}
@@ -379,7 +379,7 @@ func TestUnblockedLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.attendu("blocked", login(), "403 account_blocked")
-	b.attendu("no session", b.scan("SELECT count(*)::text FROM tokens WHERE name <> 'Bench' AND "+jetonActif), 0)
+	b.attendu("no session", b.scan("SELECT count(*)::text FROM tokens WHERE name <> 'Bench' AND "+activeToken), 0)
 	if err := b.base.unblockAccount(ctx, secret, "Un.1111"); err != nil {
 		t.Fatal(err)
 	}
@@ -438,7 +438,7 @@ func TestHashSecret(t *testing.T) {
 	t.Setenv("ACCOUNT_HASH_SECRET_FILE", file)
 	for content, ok := range map[string]bool{"": false, strings.Repeat("s", minHashSecret-1) + "\n": false, strings.Repeat("s", minHashSecret) + "\n": true} {
 		os.WriteFile(file, []byte(content), 0o600)
-		c, err := lireConfig()
+		c, err := readConfig()
 		b.attendu(fmt.Sprintf("secret of %d bytes", len(content)), err == nil, ok)
 		if ok {
 			b.attendu("trimmed", len(c.AccountHashSecret), minHashSecret)
@@ -446,16 +446,16 @@ func TestHashSecret(t *testing.T) {
 		}
 	}
 	os.Remove(file)
-	if _, err := lireConfig(); err == nil {
+	if _, err := readConfig(); err == nil {
 		t.Error("missing secret file accepted")
 	}
 	t.Setenv("ACCOUNT_HASH_SECRET_FILE", "")
-	if _, err := lireConfig(); err == nil {
+	if _, err := readConfig(); err == nil {
 		t.Error("missing secret accepted")
 	}
 	t.Setenv("ACCOUNT_HASH_SECRET", strings.Repeat("s", minHashSecret))
 	t.Setenv("UPLOAD_QUOTA_SIZE_MB", "63")
-	if _, err := lireConfig(); err == nil {
+	if _, err := readConfig(); err == nil {
 		t.Error("quota smaller than a log accepted")
 	}
 }

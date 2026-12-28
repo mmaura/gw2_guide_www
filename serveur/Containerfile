@@ -31,4 +31,4 @@ USER app
 VOLUME /donnees
 EXPOSE 8787
 ENTRYPOINT ["historique"]
-CMD ["servir"]
+CMD ["serve"]

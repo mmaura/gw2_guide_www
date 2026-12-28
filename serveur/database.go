@@ -17,25 +17,25 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// États d'un log.
+// States of a log.
 const (
-	enAttente = "pending"
-	enCours   = "processing"
-	termine   = "done"
-	echec     = "failed"
+	statusPending    = "pending"
+	statusProcessing = "processing"
+	statusDone       = "done"
+	statusFailed     = "failed"
 )
 
-// Verrous consultatifs de PostgreSQL utilisés par ce programme.
+// PostgreSQL advisory locks used by this program.
 const (
-	verrouMigration = 7461001
-	verrouCombats   = 7461002 // avec l'identifiant du boss en second
-	verrouCourriels = 7461003 // avec une empreinte de l'adresse en second
-	queueLock       = 7461004 // counting the queue, then adding a log to it
-	turnLock        = 7461005 // choosing the next log to convert
+	migrationLock = 7461001
+	fightsLock    = 7461002 // with the boss identifier as the second one
+	emailsLock    = 7461003 // with a hash of the address as the second one
+	queueLock     = 7461004 // counting the queue, then adding a log to it
+	turnLock      = 7461005 // choosing the next log to convert
 )
 
-// migrations : une entrée par version du schéma. Ne jamais modifier une
-// entrée publiée, en ajouter une.
+// migrations: one entry per version of the schema. Never modify a
+// published entry, add one.
 var migrations = []string{`
 CREATE TABLE comptes (
 	id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -362,50 +362,50 @@ CREATE SEQUENCE conversion_turn_seq;
 CREATE INDEX logs_token ON logs (token_id, received_at);
 `}
 
-type Base struct {
+type Database struct {
 	*pgxpool.Pool
-	dossier string
+	folder string
 }
 
-// ouvrirBase attend la base jusqu'à une minute : elle peut démarrer après nous.
-func ouvrirBase(ctx context.Context, url, dossier string) (*Base, error) {
+// openDatabase waits for the database up to one minute: it may start after us.
+func openDatabase(ctx context.Context, url, folder string) (*Database, error) {
 	for _, d := range []string{"logs", "json", "tmp"} {
-		if err := os.MkdirAll(filepath.Join(dossier, d), 0o700); err != nil {
+		if err := os.MkdirAll(filepath.Join(folder, d), 0o700); err != nil {
 			return nil, err
 		}
 	}
 	config, err := pgxpool.ParseConfig(url)
 	if err != nil {
-		// L'erreur d'origine reprend l'adresse : elle n'est pas affichée.
+		// The original error repeats the address: it is not printed.
 		return nil, errors.New("adresse de la base PostgreSQL illisible")
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return nil, errors.New("connexion à PostgreSQL impossible")
 	}
-	b := &Base{pool, dossier}
-	limite := time.Now().Add(time.Minute)
+	b := &Database{pool, folder}
+	rateLimited := time.Now().Add(time.Minute)
 	for {
 		if err = b.Ping(ctx); err == nil {
 			break
 		}
-		if ctx.Err() != nil || time.Now().After(limite) {
+		if ctx.Err() != nil || time.Now().After(rateLimited) {
 			pool.Close()
 			return nil, fmt.Errorf("PostgreSQL ne répond pas : %w", err)
 		}
-		slog.Warn("PostgreSQL ne répond pas encore")
+		slog.Warn("PostgreSQL not answering yet")
 		time.Sleep(time.Second)
 	}
-	if err := pgx.BeginFunc(ctx, b, func(tx pgx.Tx) error { return migrer(ctx, tx) }); err != nil {
+	if err := pgx.BeginFunc(ctx, b, func(tx pgx.Tx) error { return migrate(ctx, tx) }); err != nil {
 		pool.Close()
 		return nil, err
 	}
 	return b, nil
 }
 
-func migrer(ctx context.Context, tx pgx.Tx) error {
-	// Un seul exemplaire du serveur migre à la fois.
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", verrouMigration); err != nil {
+func migrate(ctx context.Context, tx pgx.Tx) error {
+	// Only one instance of the server migrates at a time.
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", migrationLock); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, "CREATE TABLE IF NOT EXISTS migrations (version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"); err != nil {
@@ -431,7 +431,7 @@ func migrer(ctx context.Context, tx pgx.Tx) error {
 
 func date(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
-func dateOuNul(t *time.Time) *string {
+func formatDateOrNil(t *time.Time) *string {
 	if t == nil {
 		return nil
 	}
@@ -439,31 +439,31 @@ func dateOuNul(t *time.Time) *string {
 	return &s
 }
 
-// secret rend une valeur aléatoire de 256 bits. La base n'en garde que
-// l'empreinte : il n'y a rien à deviner, une empreinte simple suffit.
-func secret(prefixe string) string {
-	alea := make([]byte, 32)
-	rand.Read(alea)
-	return prefixe + base64.RawURLEncoding.EncodeToString(alea)
+// newSecret returns a random 256-bit value. The database only keeps its
+// hash: there is nothing to guess, a simple hash is enough.
+func newSecret(prefix string) string {
+	random := make([]byte, 32)
+	rand.Read(random)
+	return prefix + base64.RawURLEncoding.EncodeToString(random)
 }
 
-func empreinte(secret string) string {
-	h := sha256.Sum256([]byte(secret))
+func hashSecret(newSecret string) string {
+	h := sha256.Sum256([]byte(newSecret))
 	return hex.EncodeToString(h[:])
 }
 
-// Fichiers. Leur nom vient de l'empreinte du contenu, jamais du client. La
-// base garde leur chemin relatif, ce qui permet de déplacer le dossier.
+// Files. Their name comes from the hash of the content, never from the client. The
+// database keeps their relative path, which allows moving the directory.
 
-func cheminLog(sha, extension string) string { return filepath.Join("logs", sha[:2], sha+extension) }
+func logPath(sha, extension string) string { return filepath.Join("logs", sha[:2], sha+extension) }
 
-func cheminJSON(sha string) string { return filepath.Join("json", sha[:2], sha+".json.gz") }
+func jsonPath(sha string) string { return filepath.Join("json", sha[:2], sha+".json.gz") }
 
-func (b *Base) absolu(chemin string) string { return filepath.Join(b.dossier, chemin) }
+func (b *Database) absolutePath(path string) string { return filepath.Join(b.folder, path) }
 
-// ranger déplace un fichier terminé à sa place définitive.
-func (b *Base) ranger(source, chemin string) error {
-	destination := b.absolu(chemin)
+// moveIntoPlace moves a finished file to its final place.
+func (b *Database) moveIntoPlace(source, path string) error {
+	destination := b.absolutePath(path)
 	if err := os.MkdirAll(filepath.Dir(destination), 0o700); err != nil {
 		return err
 	}

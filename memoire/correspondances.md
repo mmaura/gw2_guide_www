@@ -1026,6 +1026,24 @@ Noms dont la traduction mot à mot tromperait ou se heurterait à une autre. Les
 | `OR` | `GOLD` | 16q |  |  |
 | `OR2` | `GOLD2` | 16q |  |  |
 
+Choisis au lot 16g, hors contrôle :
+
+| Ancien | Nouveau | Précision |
+|---|---|---|
+| `base` | `db` | champ `API.db`, de type `Database` |
+| `reserve` | `bucket` | réserve de demandes de `rate_limit.go` |
+| `vue` | `seen` | dernière demande d'une réserve |
+| `BD` | `DatabaseURL` |  |
+| `nouveauFacteur` | `newMailer` |  |
+| `nouvellesPreuves` | `newProofHasher` |  |
+| `Attendre` | `Wait` |  |
+| `jetons` | `listTokens` | gestionnaire de `GET /api/tokens` |
+| `supprimer` | `deleteAccount` | gestionnaire |
+| `combatLisible` | `readableFight` |  |
+| `ErrInvalide` | `ErrInvalid` | paquet `evtc` |
+| `Compte` | `Account` | dans `Token` ; `AccountName` dans `Player` |
+| `portees` | `scopes` | `kindScopes` pour la table des portées ; `represented` pour les guildes portées |
+
 ### Mots des noms internes
 
 Un nom interne se traduit mot à mot, dans l'ordre anglais : `nouveauFacteur` → `newMailer`, `limiteConnexions` → `signInLimit`. Une fonction commence par un verbe. Un homonyme se choisit d'après le code (« Collisions et pièges »). `signin` et `signout` s'écrivent `signIn` et `signOut` en Go et JavaScript, `sign_in` et `sign_out` en Rust.
@@ -1967,7 +1985,12 @@ Lots séparés par des espaces.
 | `*` | `tests/chiffrement.test.mjs` | 16c 16d | vecteurs fixes de chiffrement |
 | `mot_de_passe` | `src/lib/compte.js` `tests/session.test.mjs` | 16d | ancienne session du navigateur, relue puis réécrite ; test de cette reprise |
 | `resultat` | `tests/combats.test.mjs` | 16e | paramètre de l'adresse `/historique/`, qui reste en français |
-| `duree_ms` | `serveur/api.go` `serveur/file.go` | 16f | champ d'une ligne de journal, pas une colonne ; traduit avec les journaux (16g, 16i) |
+| `duree_ms` | `serveur/file.go` | 16f | champ d'une ligne de journal, pas une colonne ; traduit avec les journaux (16i) |
+| `Sel` | `serveur/error_codes_test.go` | 16g | champ de `go/ast`, pas « sel » |
+| `monter` | `serveur/error_codes_test.go` | 16g | assistant de test déclaré dans `serveur_test.go`, renommé au 16j |
+| `appel` | `serveur/error_codes_test.go` | 16g | assistant de test déclaré dans `serveur_test.go`, renommé au 16j |
+| `attendu` | `serveur/error_codes_test.go` | 16g | assistant de test déclaré dans `serveur_test.go`, renommé au 16j |
+| `jeton` | `serveur/error_codes_test.go` | 16g | champ du banc de test déclaré dans `serveur_test.go`, renommé au 16j |
 | `*` | `serveur/profil_test.go#TestMigrationDepuisV1` `serveur/profil_test.go#TestMigrationDepuisV2` `serveur/profil_test.go#TestMigrationFromV4` `serveur/profil_test.go#TestMigrationFromV6` `serveur/profil_test.go#TestMigrationFromV7` `serveur/profil_test.go#TestMigrationFromV8` | 16c 16d 16e 16f | bases anciennes écrites avec les anciens noms ; ce que ces tests lisent **après** migration change, et seul le contrôle S le voit |
 | `*` | `gw2_arcdps_loader/src/tests.rs#reprise_de_gw2_surveillance` | 16o 16p 16q | ancien programme, jusqu'au retrait de sa reprise |
 

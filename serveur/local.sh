@@ -1,9 +1,9 @@
 #!/bin/sh
 # Serveur d'historique en local, avec podman, joignable depuis ce PC seulement.
 #   sh serveur/local.sh construire | tester | lancer | arreter | journal
-#   sh serveur/local.sh jeton lister           (ou jeton revoquer <id>, log relancer-echecs)
-#   sh serveur/local.sh compte detacher <nom>  (joueur sans adresse ni mot de passe)
-#   sh serveur/local.sh compte bloquer <nom>   (ou compte debloquer <nom ou numéro>, compte bloques)
+#   sh serveur/local.sh token list             (ou token revoke <id>, log retry-failed)
+#   sh serveur/local.sh account detach <nom>   (joueur sans adresse ni mot de passe)
+#   sh serveur/local.sh account block <nom>    (ou account unblock <nom ou numéro>, account blocks)
 #   sh serveur/local.sh psql                   (console PostgreSQL)
 #   MAIL_MODE=test sh serveur/local.sh lancer  (avec un faux serveur de mails, Mailpit)
 #   Vrai serveur de mails : variables SMTP_*, voir LISEZMOI.md
@@ -154,7 +154,7 @@ lancer)
 	;;
 arreter) podman stop "$nom" "$bd" >/dev/null && podman rm "$nom" "$bd" >/dev/null && podman rm -f --ignore "$mails" >/dev/null ;;
 journal) podman logs "$nom" ;;
-jeton | log | compte) podman exec "$nom" historique "$@" ;;
+token | log | account) podman exec "$nom" historique "$@" ;;
 psql) shift; podman exec -i $([ -t 0 ] && echo -t) "$bd" psql -U historique "$@" ;;
 *) sed -n '2,12p' "$0"; exit 1 ;;
 esac

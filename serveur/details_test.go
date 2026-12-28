@@ -57,8 +57,8 @@ func TestDetailler(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.attendu("tranches", fmt.Sprint(d.DureeMS, d.PasMS, len(d.Joueurs)), "2500 1000 3")
-	a := d.Joueurs[0]
+	b.attendu("tranches", fmt.Sprint(d.DureeMS, d.PasMS, len(d.Players)), "2500 1000 3")
+	a := d.Players[0]
 	b.attendu("cibles par nom, boss d'abord", d.Cibles, "[{Boss 1 true false} {Second boss 1 true false} {Garde 2 false false} { 0 false true}]")
 	lire := func(l []*Quantite) (s []Quantite) {
 		for _, q := range l {
@@ -71,7 +71,7 @@ func TestDetailler(t *testing.T) {
 	}
 	b.attendu("dégâts par cible, premiers coups compris", lire(a.Degats), "[{600 [20 280 300]} {100 [0 100 0]} {350 [100 50 200]} {150 [0 0 150]}]")
 	b.attendu("défiance", fmt.Sprint(d.Defiance, lire(a.Defiance)), "true [{300 [0 300 0]} {0 []} {0 []} {50.5 [0 50.5 0]}]")
-	b.attendu("dégâts absents", lire(d.Joueurs[1].Degats), "[{0 []} {0 []} {0 []} {0 []}]")
+	b.attendu("dégâts absents", lire(d.Players[1].Degats), "[{0 []} {0 []} {0 []} {0 []}]")
 
 	parID := map[int]Boon{}
 	for _, x := range d.Boons {
@@ -84,7 +84,7 @@ func TestDetailler(t *testing.T) {
 	b.attendu("jamais reçu", pouvoir.Recus[1] == nil, true)
 	b.attendu("cumuls donnés à soi", *pouvoir.Donnes[0].Soi, "{6 0 [5 10 0]}")
 	b.attendu("durée reçue", *celerite.Recus[2], "{80 0 [50 100 100]}")
-	b.attendu("durée donnée au groupe", *celerite.Donnes[0].Groupe, "{40 0 [100 0 0]}")
+	b.attendu("durée donnée au groupe", *celerite.Donnes[0].Subgroup, "{40 0 [100 0 0]}")
 	b.attendu("durée donnée à l'escouade", *celerite.Donnes[0].Escouade, "{60 0 [75 50 50]}")
 	b.attendu("rien donné", celerite.Donnes[1].Escouade == nil, true)
 
@@ -94,13 +94,13 @@ func TestDetailler(t *testing.T) {
 		"true [1.3 2 3 4] [[2400 2500]] [] [[0 100] [2000 40.5]]")
 	b.attendu("première position au pas suivant", r.Acteurs[1].DebutMS, 600)
 	b.attendu("mécaniques propres au combat, là où quelqu'un est", r.Mecaniques, "[{Kick Coup [[100 2] [700 1]]}]")
-	b.attendu("joueur à terre", fmt.Sprint(*r.Acteurs[2].Joueur, r.Acteurs[2].ATerre), "0 [[1000 1500]]")
+	b.attendu("joueur à terre", fmt.Sprint(*r.Acteurs[2].Player, r.Acteurs[2].ATerre), "0 [[1000 1500]]")
 }
 
 func TestDetaillerIncomplet(t *testing.T) {
 	b := &banc{T: t}
 	d, err := detailler([]byte(combatEI(7, true, "", 5000, "a.1")))
-	b.attendu("ni boons, ni replay", fmt.Sprint(err, len(d.Joueurs), len(d.Boons), d.Replay == nil, d.Defiance), "<nil> 1 0 true false")
+	b.attendu("ni boons, ni replay", fmt.Sprint(err, len(d.Players), len(d.Boons), d.Replay == nil, d.Defiance), "<nil> 1 0 true false")
 	b.attendu("cibles sans reste", d.Cibles, "[{A 1 true false} {B 1 true false} {Sbire 1 false false}]")
 
 	// Des cibles qui dépassent le total : aucun reste n'est inventé.
@@ -149,8 +149,8 @@ func TestDetailsReels(t *testing.T) {
 			pire = max(pire, abs(somme/float64(d.DureeMS)-valeur))
 		}
 		for _, x := range d.Boons {
-			for k := range d.Joueurs {
-				for _, m := range []*Mesure{x.Recus[k], x.Donnes[k].Soi, x.Donnes[k].Groupe, x.Donnes[k].Escouade} {
+			for k := range d.Players {
+				for _, m := range []*Mesure{x.Recus[k], x.Donnes[k].Soi, x.Donnes[k].Subgroup, x.Donnes[k].Escouade} {
 					if m != nil {
 						verifier(m.Valeur, m.Evolution)
 					}
@@ -174,8 +174,8 @@ func TestDetailsReels(t *testing.T) {
 				total float64
 				un    func(c int) float64
 			}{
-				{"dégâts", d.Joueurs[k].Degats, j.DpsAll[0].Damage, func(c int) float64 { return j.DpsTargets[c][0].Damage }},
-				{"défiance", d.Joueurs[k].Defiance, valeurOuZero(j.DpsAll[0].Defiance), func(c int) float64 { return valeurOuZero(j.DpsTargets[c][0].Defiance) }},
+				{"dégâts", d.Players[k].Degats, j.DpsAll[0].Damage, func(c int) float64 { return j.DpsTargets[c][0].Damage }},
+				{"défiance", d.Players[k].Defiance, valeurOuZero(j.DpsAll[0].Defiance), func(c int) float64 { return valeurOuZero(j.DpsTargets[c][0].Defiance) }},
 			} {
 				attendu, somme := map[string]float64{}, 0.0
 				for c, t := range e.Targets {
@@ -238,7 +238,7 @@ func TestRouteDetails(t *testing.T) {
 	var d Details
 	b.attendu("réponse compressée", fmt.Sprint(json.NewDecoder(z).Decode(&d), w.Header().Get("Content-Encoding"), d.DureeMS), "<nil>gzip5000")
 
-	fichiers, _ := filepath.Glob(b.base.absolu("json/*/*.gz"))
+	fichiers, _ := filepath.Glob(b.base.absolutePath("json/*/*.gz"))
 	for _, f := range fichiers {
 		os.Remove(f)
 	}

@@ -35,7 +35,7 @@ type fauxSMTP struct {
 	mails      map[string][]string
 }
 
-func nouveauFauxSMTP(t *testing.T) (*fauxSMTP, ConfigSMTP) {
+func nouveauFauxSMTP(t *testing.T) (*fauxSMTP, SMTPConfig) {
 	t.Helper()
 	// Certificat de test de httptest, valable pour 127.0.0.1.
 	h := httptest.NewTLSServer(nil)
@@ -54,29 +54,29 @@ func nouveauFauxSMTP(t *testing.T) (*fauxSMTP, ConfigSMTP) {
 			if err != nil {
 				return
 			}
-			go f.servir(c)
+			go f.serve(c)
 		}
 	}()
-	return f, ConfigSMTP{Site: "https://site.example", Hote: "127.0.0.1", Port: ecoute.Addr().(*net.TCPAddr).Port,
+	return f, SMTPConfig{Site: "https://site.example", Hote: "127.0.0.1", Port: ecoute.Addr().(*net.TCPAddr).Port,
 		Utilisateur: "robot", MDP: "secret-smtp", Expediteur: &mail.Address{Name: "Portail", Address: "robot@site.example"}, racines: racines}
 }
 
-func (f *fauxSMTP) servir(c net.Conn) {
+func (f *fauxSMTP) serve(c net.Conn) {
 	defer func() { c.Close() }()
 	l := bufio.NewReader(c)
 	dire := func(s string) { io.WriteString(c, s+"\r\n") }
 	dire("220 bonjour")
 	chiffre, identifie, destinataire := false, false, ""
 	for {
-		ligne, err := l.ReadString('\n')
+		row, err := l.ReadString('\n')
 		if err != nil {
 			return
 		}
-		ligne = strings.TrimSpace(ligne)
+		row = strings.TrimSpace(row)
 		f.Lock()
 		sansTLS, refus := f.sansTLS, f.refus
 		f.Unlock()
-		switch mot, _, _ := strings.Cut(strings.ToUpper(ligne), " "); {
+		switch mot, _, _ := strings.Cut(strings.ToUpper(row), " "); {
 		case mot == "EHLO" && !chiffre && !sansTLS:
 			dire("250-ici\r\n250 STARTTLS")
 		case mot == "EHLO":
@@ -86,27 +86,27 @@ func (f *fauxSMTP) servir(c net.Conn) {
 			c = tls.Server(c, &tls.Config{Certificates: []tls.Certificate{f.certificat}})
 			l, chiffre = bufio.NewReader(c), true
 		case mot == "AUTH" && chiffre:
-			identifie = strings.HasSuffix(ligne, base64.StdEncoding.EncodeToString([]byte("\x00robot\x00secret-smtp")))
+			identifie = strings.HasSuffix(row, base64.StdEncoding.EncodeToString([]byte("\x00robot\x00secret-smtp")))
 			dire("235 ok")
 		case mot == "MAIL" && identifie:
 			dire("250 ok")
 		case mot == "RCPT" && refus:
-			dire("550 " + ligne + " inconnu")
+			dire("550 " + row + " inconnu")
 		case mot == "RCPT" && identifie:
-			destinataire = strings.Trim(ligne[len("RCPT TO:"):], "<>")
+			destinataire = strings.Trim(row[len("RCPT TO:"):], "<>")
 			dire("250 ok")
 		case mot == "DATA":
 			dire("354 allez")
 			var texte strings.Builder
 			for {
-				ligne, err := l.ReadString('\n')
+				row, err := l.ReadString('\n')
 				if err != nil {
 					return
 				}
-				if ligne == ".\r\n" {
+				if row == ".\r\n" {
 					break
 				}
-				texte.WriteString(strings.TrimPrefix(ligne, "."))
+				texte.WriteString(strings.TrimPrefix(row, "."))
 			}
 			f.Lock()
 			f.mails[destinataire] = append(f.mails[destinataire], texte.String())
@@ -130,7 +130,7 @@ func (f *fauxSMTP) nombre(courriel string) int {
 // dernier rend le sujet, le texte et le lien du dernier mail reçu.
 func (b *bancComptes) dernier(courriel string) (sujet, texte, lien string) {
 	b.Helper()
-	b.interne().facteur.Attendre()
+	b.interne().mailer.Wait()
 	b.smtp.Lock()
 	defer b.smtp.Unlock()
 	l := b.smtp.mails[courriel]
@@ -178,7 +178,7 @@ func (b *bancComptes) joueur(id, nom, courriel string) string {
 	return b.sites[id]
 }
 
-func (b *bancComptes) entrer(courriel, mdp string) (int, map[string]any) {
+func (b *bancComptes) signIn(courriel, mdp string) (int, map[string]any) {
 	b.Helper()
 	return b.poster("/api/sessions", "", map[string]string{"email": courriel, "password_proof": preuveDe(mdp)})
 }
@@ -214,7 +214,7 @@ func TestCompteVerifie(t *testing.T) {
 	b.attendu("aperçu après usage", b.demander("POST", "/api/email-links/preview", "", map[string]string{"token": lien}), "403 invalid_link")
 
 	// Verified account: refused whatever its guilds, and nothing changes.
-	pc := b.associer(site, "PC")
+	pc := b.createPairingCode(site, "PC")
 	for _, g := range []string{guilde, "autre"} {
 		code, v = b.request("id-1", "Neuf.1111", "neuf@exemple.test", g)
 		b.attendu("déjà vérifié", fmt.Sprint(code, v["code"]), "409already_verified")
@@ -228,13 +228,13 @@ func TestCompteVerifie(t *testing.T) {
 	_, v = b.appel("GET", "/api/account", site, nil)
 	b.attendu("profil", fmt.Sprint(v["account_id"], v["account_name"], v["verified"], v["email"], v["vault"], v["login_method"], v["guild_count"]), account+"Un.1111trueun@exemple.testfalsepassword1")
 	fin, _ := time.Parse(time.RFC3339, fmt.Sprint(v["membership_expires_at"]))
-	b.attendu("fin de la preuve", time.Until(fin).Round(time.Hour), dureeAppartenance)
+	b.attendu("fin de la preuve", time.Until(fin).Round(time.Hour), membershipDuration)
 
 	// Connexion par mot de passe.
-	code, v = b.entrer(" UN@exemple.test", "mdp")
+	code, v = b.signIn(" UN@exemple.test", "mdp")
 	b.attendu("connexion", fmt.Sprint(code, v["verified"], v["account_id"], v["scopes"]), "201 true"+account+"[upload manage]")
-	code, connu := b.entrer("un@exemple.test", "faux")
-	code2, inconnu := b.entrer("personne@exemple.test", "faux")
+	code, connu := b.signIn("un@exemple.test", "faux")
+	code2, inconnu := b.signIn("personne@exemple.test", "faux")
 	b.attendu("réponse, adresse connue ou non", fmt.Sprint(code, connu), fmt.Sprint(code2, inconnu))
 	b.attendu("refus", fmt.Sprint(code, connu["code"]), "403invalid_credentials")
 
@@ -277,7 +277,7 @@ func TestAnyPlayer(t *testing.T) {
 			_, v = b.appel("GET", "/api/account", site, nil)
 			b.attendu("guild count", v["guild_count"], len(guilds))
 
-			b.envoi(b.associer(site, "PC"), jour(1, "Un.1111@"+ailleurs), "202 1 false")
+			b.envoi(b.createPairingCode(site, "PC"), jour(1, "Un.1111@"+ailleurs), "202 1 false")
 			b.envoi(site, jour(2, "Un.1111"), "202 2 false")
 			b.vider()
 			b.attendu("fights, for a visitor", b.readable("", 3), "2 1")
@@ -291,7 +291,7 @@ func TestAnyPlayer(t *testing.T) {
 
 func TestLiens(t *testing.T) {
 	b := monterComptes(t, nil)
-	b.interne().limiteCourriels.nombre = 100
+	b.interne().emailLimit.number = 100
 	b.joueur("id-1", "Un.1111", "un@exemple.test")
 	const deux, trois = "id-2", "id-3"
 	noms := map[string]string{deux: "Deux.2222", trois: "Trois.3333"}
@@ -302,16 +302,16 @@ func TestLiens(t *testing.T) {
 		_, _, lien := b.dernier(courriel)
 		return lien
 	}
-	apercu := func(lien string) string {
+	previewPairing := func(lien string) string {
 		return b.demander("POST", "/api/email-links/preview", "", map[string]string{"token": lien})
 	}
-	confirmer := func(lien string) string {
+	confirmEmailLink := func(lien string) string {
 		return b.demander("POST", "/api/email-links/confirm", "", map[string]string{"token": lien, "password_proof": preuveDe("mdp")})
 	}
 
 	ancien := demander(deux, "deux@exemple.test")
 	nouveau := demander(deux, "deux.bis@exemple.test")
-	b.attendu("un nouveau lien annule le précédent", apercu(ancien)+" "+apercu(nouveau), "403 invalid_link 200")
+	b.attendu("un nouveau lien annule le précédent", previewPairing(ancien)+" "+previewPairing(nouveau), "403 invalid_link 200")
 
 	// Adresse prise : même réponse, un mail qui le dit, et l'ancien lien annulé
 	// comme avec une adresse libre.
@@ -322,7 +322,7 @@ func TestLiens(t *testing.T) {
 	b.attendu("mail d'adresse prise", sujet+lien, "Vous avez déjà un compte")
 	attente := demander(trois, "trois@exemple.test")
 	demander(trois, "un@exemple.test")
-	b.attendu("ancien lien annulé", apercu(attente), "403 invalid_link")
+	b.attendu("ancien lien annulé", previewPairing(attente), "403 invalid_link")
 
 	_, connu := b.poster("/api/password-resets", "", map[string]string{"email": "un@exemple.test"})
 	_, inconnu := b.poster("/api/password-resets", "", map[string]string{"email": "personne@exemple.test"})
@@ -333,23 +333,23 @@ func TestLiens(t *testing.T) {
 
 	lien = demander(deux, "deux@exemple.test")
 	b.sql("UPDATE email_links SET expires_at = now() - interval '1 second'")
-	b.attendu("lien expiré", apercu(lien)+" "+confirmer(lien), "403 invalid_link 403 invalid_link")
-	b.attendu("lien inventé", confirmer("x"), "403 invalid_link")
+	b.attendu("lien expiré", previewPairing(lien)+" "+confirmEmailLink(lien), "403 invalid_link 403 invalid_link")
+	b.attendu("lien inventé", confirmEmailLink("x"), "403 invalid_link")
 
 	// Deux comptes demandent la même adresse : le premier qui confirme l'a.
-	b.interne().limiteCourrielsCompte.nombre = 100
+	b.interne().accountEmailLimit.number = 100
 	lien2, lien3 := demander(deux, "partage@exemple.test"), demander(trois, "partage@exemple.test")
-	b.attendu("premier", confirmer(lien2), 201)
-	b.attendu("second", confirmer(lien3), "409 email_taken")
-	b.attendu("lien consommé quand même", confirmer(lien3), "403 invalid_link")
+	b.attendu("premier", confirmEmailLink(lien2), 201)
+	b.attendu("second", confirmEmailLink(lien3), "409 email_taken")
+	b.attendu("lien consommé quand même", confirmEmailLink(lien3), "403 invalid_link")
 }
 
 func TestMotDePasse(t *testing.T) {
 	b := monterComptes(t, nil)
 	site := b.joueur("id-1", "Un.1111", "un@exemple.test")
-	_, v := b.entrer("un@exemple.test", "mdp")
+	_, v := b.signIn("un@exemple.test", "mdp")
 	autre := fmt.Sprint(v["token"])
-	pc := b.associer(site, "PC")
+	pc := b.createPairingCode(site, "PC")
 	b.demander("PUT", "/api/vault", site, map[string]string{"vault": coffreA})
 	changer := func(preuve string, coffre any) string {
 		return b.demander("PUT", "/api/password", site, map[string]any{"password_proof": preuveDe(preuve), "new_password_proof": preuveDe("neuf"), "vault": coffre})
@@ -368,9 +368,9 @@ func TestMotDePasse(t *testing.T) {
 	b.attendu("coffre remplacé", v["vault"], nouveau)
 	b.attendu("autre session fermée", b.demander("GET", "/api/account", autre, nil), "401 invalid_token")
 	b.attendu("appareil gardé", b.demander("POST", "/api/logs", pc, nil), "422 invalid_log")
-	code, _ := b.entrer("un@exemple.test", "mdp")
+	code, _ := b.signIn("un@exemple.test", "mdp")
 	b.attendu("ancien mot de passe", code, 403)
-	code, _ = b.entrer("un@exemple.test", "neuf")
+	code, _ = b.signIn("un@exemple.test", "neuf")
 	b.attendu("nouveau mot de passe", code, 201)
 
 	// Oubli : le coffre et toutes les sessions du site tombent.
@@ -385,15 +385,15 @@ func TestMotDePasse(t *testing.T) {
 	site = fmt.Sprint(v["token"])
 	b.attendu("coffre perdu", b.demander("GET", "/api/vault", site, nil), "404 vault_empty")
 	b.attendu("appareil gardé après l'oubli", b.demander("POST", "/api/logs", pc, nil), "422 invalid_log")
-	code, _ = b.entrer("un@exemple.test", "encore")
+	code, _ = b.signIn("un@exemple.test", "encore")
 	b.attendu("mot de passe réinitialisé", code, 201)
 }
 
 func TestSuppression(t *testing.T) {
 	b := monterComptes(t, nil)
-	verifierVide := func(quoi string, jetons ...string) {
+	verifierVide := func(quoi string, listTokens ...string) {
 		b.Helper()
-		for _, j := range jetons {
+		for _, j := range listTokens {
 			b.attendu(quoi+" : accès fermé", b.demander("GET", "/api/logs/1", j, nil), "401 invalid_token")
 		}
 		var n int
@@ -404,7 +404,7 @@ func TestSuppression(t *testing.T) {
 	site := b.joueur("id-1", "Un.1111", "un@exemple.test")
 	var account string
 	b.base.QueryRow(context.Background(), "SELECT id::text FROM accounts WHERE name = 'Un.1111'").Scan(&account)
-	pc := b.associer(site, "PC")
+	pc := b.createPairingCode(site, "PC")
 	b.demander("PUT", "/api/vault", site, map[string]string{"vault": coffreA})
 	b.demander("POST", "/api/password-resets", "", map[string]string{"email": "un@exemple.test"})
 	b.dernier("un@exemple.test")
@@ -413,17 +413,17 @@ func TestSuppression(t *testing.T) {
 	verifierVide("suppression", site, pc)
 
 	// Même ligne, de nouveau non vérifiée ; l'adresse est libre.
-	b.interne().limiteCourriels.nombre, b.interne().limiteCourriels.reserves = 100, nil
+	b.interne().emailLimit.number, b.interne().emailLimit.buckets = 100, nil
 	b.request("id-1", "Un.1111", "un@exemple.test", guilde)
-	b.interne().facteur.Attendre()
+	b.interne().mailer.Wait()
 	b.attendu("compte retrouvé", b.scan("SELECT id || ' ' || (password_hash IS NOT NULL) FROM accounts WHERE name = 'Un.1111'"), account+" false")
 	site = b.joueur("id-1", "Un.1111", "un@exemple.test")
-	pc = b.associer(site, "PC")
-	if err := b.base.detacherNom(context.Background(), "Un.1111"); err != nil {
+	pc = b.createPairingCode(site, "PC")
+	if err := b.base.detachByName(context.Background(), "Un.1111"); err != nil {
 		t.Fatal(err)
 	}
 	verifierVide("ligne de commande", site, pc)
-	if b.base.detacherNom(context.Background(), "Personne.0000") == nil {
+	if b.base.detachByName(context.Background(), "Personne.0000") == nil {
 		t.Error("compte inconnu accepté")
 	}
 }
@@ -440,7 +440,7 @@ func (b *bancComptes) membre(id, nom string, guildes ...string) (site, pc string
 	site = b.joueur(id, nom, id+"@exemple.test")
 	code, _ := b.prove(id, nom, guildes...) // à la place de celles de « joueur »
 	b.attendu("preuve", code, 200)
-	return site, b.associer(site, "PC")
+	return site, b.createPairingCode(site, "PC")
 }
 
 func (b *bancComptes) envoi(jeton, contenu, voulu string) {
@@ -602,7 +602,7 @@ func (b *bancComptes) aClasser(jeton string) string {
 func TestClassement(t *testing.T) {
 	const guildeD = "DDDDDDDD-0000-0000-0000-000000000004"
 	b := monterComptes(t, func(conf *Config) {
-		conf.BD = withPool(conf.BD, parallelPool)
+		conf.DatabaseURL = withPool(conf.DatabaseURL, parallelPool)
 	})
 	un, pcUn := b.membre("id-1", "Un.1111", guilde, guildeC)
 	deux, pcDeux := b.membre("id-2", "Deux.2222", guilde, guildeC, guildeD)
@@ -688,7 +688,7 @@ func TestClassement(t *testing.T) {
 // Le même fichier, envoyé par des membres de deux guildes pendant qu'il est
 // converti, appartient aux deux quel que soit l'ordre.
 func TestDoublonsSimultanes(t *testing.T) {
-	b := monterComptes(t, func(c *Config) { c.BD = withPool(c.BD, parallelPool) })
+	b := monterComptes(t, func(c *Config) { c.DatabaseURL = withPool(c.DatabaseURL, parallelPool) })
 	_, un := b.membre("id-1", "Un.1111", guilde, guildeC)
 	_, deux := b.membre("id-2", "Deux.2222", guilde, guildeC)
 	fini := make(chan struct{})
@@ -727,7 +727,7 @@ func TestDoublonsSimultanes(t *testing.T) {
 func TestAppartenance(t *testing.T) {
 	b := monterComptes(t, nil)
 	site := b.joueur("id-1", "Un.1111", "un@exemple.test")
-	pc := b.associer(site, "PC")
+	pc := b.createPairingCode(site, "PC")
 	b.sql("UPDATE accounts SET membership_verified_at = now() - interval '31 days'")
 	b.attendu("preuve périmée", b.demander("GET", "/api/assignments", site, nil), "403 membership_expired")
 	b.attendu("lecture toujours permise", b.demander("GET", "/api/fights", site, nil), 200)
@@ -736,8 +736,8 @@ func TestAppartenance(t *testing.T) {
 	b.attendu("son log", b.demander("GET", fmt.Sprintf("/api/logs/%v", v["id"]), site, nil), 200)
 
 	prouver := func(id string, guildes ...string) (int, map[string]any) {
-		defi, fin := b.defi()
-		return b.poster("/api/membership", site, map[string]string{"challenge": defi, "subtoken": b.sousCle(defi, fin, id, "Un.2222", guildList(guildes), nil)})
+		challenge, fin := b.challenge()
+		return b.poster("/api/membership", site, map[string]string{"challenge": challenge, "subtoken": b.sousCle(challenge, fin, id, "Un.2222", guildList(guildes), nil)})
 	}
 	code, v = prouver("id-9", guilde)
 	b.attendu("clé d'un autre", fmt.Sprint(code, v["code"]), "409different_account")
@@ -747,7 +747,7 @@ func TestAppartenance(t *testing.T) {
 	b.attendu("classement rendu", b.demander("GET", "/api/assignments", site, nil), 200)
 
 	// A proof no longer extends a device: only an accepted upload does.
-	expire := b.associer(site, "Vieux PC")
+	expire := b.createPairingCode(site, "Vieux PC")
 	b.sql("UPDATE tokens SET expires_at = now() + interval '1 hour' WHERE name = 'PC'")
 	b.sql("UPDATE tokens SET expires_at = now() - interval '1 second' WHERE name = 'Vieux PC'")
 	extended := func() (long bool) {
@@ -771,10 +771,10 @@ func TestAppartenance(t *testing.T) {
 func TestEnvoiNonVerifie(t *testing.T) {
 	b := monterComptes(t, nil)
 	b.request("id-1", "Un.1111", "un@exemple.test", guilde)
-	b.interne().facteur.Attendre()
+	b.interne().mailer.Wait()
 	var compte int64
 	b.base.QueryRow(context.Background(), "SELECT id FROM accounts WHERE name = 'Un.1111'").Scan(&compte)
-	_, pc, err := creerJeton(context.Background(), b.base, "device", &compte, "PC", time.Hour)
+	_, pc, err := createToken(context.Background(), b.base, "device", &compte, "PC", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -786,13 +786,13 @@ func TestEnvoiNonVerifie(t *testing.T) {
 	b.envoi(pc, jour(1, "Un.1111"), "202 1 false")
 	b.sql("UPDATE accounts SET email = NULL, password_hash = NULL WHERE id = $1", compte)
 	err = pgx.BeginFunc(context.Background(), b.base, func(tx pgx.Tx) error {
-		return b.interne().noterEnvoi(context.Background(), tx, 1, Jeton{Compte: &compte, Verifie: true})
+		return b.interne().recordUpload(context.Background(), tx, 1, Token{Account: &compte, Verified: true})
 	})
-	b.attendu("deleted during the upload", err, errNonVerifie)
+	b.attendu("deleted during the upload", err, errNotVerified)
 }
 
 func TestConcurrence(t *testing.T) {
-	b := monterComptes(t, func(c *Config) { c.BD = withPool(c.BD, parallelPool) })
+	b := monterComptes(t, func(c *Config) { c.DatabaseURL = withPool(c.DatabaseURL, parallelPool) })
 	// Un même lien, confirmé dix fois à la fois.
 	b.request("id-1", "Un.1111", "un@exemple.test", guilde)
 	_, _, lien := b.dernier("un@exemple.test")
@@ -800,7 +800,7 @@ func TestConcurrence(t *testing.T) {
 	for range 10 {
 		liens = append(liens, lien)
 	}
-	confirmer := func(liens []string) string {
+	confirmEmailLink := func(liens []string) string {
 		var g sync.WaitGroup
 		var m sync.Mutex
 		codes := map[string]int{}
@@ -815,28 +815,28 @@ func TestConcurrence(t *testing.T) {
 		g.Wait()
 		return fmt.Sprint(codes)
 	}
-	b.attendu("un lien", confirmer(liens), "map[201:1 403 invalid_link:9]")
+	b.attendu("un lien", confirmEmailLink(liens), "map[201:1 403 invalid_link:9]")
 
 	// Une même adresse, confirmée par cinq comptes à la fois.
-	b.interne().limiteCourriels.nombre = 100
+	b.interne().emailLimit.number = 100
 	liens = nil
 	for i := range 5 {
 		b.request(fmt.Sprint("autre-", i), fmt.Sprint("Autre.", i), "partage@exemple.test", guilde)
 		_, _, lien := b.dernier("partage@exemple.test")
 		liens = append(liens, lien)
 	}
-	b.attendu("une adresse", confirmer(liens), "map[201:1 409 email_taken:4]")
+	b.attendu("une adresse", confirmEmailLink(liens), "map[201:1 409 email_taken:4]")
 }
 
 func TestDebitDesMails(t *testing.T) {
 	b := monterComptes(t, nil)
-	b.interne().limiteConnexions.nombre = 2
+	b.interne().signinLimit.number = 2
 	for _, courriel := range []string{"personne@exemple.test", "autre@exemple.test"} {
 		for i, voulu := range []string{"202", "202", "202", "429 rate_limited"} {
 			b.attendu(fmt.Sprint("oubli ", i), b.demander("POST", "/api/password-resets", "", map[string]string{"email": courriel}), voulu)
 		}
 		for i, voulu := range []int{403, 403, 429} {
-			code, _ := b.entrer(courriel, "x")
+			code, _ := b.signIn(courriel, "x")
 			b.attendu(fmt.Sprint("connexion ", i), code, voulu)
 		}
 	}
@@ -848,25 +848,25 @@ func TestDebitDesMails(t *testing.T) {
 		code, v := b.request("id-1", "Un.1111", fmt.Sprintf("a%d@exemple.test", i), guilde)
 		b.attendu("adresses différentes, même compte", fmt.Sprintf("%d %v", code, v["code"]), voulu)
 	}
-	b.interne().facteur.Attendre()
+	b.interne().mailer.Wait()
 }
 
 func TestPannesDeMail(t *testing.T) {
 	b := monterComptes(t, nil)
 	b.smtp.refus = true
 	b.request("id-1", "Un.1111", "un@exemple.test", guilde)
-	b.interne().facteur.Attendre()
+	b.interne().mailer.Wait()
 	b.smtp.Lock()
 	b.smtp.refus, b.smtp.sansTLS = false, true
 	b.smtp.Unlock()
 	b.request("id-1", "Un.1111", "un@exemple.test", guilde)
-	b.interne().facteur.Attendre()
+	b.interne().mailer.Wait()
 	s := b.journal.String()
 	b.attendu("échecs journalisés", strings.Contains(s, "envoi : code 550") && strings.Contains(s, "STARTTLS : code 502"), true)
 	b.attendu("adresse absente du journal", strings.Contains(s, "exemple.test"), false)
 	b.attendu("sans TLS, aucun mail", b.smtp.nombre("un@exemple.test"), 0)
 
-	ferme := monterComptes(t, func(c *Config) { c.SMTP = ConfigSMTP{} })
+	ferme := monterComptes(t, func(c *Config) { c.SMTP = SMTPConfig{} })
 	code, v := ferme.request("id-1", "Un.1111", "un@exemple.test", guilde)
 	ferme.attendu("création fermée", fmt.Sprint(code, v["code"]), "503email_disabled")
 	ferme.attendu("défi non consommé", ferme.scan("SELECT count(*)::text FROM challenges"), "1")
@@ -894,7 +894,7 @@ func TestConfigSMTP(t *testing.T) {
 			}
 			t.Setenv(n, v)
 		}
-		c, err := lireConfigSMTP(587)
+		c, err := readSMTPConfig(587)
 		if (err == nil) != cas.ok {
 			t.Errorf("%s : %v", quoi, err)
 		}
@@ -923,21 +923,21 @@ func TestMigrationDepuisV1(t *testing.T) {
 	for _, requete := range []string{
 		"CREATE TABLE migrations (version integer PRIMARY KEY, faite_le timestamptz NOT NULL DEFAULT now())", migrations[0], "INSERT INTO migrations (version) VALUES (1)",
 		"INSERT INTO comptes (gw2_id, nom, verifie_le) VALUES ('ID-1', 'Un.1111', now())",
-		"INSERT INTO jetons (genre, nom, portees, empreinte) VALUES ('admin', 'A', '{envoi,lecture}', '" + empreinte("admin") + "')",
-		"INSERT INTO jetons (genre, compte_id, nom, portees, empreinte, expire_le) VALUES ('site', 1, 'S', '{envoi,lecture,gestion}', '" + empreinte("site") + "', now() + interval '1 day')",
-		"INSERT INTO jetons (genre, compte_id, nom, portees, empreinte, expire_le) VALUES ('appareil', 1, 'P', '{envoi}', '" + empreinte("pc") + "', now() + interval '1 day')",
+		"INSERT INTO jetons (genre, nom, portees, empreinte) VALUES ('admin', 'A', '{envoi,lecture}', '" + hashSecret("admin") + "')",
+		"INSERT INTO jetons (genre, compte_id, nom, portees, empreinte, expire_le) VALUES ('site', 1, 'S', '{envoi,lecture,gestion}', '" + hashSecret("site") + "', now() + interval '1 day')",
+		"INSERT INTO jetons (genre, compte_id, nom, portees, empreinte, expire_le) VALUES ('appareil', 1, 'P', '{envoi}', '" + hashSecret("pc") + "', now() + interval '1 day')",
 		"INSERT INTO codes VALUES ('x', 2, now() + interval '1 minute')",
 		`INSERT INTO combats (boss_id, boss_nom, resultat, cm, cm_legendaire, echelle, debut, duree_ms, cibles, comptes, log_id)
 			VALUES (7, 'Boss', 'down', true, false, 97, '2026-01-01 20:00:00+00', 9000, '[]', 'a.1', 1)`,
 		"INSERT INTO joueurs (combat_id, compte, personnage, specialisation, groupe) VALUES (1, 'a.1', 'P', 'Herald', 1)",
-		"INSERT INTO logs (sha256, chemin, taille, jeton_id, etat, combat_id) VALUES ('" + empreinte(string(contenu)) + "', 'logs/a.evtc', 1, 2, 'termine', 1)",
-		"INSERT INTO logs (sha256, chemin, taille, jeton_id) VALUES ('" + empreinte(string(adminLog)) + "', 'logs/b.evtc', 1, 1)",
+		"INSERT INTO logs (sha256, chemin, taille, jeton_id, etat, combat_id) VALUES ('" + hashSecret(string(contenu)) + "', 'logs/a.evtc', 1, 2, 'termine', 1)",
+		"INSERT INTO logs (sha256, chemin, taille, jeton_id) VALUES ('" + hashSecret(string(adminLog)) + "', 'logs/b.evtc', 1, 1)",
 	} {
 		if _, err := c.Exec(ctx, requete); err != nil {
 			t.Fatalf("%v : %.60s", err, requete)
 		}
 	}
-	b := monterComptes(t, func(conf *Config) { conf.BD, conf.Donnees = adresse, dossier })
+	b := monterComptes(t, func(conf *Config) { conf.DatabaseURL, conf.DataDir = adresse, dossier })
 	for _, j := range []string{"admin", "site", "pc"} {
 		b.attendu("jeton révoqué "+j, b.demander("GET", "/api/logs/1", j, nil), "401 invalid_token")
 	}
@@ -972,9 +972,9 @@ func TestMigrationDepuisV2(t *testing.T) {
 		"INSERT INTO migrations (version) VALUES (1), (2)",
 		"INSERT INTO comptes (gw2_id, nom, verifie_le, courriel, preuve, coffre) VALUES ('ID-1', 'Un.1111', now(), 'un@exemple.test', 'x', 'y')",
 		"INSERT INTO compte_guildes VALUES (1, '" + guilde + "')",
-		"INSERT INTO jetons (genre, compte_id, nom, portees, empreinte, expire_le) VALUES ('mot_de_passe', 1, 'S', '{envoi,lecture,gestion}', '" + empreinte("site") + "', now() + interval '20 days')",
-		"INSERT INTO jetons (genre, compte_id, nom, portees, empreinte, expire_le) VALUES ('appareil', 1, 'P', '{envoi}', '" + empreinte("pc") + "', now() + interval '180 days')",
-		"INSERT INTO jetons (genre, compte_id, nom, portees, empreinte, expire_le) VALUES ('appareil', 1, 'Q', '{envoi}', '" + empreinte("pc2") + "', now() + interval '3 days')"}
+		"INSERT INTO jetons (genre, compte_id, nom, portees, empreinte, expire_le) VALUES ('mot_de_passe', 1, 'S', '{envoi,lecture,gestion}', '" + hashSecret("site") + "', now() + interval '20 days')",
+		"INSERT INTO jetons (genre, compte_id, nom, portees, empreinte, expire_le) VALUES ('appareil', 1, 'P', '{envoi}', '" + hashSecret("pc") + "', now() + interval '180 days')",
+		"INSERT INTO jetons (genre, compte_id, nom, portees, empreinte, expire_le) VALUES ('appareil', 1, 'Q', '{envoi}', '" + hashSecret("pc2") + "', now() + interval '3 days')"}
 	os.MkdirAll(filepath.Join(dossier, "logs"), 0o700)
 	for i, portee := range []string{guilde, ailleurs} {
 		n := fmt.Sprint(i + 1)
@@ -989,7 +989,7 @@ func TestMigrationDepuisV2(t *testing.T) {
 			t.Fatalf("%v : %.60s", err, requete)
 		}
 	}
-	b := monterComptes(t, func(conf *Config) { conf.BD, conf.Donnees = adresse, dossier })
+	b := monterComptes(t, func(conf *Config) { conf.DatabaseURL, conf.DataDir = adresse, dossier })
 	_, v := b.appel("GET", "/api/account", "site", nil)
 	b.attendu("compte vérifié gardé", fmt.Sprint(v["verified"], v["email"], v["vault"]), "trueun@exemple.testtrue")
 	jours := func(nom string) (n float64) {
@@ -1006,7 +1006,7 @@ func TestMigrationDepuisV2(t *testing.T) {
 }
 
 func TestPreuves(t *testing.T) {
-	p, ctx := nouvellesPreuves(), context.Background()
+	p, ctx := newProofHasher(), context.Background()
 	bonne, _ := lirePreuve(preuveDe("a"))
 	autre, _ := lirePreuve(preuveDe("b"))
 	e, err := p.empreindre(ctx, bonne)
@@ -1056,7 +1056,7 @@ func TestMigrationFromV4(t *testing.T) {
 		"INSERT INTO comptes (gw2_id, nom, verifie_le, courriel, preuve) VALUES ('ID-1', 'Un.1111', now(), 'un@exemple.test', 'x')",
 		"INSERT INTO compte_guildes VALUES (1, '"+guilde+"')")
 	for _, j := range []struct{ genre, portees string }{{"cle", "lecture"}, {"mot_de_passe", "lecture,envoi,gestion"}, {"appareil", "envoi"}} {
-		requetes = append(requetes, "INSERT INTO jetons (genre, compte_id, nom, portees, empreinte, expire_le) VALUES ('"+j.genre+"', 1, 'J', '{"+j.portees+"}', '"+empreinte(j.genre)+"', now() + interval '1 day')")
+		requetes = append(requetes, "INSERT INTO jetons (genre, compte_id, nom, portees, empreinte, expire_le) VALUES ('"+j.genre+"', 1, 'J', '{"+j.portees+"}', '"+hashSecret(j.genre)+"', now() + interval '1 day')")
 	}
 	requetes = append(requetes, "INSERT INTO logs (sha256, chemin, taille, jeton_id, etat) VALUES ('x', 'logs/x.evtc', 1, 1, 'echec')")
 	for _, requete := range requetes {
@@ -1064,7 +1064,7 @@ func TestMigrationFromV4(t *testing.T) {
 			t.Fatalf("%v : %.60s", err, requete)
 		}
 	}
-	b := monterComptes(t, func(conf *Config) { conf.BD = adresse })
+	b := monterComptes(t, func(conf *Config) { conf.DatabaseURL = adresse })
 	b.attendu("scopes", b.scan("SELECT string_agg(kind || array_to_string(scopes, ',', '') || (revoked_at IS NOT NULL), ' ' ORDER BY id) FROM tokens WHERE account_id = 1"),
 		"api_keytrue passwordupload,managefalse deviceuploadfalse")
 	b.attendu("log kept", b.scan("SELECT token_id::text FROM logs"), "1")
@@ -1102,19 +1102,19 @@ func TestMigrationFromV6(t *testing.T) {
 		"INSERT INTO comptes (gw2_id, nom, verifie_le, courriel, preuve) VALUES ('ID-1', 'Un.1111', now(), 'un@exemple.test', 'x')",
 		"INSERT INTO comptes (gw2_id, nom, verifie_le) VALUES ('ID-2', 'Deux.2222', now())",
 		"INSERT INTO compte_guildes VALUES (1, '"+guilde+"')",
-		"INSERT INTO liens VALUES (1, '"+empreinte("reset")+"', 'reinitialisation', 'un@exemple.test', now() + interval '1 hour')",
-		"INSERT INTO liens VALUES (2, '"+empreinte("signup")+"', 'creation', 'deux@exemple.test', now() + interval '1 hour')",
+		"INSERT INTO liens VALUES (1, '"+hashSecret("reset")+"', 'reinitialisation', 'un@exemple.test', now() + interval '1 hour')",
+		"INSERT INTO liens VALUES (2, '"+hashSecret("signup")+"', 'creation', 'deux@exemple.test', now() + interval '1 hour')",
 		"INSERT INTO jetons (genre, nom, portees, empreinte, revoque_le) VALUES ('admin', 'A', '{envoi}', 'a', now())")
 	for _, j := range []struct{ genre, portees, revoque string }{{"cle", "", "now()"}, {"mot_de_passe", "envoi,gestion", "NULL"}, {"appareil", "envoi", "NULL"}, {"appareil", "envoi", "now()"}} {
 		requetes = append(requetes, "INSERT INTO jetons (genre, compte_id, nom, portees, empreinte, expire_le, revoque_le) VALUES ('"+j.genre+"', 1, 'J', '{"+j.portees+"}', '"+
-			empreinte(j.genre+j.revoque)+"', now() + interval '1 day', "+j.revoque+")")
+			hashSecret(j.genre+j.revoque)+"', now() + interval '1 day', "+j.revoque+")")
 	}
 	for _, requete := range requetes {
 		if _, err := c.Exec(ctx, requete); err != nil {
 			t.Fatalf("%v : %.60s", err, requete)
 		}
 	}
-	b := monterComptes(t, func(conf *Config) { conf.BD = adresse })
+	b := monterComptes(t, func(conf *Config) { conf.DatabaseURL = adresse })
 	b.attendu("tokens", b.scan("SELECT string_agg(concat_ws(' ', kind, scopes::text, revoked_at IS NOT NULL), ', ' ORDER BY id) FROM tokens WHERE name IN ('A', 'J')"),
 		"admin {upload} t, api_key {} t, password {upload,manage} f, device {upload} f, device {upload} t")
 	b.attendu("links", b.scan("SELECT string_agg(purpose, ' ' ORDER BY account_id) FROM email_links"), "password_reset signup")
@@ -1162,7 +1162,7 @@ func TestMigrationFromV7(t *testing.T) {
 	requetes = append(requetes, "INSERT INTO migrations (version) SELECT generate_series(1, 7)",
 		"INSERT INTO comptes (gw2_id, nom, verifie_le, courriel, preuve) VALUES ('ID-1', 'Un.1111', now(), 'un@exemple.test', 'x')",
 		"INSERT INTO compte_guildes VALUES (1, '"+guilde+"')",
-		"INSERT INTO jetons (genre, compte_id, nom, portees, empreinte, expire_le) VALUES ('password', 1, 'S', '{upload,manage}', '"+empreinte("site")+"', now() + interval '1 day')")
+		"INSERT INTO jetons (genre, compte_id, nom, portees, empreinte, expire_le) VALUES ('password', 1, 'S', '{upload,manage}', '"+hashSecret("site")+"', now() + interval '1 day')")
 	for i, targets := range []string{`[{"id": 7, "nom": "Boss « A »", "vie_restante": 40.5}, {"id": 8, "nom": "B", "vie_restante": 0}]`, `[{"id": 7, "nom": "Boss", "vie_restante": 12.34}]`, "[]"} {
 		requetes = append(requetes, fmt.Sprintf(`INSERT INTO combats (boss_id, boss_nom, resultat, cm, cm_legendaire, echelle, debut, duree_ms, cibles, comptes, log_id)
 			VALUES (7, 'Boss', 'try', true, false, 97, '2026-01-1%d 20:00:00+00', 9000, '%s', 'Un.1111', %d)`, i, targets, i+3))
@@ -1188,7 +1188,7 @@ func TestMigrationFromV7(t *testing.T) {
 			t.Fatalf("%v : %.60s", err, requete)
 		}
 	}
-	b := monterComptes(t, func(conf *Config) { conf.BD, conf.Donnees = adresse, dossier })
+	b := monterComptes(t, func(conf *Config) { conf.DatabaseURL, conf.DataDir = adresse, dossier })
 	states := func() string {
 		s := []string{}
 		for i := range 7 {
@@ -1247,7 +1247,7 @@ func TestMigrationFromV8(t *testing.T) {
 	}
 	start := func(address string) {
 		t.Helper()
-		base, err := ouvrirBase(ctx, address, dossier)
+		base, err := openDatabase(ctx, address, dossier)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -26,13 +26,13 @@ const (
 )
 
 var (
-	errIdentifiants = refus{http.StatusForbidden, "invalid_credentials", "wrong email address or password"}
-	errLien         = refus{http.StatusForbidden, "invalid_link", "unknown, expired or already used link"}
-	errDejaVerifie  = refus{http.StatusConflict, "already_verified", "this account is already verified"}
-	errAutreCompte  = refus{http.StatusConflict, "different_account", "this key belongs to another Guild Wars 2 account"}
-	errCourrielPris = refus{http.StatusConflict, "email_taken", "this email address is already used by another account"}
-	errCoffreVide   = refus{http.StatusNotFound, "vault_empty", "no key is stored on the server"}
-	errFerme        = refus{http.StatusServiceUnavailable, "email_disabled", "this server does not send emails"}
+	errIdentifiants = refusal{http.StatusForbidden, "invalid_credentials", "wrong email address or password"}
+	errLien         = refusal{http.StatusForbidden, "invalid_link", "unknown, expired or already used link"}
+	errDejaVerifie  = refusal{http.StatusConflict, "already_verified", "this account is already verified"}
+	errAutreCompte  = refusal{http.StatusConflict, "different_account", "this key belongs to another Guild Wars 2 account"}
+	errCourrielPris = refusal{http.StatusConflict, "email_taken", "this email address is already used by another account"}
+	errCoffreVide   = refusal{http.StatusNotFound, "vault_empty", "no key is stored on the server"}
+	errFerme        = refusal{http.StatusServiceUnavailable, "email_disabled", "this server does not send emails"}
 )
 
 var (
@@ -50,7 +50,7 @@ func normaliser(courriel string) (string, bool) {
 func (a *API) lireCourriel(w http.ResponseWriter, texte string) (string, bool) {
 	courriel, ok := normaliser(texte)
 	if !ok {
-		erreurCode(w, http.StatusBadRequest, "invalid_email", "invalid email address")
+		writeErrorCode(w, http.StatusBadRequest, "invalid_email", "invalid email address")
 	}
 	return courriel, ok
 }
@@ -58,7 +58,7 @@ func (a *API) lireCourriel(w http.ResponseWriter, texte string) (string, bool) {
 func exigerPreuve(w http.ResponseWriter, texte string) ([]byte, bool) {
 	p, ok := lirePreuve(texte)
 	if !ok {
-		erreurCode(w, http.StatusBadRequest, "bad_request", "unreadable password proof")
+		writeErrorCode(w, http.StatusBadRequest, "bad_request", "unreadable password proof")
 	}
 	return p, ok
 }
@@ -80,36 +80,36 @@ func verrouiller(ctx context.Context, tx pgx.Tx, id int64) (c compte, err error)
 
 // avecCompte verrouille le compte d'une session, puis relit celle-ci : fermée
 // entre-temps par une autre demande, elle ne change plus rien.
-func (a *API) avecCompte(ctx context.Context, j Jeton, faire func(pgx.Tx, compte) error) error {
-	return pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
-		c, err := verrouiller(ctx, tx, *j.Compte)
+func (a *API) avecCompte(ctx context.Context, j Token, faire func(pgx.Tx, compte) error) error {
+	return pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
+		c, err := verrouiller(ctx, tx, *j.Account)
 		if err != nil {
 			return err
 		}
 		var active bool
-		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM tokens WHERE id = $1 AND "+jetonActif+")", j.ID).Scan(&active); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM tokens WHERE id = $1 AND "+activeToken+")", j.ID).Scan(&active); err != nil {
 			return err
 		}
 		if !active {
-			return errJeton
+			return errInvalidToken
 		}
 		return faire(tx, c)
 	})
 }
 
 type sessionOuverte struct {
-	Jeton    string   `json:"token"`
-	ID       int64    `json:"id"`
-	Compte   *string  `json:"account_name"`
-	CompteID string   `json:"account_id"`
-	Verifie  bool     `json:"verified"`
-	Portees  []string `json:"scopes"`
-	ExpireLe *string  `json:"expires_at"`
+	Jeton       string   `json:"token"`
+	ID          int64    `json:"id"`
+	AccountName *string  `json:"account_name"`
+	CompteID    string   `json:"account_id"`
+	Verifie     bool     `json:"verified"`
+	Portees     []string `json:"scopes"`
+	ExpireLe    *string  `json:"expires_at"`
 }
 
 func (a *API) ouvrirSession(ctx context.Context, tx pgx.Tx, c compte) (sessionOuverte, error) {
-	j, clair, err := creerJeton(ctx, tx, "password", &c.ID, "Site, avec le mot de passe", a.config.DureeSite)
-	return sessionOuverte{clair, j.ID, c.Nom, strconv.FormatInt(c.ID, 10), c.Preuve != nil, j.Portees, dateOuNul(j.ExpireLe)}, err
+	j, clair, err := createToken(ctx, tx, "password", &c.ID, "Site, avec le mot de passe", a.config.SiteDuration)
+	return sessionOuverte{clair, j.ID, c.Nom, strconv.FormatInt(c.ID, 10), c.Preuve != nil, j.Scopes, formatDateOrNil(j.ExpiresAt)}, err
 }
 
 // fermerSessions ferme les sessions du site, sauf une. Les appareils restent.
@@ -133,7 +133,7 @@ func detacher(ctx context.Context, tx pgx.Tx, id int64) error {
 	return nil
 }
 
-func (b *Base) detacherNom(ctx context.Context, nom string) error {
+func (b *Database) detachByName(ctx context.Context, nom string) error {
 	return pgx.BeginFunc(ctx, b, func(tx pgx.Tx) error {
 		var id int64
 		err := tx.QueryRow(ctx, "SELECT id FROM accounts WHERE name = $1 FOR UPDATE", nom).Scan(&id)
@@ -146,31 +146,31 @@ func (b *Base) detacherNom(ctx context.Context, nom string) error {
 	})
 }
 
-func (a *API) profil(w http.ResponseWriter, r *http.Request) {
-	j := jetonDe(r)
+func (a *API) profile(w http.ResponseWriter, r *http.Request) {
+	j := tokenFrom(r)
 	p := struct {
-		CompteID  string  `json:"account_id"`
-		Compte    *string `json:"account_name"`
-		Verifie   bool    `json:"verified"`
-		Courriel  *string `json:"email"`
-		Coffre    bool    `json:"vault"`
-		Connexion string  `json:"login_method"`
-		Guildes   int     `json:"guild_count"`
-		ExpireLe  string  `json:"membership_expires_at"`
-	}{CompteID: strconv.FormatInt(*j.Compte, 10), Connexion: j.Genre}
-	err := a.base.QueryRow(r.Context(), "SELECT name, password_hash IS NOT NULL, email, vault IS NOT NULL FROM accounts WHERE id = $1", *j.Compte).
-		Scan(&p.Compte, &p.Verifie, &p.Courriel, &p.Coffre)
-	guildes, prouveesLe, errGuildes := a.guildesDe(r.Context(), a.base, *j.Compte)
+		CompteID    string  `json:"account_id"`
+		AccountName *string `json:"account_name"`
+		Verifie     bool    `json:"verified"`
+		Courriel    *string `json:"email"`
+		Coffre      bool    `json:"vault"`
+		Connexion   string  `json:"login_method"`
+		Guildes     int     `json:"guild_count"`
+		ExpireLe    string  `json:"membership_expires_at"`
+	}{CompteID: strconv.FormatInt(*j.Account, 10), Connexion: j.Kind}
+	err := a.db.QueryRow(r.Context(), "SELECT name, password_hash IS NOT NULL, email, vault IS NOT NULL FROM accounts WHERE id = $1", *j.Account).
+		Scan(&p.AccountName, &p.Verifie, &p.Courriel, &p.Coffre)
+	guildes, prouveesLe, errGuildes := a.guildsOf(r.Context(), a.db, *j.Account)
 	if err := errors.Join(err, errGuildes); err != nil {
-		a.interne(w, r, err)
+		a.internalError(w, r, err)
 		return
 	}
-	p.Guildes, p.ExpireLe = len(guildes), date(prouveesLe.Add(dureeAppartenance))
-	repondre(w, http.StatusOK, p)
+	p.Guildes, p.ExpireLe = len(guildes), date(prouveesLe.Add(membershipDuration))
+	writeJSON(w, http.StatusOK, p)
 }
 
 // appartenance prouve de nouveau les guildes du compte connecté.
-func (a *API) appartenance(w http.ResponseWriter, r *http.Request) {
+func (a *API) membership(w http.ResponseWriter, r *http.Request) {
 	var q accountProof
 	if !lireJSON(w, r, &q) {
 		return
@@ -180,27 +180,27 @@ func (a *API) appartenance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	err := a.avecCompte(ctx, jetonDe(r), func(tx pgx.Tx, c compte) error {
+	err := a.avecCompte(ctx, tokenFrom(r), func(tx pgx.Tx, c compte) error {
 		if c.GW2ID != g.ID {
 			return errAutreCompte
 		}
 		if _, err := enregistrerCompte(ctx, tx, g); err != nil {
 			return err
 		}
-		return a.enregistrerGuildes(ctx, tx, c.ID, recordedGuilds(*g.Guildes))
+		return a.saveGuilds(ctx, tx, c.ID, recordedGuilds(*g.Guilds))
 	})
 	if err != nil {
-		a.echec(w, r, err)
+		a.fail(w, r, err)
 		return
 	}
-	a.profil(w, r)
+	a.profile(w, r)
 }
 
 // demanderCompte prouve un compte GW2, sans session, puis envoie le lien qui
 // vérifie une adresse. La réponse part avant toute recherche de l'adresse : ni
 // son contenu ni sa durée ne disent si elle est connue. Seule sa boîte aux
 // lettres l'apprend.
-func (a *API) demanderCompte(w http.ResponseWriter, r *http.Request) {
+func (a *API) requestAccount(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		accountProof
 		Courriel string `json:"email"`
@@ -213,8 +213,8 @@ func (a *API) demanderCompte(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !a.facteur.ouvert() {
-		a.echec(w, r, errFerme)
+	if !a.mailer.ouvert() {
+		a.fail(w, r, errFerme)
 		return
 	}
 	g, ok := a.prouver(w, r, q.accountProof)
@@ -223,12 +223,12 @@ func (a *API) demanderCompte(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := a.registerUnverified(r.Context(), g)
 	if err != nil {
-		a.echec(w, r, err)
+		a.fail(w, r, err)
 		return
 	}
 	a.expedier(w, r, strconv.FormatInt(id, 10), courriel, func(ctx context.Context) (m message, err error) {
-		lien := secret("")
-		err = pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
+		lien := newSecret("")
+		err = pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
 			c, err := verrouiller(ctx, tx, id)
 			if err != nil {
 				return err
@@ -258,8 +258,8 @@ func (a *API) demanderCompte(w http.ResponseWriter, r *http.Request) {
 
 // registerUnverified stores a proven GW2 account and its guilds, if any. A blocked
 // account is refused, even deleted since. A verified account is refused and left untouched: only its own session may change it.
-func (a *API) registerUnverified(ctx context.Context, g compteGW2) (id int64, err error) {
-	err = pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
+func (a *API) registerUnverified(ctx context.Context, g gw2Account) (id int64, err error) {
+	err = pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
 		var verified bool
 		err := tx.QueryRow(ctx, "SELECT id, password_hash IS NOT NULL FROM accounts WHERE gw2_id = $1 FOR UPDATE", g.ID).Scan(&id, &verified)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -274,13 +274,13 @@ func (a *API) registerUnverified(ctx context.Context, g compteGW2) (id int64, er
 		if id, err = enregistrerCompte(ctx, tx, g); err != nil {
 			return err
 		}
-		return a.enregistrerGuildes(ctx, tx, id, recordedGuilds(*g.Guildes))
+		return a.saveGuilds(ctx, tx, id, recordedGuilds(*g.Guilds))
 	})
 	return id, err
 }
 
 // oublier envoie le lien de réinitialisation, avec les mêmes précautions.
-func (a *API) oublier(w http.ResponseWriter, r *http.Request) {
+func (a *API) requestPasswordReset(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Courriel string `json:"email"`
 	}
@@ -292,8 +292,8 @@ func (a *API) oublier(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.expedier(w, r, "", courriel, func(ctx context.Context) (m message, err error) {
-		lien := secret("")
-		err = pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
+		lien := newSecret("")
+		err = pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
 			var id int64
 			var gw2ID string
 			var nom *string
@@ -320,38 +320,38 @@ func creerLien(ctx context.Context, tx pgx.Tx, compte int64, but, courriel, lien
 	_, err := tx.Exec(ctx, `INSERT INTO email_links (account_id, secret_hash, purpose, email, expires_at) VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (account_id) DO UPDATE SET secret_hash = excluded.secret_hash, purpose = excluded.purpose,
 			email = excluded.email, expires_at = excluded.expires_at`,
-		compte, empreinte(lien), but, courriel, time.Now().Add(duree))
+		compte, hashSecret(lien), but, courriel, time.Now().Add(duree))
 	return err
 }
 
 // expedier répond 202, puis prépare et envoie le mail en arrière-plan.
 func (a *API) expedier(w http.ResponseWriter, r *http.Request, compte, courriel string, preparer func(context.Context) (message, error)) {
-	if !a.facteur.ouvert() {
-		a.echec(w, r, errFerme)
+	if !a.mailer.ouvert() {
+		a.fail(w, r, errFerme)
 		return
 	}
-	if compte != "" && !a.permis(w, &a.limiteCourrielsCompte, compte) || !a.permis(w, &a.limiteCourriels, courriel) {
+	if compte != "" && !a.allowRate(w, &a.accountEmailLimit, compte) || !a.allowRate(w, &a.emailLimit, courriel) {
 		return
 	}
-	pris := a.facteur.confier(func(ctx context.Context) {
+	pris := a.mailer.confier(func(ctx context.Context) {
 		m, err := preparer(ctx)
 		if err == nil && m.sujet != "" {
-			err = a.facteur.envoyer(ctx, courriel, m)
+			err = a.mailer.envoyer(ctx, courriel, m)
 		}
-		if err != nil && !errors.As(err, new(refus)) {
+		if err != nil && !errors.As(err, new(refusal)) {
 			slog.Error("mail non envoyé", "erreur", err) // jamais l'adresse
 		}
 	})
 	if !pris {
 		w.Header().Set("Retry-After", "30")
-		erreurCode(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
+		writeErrorCode(w, http.StatusTooManyRequests, "rate_limited", "too many requests, try again later")
 		return
 	}
-	repondre(w, http.StatusAccepted, map[string]bool{"requested": true})
+	writeJSON(w, http.StatusAccepted, map[string]bool{"requested": true})
 }
 
 // apercuLien dit ce que fera un lien, sans le consommer.
-func (a *API) apercuLien(w http.ResponseWriter, r *http.Request) {
+func (a *API) previewEmailLink(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Jeton string `json:"token"`
 	}
@@ -360,20 +360,20 @@ func (a *API) apercuLien(w http.ResponseWriter, r *http.Request) {
 	}
 	var courriel, but string
 	var nom *string
-	err := a.base.QueryRow(r.Context(), `SELECT l.email, c.name, l.purpose FROM email_links l JOIN accounts c ON c.id = l.account_id
-		WHERE l.secret_hash = $1 AND l.expires_at > now()`, empreinte(q.Jeton)).Scan(&courriel, &nom, &but)
+	err := a.db.QueryRow(r.Context(), `SELECT l.email, c.name, l.purpose FROM email_links l JOIN accounts c ON c.id = l.account_id
+		WHERE l.secret_hash = $1 AND l.expires_at > now()`, hashSecret(q.Jeton)).Scan(&courriel, &nom, &but)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = errLien
 	}
 	if err != nil {
-		a.echec(w, r, err)
+		a.fail(w, r, err)
 		return
 	}
-	repondre(w, http.StatusOK, map[string]any{"email": courriel, "account_name": nom, "purpose": but})
+	writeJSON(w, http.StatusOK, map[string]any{"email": courriel, "account_name": nom, "purpose": but})
 }
 
 // confirmer consomme un lien et enregistre le mot de passe.
-func (a *API) confirmer(w http.ResponseWriter, r *http.Request) {
+func (a *API) confirmEmailLink(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Jeton  string `json:"token"`
 		Preuve string `json:"password_proof"`
@@ -389,27 +389,27 @@ func (a *API) confirmer(w http.ResponseWriter, r *http.Request) {
 	// Lu d'abord : un lien inventé ne coûte pas de calcul, et le compte peut
 	// être verrouillé avant le lien, comme partout ailleurs.
 	var id int64
-	err := a.base.QueryRow(ctx, "SELECT account_id FROM email_links WHERE secret_hash = $1 AND expires_at > now()", empreinte(q.Jeton)).Scan(&id)
+	err := a.db.QueryRow(ctx, "SELECT account_id FROM email_links WHERE secret_hash = $1 AND expires_at > now()", hashSecret(q.Jeton)).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = errLien
 	}
 	var nouvelle string
 	if err == nil {
-		nouvelle, err = a.preuves.empreindre(ctx, preuve)
+		nouvelle, err = a.proofs.empreindre(ctx, preuve)
 	}
 	if err != nil {
-		a.echec(w, r, err)
+		a.fail(w, r, err)
 		return
 	}
 	var s sessionOuverte
 	pris := false
-	err = pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
 		c, err := verrouiller(ctx, tx, id)
 		if err != nil {
 			return err
 		}
 		var but, courriel string
-		err = tx.QueryRow(ctx, "DELETE FROM email_links WHERE secret_hash = $1 AND expires_at > now() RETURNING purpose, email", empreinte(q.Jeton)).Scan(&but, &courriel)
+		err = tx.QueryRow(ctx, "DELETE FROM email_links WHERE secret_hash = $1 AND expires_at > now() RETURNING purpose, email", hashSecret(q.Jeton)).Scan(&but, &courriel)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errLien
 		} else if err != nil {
@@ -422,7 +422,7 @@ func (a *API) confirmer(w http.ResponseWriter, r *http.Request) {
 		case but == creation && c.Preuve == nil:
 			// Un verrou par adresse plutôt qu'une erreur d'unicité : PostgreSQL
 			// écrirait l'adresse dans son propre journal.
-			if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1, hashtext($2))", verrouCourriels, courriel); err != nil {
+			if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1, hashtext($2))", emailsLock, courriel); err != nil {
 				return err
 			}
 			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM accounts WHERE email = $1)", courriel).Scan(&pris); err != nil || pris {
@@ -448,14 +448,14 @@ func (a *API) confirmer(w http.ResponseWriter, r *http.Request) {
 		err = errCourrielPris
 	}
 	if err != nil {
-		a.echec(w, r, err)
+		a.fail(w, r, err)
 		return
 	}
-	repondre(w, http.StatusCreated, s)
+	writeJSON(w, http.StatusCreated, s)
 }
 
 // entrer ouvre une session avec l'adresse et la preuve du mot de passe.
-func (a *API) entrer(w http.ResponseWriter, r *http.Request) {
+func (a *API) signIn(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Courriel string `json:"email"`
 		Preuve   string `json:"password_proof"`
@@ -468,24 +468,24 @@ func (a *API) entrer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	preuve, ok := exigerPreuve(w, q.Preuve)
-	if !ok || !a.permis(w, &a.limiteConnexions, courriel) {
+	if !ok || !a.allowRate(w, &a.signinLimit, courriel) {
 		return
 	}
 	ctx := r.Context()
 	var id int64
 	var connue string
-	err := a.base.QueryRow(ctx, "SELECT id, password_hash FROM accounts WHERE email = $1", courriel).Scan(&id, &connue)
+	err := a.db.QueryRow(ctx, "SELECT id, password_hash FROM accounts WHERE email = $1", courriel).Scan(&id, &connue)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		a.interne(w, r, err)
+		a.internalError(w, r, err)
 		return
 	}
-	bonne, err := a.preuves.verifier(ctx, preuve, connue)
+	bonne, err := a.proofs.verifier(ctx, preuve, connue)
 	if err == nil && !bonne {
 		err = errIdentifiants
 	}
 	var s sessionOuverte
 	if err == nil {
-		err = pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
+		err = pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
 			c, err := verrouiller(ctx, tx, id)
 			if err != nil {
 				return err
@@ -502,28 +502,28 @@ func (a *API) entrer(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	if err != nil {
-		a.echec(w, r, err)
+		a.fail(w, r, err)
 		return
 	}
-	repondre(w, http.StatusCreated, s)
+	writeJSON(w, http.StatusCreated, s)
 }
 
 // apresPreuve redemande le mot de passe avant une action grave.
 func (a *API) apresPreuve(w http.ResponseWriter, r *http.Request, texte string, faire func(pgx.Tx, compte) error) bool {
-	j := jetonDe(r)
+	j := tokenFrom(r)
 	preuve, ok := exigerPreuve(w, texte)
-	if !ok || !a.permis(w, &a.limiteConnexions, "compte "+strconv.FormatInt(*j.Compte, 10)) {
+	if !ok || !a.allowRate(w, &a.signinLimit, "compte "+strconv.FormatInt(*j.Account, 10)) {
 		return false
 	}
 	ctx := r.Context()
 	var connue *string
-	err := a.base.QueryRow(ctx, "SELECT password_hash FROM accounts WHERE id = $1", *j.Compte).Scan(&connue)
+	err := a.db.QueryRow(ctx, "SELECT password_hash FROM accounts WHERE id = $1", *j.Account).Scan(&connue)
 	if err == nil && connue == nil {
-		err = errJeton // compte supprimé entre-temps
+		err = errInvalidToken // compte supprimé entre-temps
 	}
 	if err == nil {
 		var bonne bool
-		if bonne, err = a.preuves.verifier(ctx, preuve, *connue); err == nil && !bonne {
+		if bonne, err = a.proofs.verifier(ctx, preuve, *connue); err == nil && !bonne {
 			err = errIdentifiants
 		}
 	}
@@ -536,12 +536,12 @@ func (a *API) apresPreuve(w http.ResponseWriter, r *http.Request, texte string, 
 		})
 	}
 	if err != nil {
-		a.echec(w, r, err)
+		a.fail(w, r, err)
 	}
 	return err == nil
 }
 
-func (a *API) changerMotDePasse(w http.ResponseWriter, r *http.Request) {
+func (a *API) changePassword(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Preuve   string          `json:"password_proof"`
 		Nouvelle string          `json:"new_password_proof"`
@@ -557,12 +557,12 @@ func (a *API) changerMotDePasse(w http.ResponseWriter, r *http.Request) {
 	// Le champ est obligatoire, même nul : un oubli effacerait la clé du joueur.
 	var coffre *string
 	if json.Unmarshal(q.Coffre, &coffre) != nil || coffre != nil && !formatCoffre.MatchString(*coffre) || len(bytes.TrimSpace(q.Coffre)) == 0 {
-		erreurCode(w, http.StatusBadRequest, "bad_request", "vault expected, or null to erase it")
+		writeErrorCode(w, http.StatusBadRequest, "bad_request", "vault expected, or null to erase it")
 		return
 	}
 	ctx := r.Context()
 	if a.apresPreuve(w, r, q.Preuve, func(tx pgx.Tx, c compte) error {
-		empreinte, err := a.preuves.empreindre(ctx, nouvelle)
+		empreinte, err := a.proofs.empreindre(ctx, nouvelle)
 		if err != nil {
 			return err
 		}
@@ -574,13 +574,13 @@ func (a *API) changerMotDePasse(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(ctx, "DELETE FROM email_links WHERE account_id = $1", c.ID); err != nil {
 			return err
 		}
-		return fermerSessions(ctx, tx, c.ID, jetonDe(r).ID)
+		return fermerSessions(ctx, tx, c.ID, tokenFrom(r).ID)
 	}) {
-		repondre(w, http.StatusOK, map[string]bool{"changed": true})
+		writeJSON(w, http.StatusOK, map[string]bool{"changed": true})
 	}
 }
 
-func (a *API) supprimer(w http.ResponseWriter, r *http.Request) {
+func (a *API) deleteAccount(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Preuve string `json:"password_proof"`
 	}
@@ -588,24 +588,24 @@ func (a *API) supprimer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.apresPreuve(w, r, q.Preuve, func(tx pgx.Tx, c compte) error { return detacher(r.Context(), tx, c.ID) }) {
-		repondre(w, http.StatusOK, map[string]bool{"deleted": true})
+		writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
 	}
 }
 
-func (a *API) lireCoffre(w http.ResponseWriter, r *http.Request) {
+func (a *API) readVault(w http.ResponseWriter, r *http.Request) {
 	var coffre *string
-	err := a.base.QueryRow(r.Context(), "SELECT vault FROM accounts WHERE id = $1", *jetonDe(r).Compte).Scan(&coffre)
+	err := a.db.QueryRow(r.Context(), "SELECT vault FROM accounts WHERE id = $1", *tokenFrom(r).Account).Scan(&coffre)
 	if err == nil && coffre == nil {
 		err = errCoffreVide
 	}
 	if err != nil {
-		a.echec(w, r, err)
+		a.fail(w, r, err)
 		return
 	}
-	repondre(w, http.StatusOK, map[string]string{"vault": *coffre})
+	writeJSON(w, http.StatusOK, map[string]string{"vault": *coffre})
 }
 
-func (a *API) ecrireCoffre(w http.ResponseWriter, r *http.Request) {
+func (a *API) writeVault(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Coffre string `json:"vault"`
 	}
@@ -613,22 +613,22 @@ func (a *API) ecrireCoffre(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !formatCoffre.MatchString(q.Coffre) {
-		erreurCode(w, http.StatusBadRequest, "bad_request", "unreadable vault")
+		writeErrorCode(w, http.StatusBadRequest, "bad_request", "unreadable vault")
 		return
 	}
 	a.changerCoffre(w, r, &q.Coffre)
 }
 
-func (a *API) effacerCoffre(w http.ResponseWriter, r *http.Request) { a.changerCoffre(w, r, nil) }
+func (a *API) eraseVault(w http.ResponseWriter, r *http.Request) { a.changerCoffre(w, r, nil) }
 
 func (a *API) changerCoffre(w http.ResponseWriter, r *http.Request, coffre *string) {
-	err := a.avecCompte(r.Context(), jetonDe(r), func(tx pgx.Tx, c compte) error {
+	err := a.avecCompte(r.Context(), tokenFrom(r), func(tx pgx.Tx, c compte) error {
 		_, err := tx.Exec(r.Context(), "UPDATE accounts SET vault = $2 WHERE id = $1", c.ID, coffre)
 		return err
 	})
 	if err != nil {
-		a.echec(w, r, err)
+		a.fail(w, r, err)
 		return
 	}
-	repondre(w, http.StatusOK, map[string]bool{"stored": coffre != nil})
+	writeJSON(w, http.StatusOK, map[string]bool{"stored": coffre != nil})
 }

@@ -105,7 +105,7 @@ func TestEveryErrorHasAListedCode(t *testing.T) {
 				var status, code ast.Expr
 				switch n := n.(type) {
 				case *ast.CompositeLit:
-					if name(n.Type) != "refus" {
+					if name(n.Type) != "refusal" {
 						return true
 					}
 					if len(n.Elts) != 3 {
@@ -116,17 +116,17 @@ func TestEveryErrorHasAListedCode(t *testing.T) {
 				case *ast.CallExpr:
 					called := name(n.Fun)
 					switch {
-					case called == "erreurCode" && function != "echec": // echec forwards a refus, checked above
+					case called == "writeErrorCode" && function != "fail": // fail forwards a refusal, checked above
 						status, code = n.Args[1], n.Args[2]
-					case called == "repondre" && function != "erreurCode":
+					case called == "writeJSON" && function != "writeErrorCode":
 						if s := name(n.Args[1]); s != "http.StatusOK" && s != "http.StatusCreated" && s != "http.StatusAccepted" {
-							t.Errorf("%s: %s answered without erreurCode", set.Position(n.Pos()), s)
+							t.Errorf("%s: %s answered without writeErrorCode", set.Position(n.Pos()), s)
 						}
 						return true
 					case called == "http.Error" || called == "http.NotFound":
 						t.Errorf("%s: %s answers without a code", set.Position(n.Pos()), called)
 						return true
-					case strings.HasSuffix(called, ".WriteHeader") && function != "repondre" && function != "WriteHeader":
+					case strings.HasSuffix(called, ".WriteHeader") && function != "writeJSON" && function != "WriteHeader":
 						if s := name(n.Args[0]); s != "http.StatusNoContent" {
 							t.Errorf("%s: %s answered without a code", set.Position(n.Pos()), s)
 						}

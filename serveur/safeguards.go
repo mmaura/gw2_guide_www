@@ -22,12 +22,12 @@ import (
 // Lock order, everywhere: account row, queueLock, log row.
 
 var (
-	errUploadQuota  = refus{http.StatusTooManyRequests, "upload_quota_exceeded", "upload quota of this account reached, try again later"}
-	errAccountQueue = refus{http.StatusTooManyRequests, "account_queue_full", "too many logs of this account are waiting for their conversion, try again later"}
-	errQueue        = refus{http.StatusServiceUnavailable, "queue_full", "too many logs are waiting for their conversion, try again later"}
-	errStorage      = refus{http.StatusServiceUnavailable, "storage_full", "not enough disk space on the server, try again later"}
-	errDeviceLimit  = refus{http.StatusConflict, "device_limit_reached", "this account already has the maximum number of devices, revoke one first"}
-	errBlocked      = refus{http.StatusForbidden, "account_blocked", "this account is blocked on this server"}
+	errUploadQuota  = refusal{http.StatusTooManyRequests, "upload_quota_exceeded", "upload quota of this account reached, try again later"}
+	errAccountQueue = refusal{http.StatusTooManyRequests, "account_queue_full", "too many logs of this account are waiting for their conversion, try again later"}
+	errQueue        = refusal{http.StatusServiceUnavailable, "queue_full", "too many logs are waiting for their conversion, try again later"}
+	errStorage      = refusal{http.StatusServiceUnavailable, "storage_full", "not enough disk space on the server, try again later"}
+	errDeviceLimit  = refusal{http.StatusConflict, "device_limit_reached", "this account already has the maximum number of devices, revoke one first"}
+	errBlocked      = refusal{http.StatusForbidden, "account_blocked", "this account is blocked on this server"}
 )
 
 // Retry-After of the refusals whose end cannot be computed.
@@ -38,7 +38,7 @@ const (
 
 // retryLater is a temporary refusal: echec adds Retry-After to its answer.
 type retryLater struct {
-	refusal refus
+	refusal refusal
 	after   time.Duration
 }
 
@@ -60,7 +60,7 @@ func freeSpace(directory string) (int64, error) {
 
 // checkStorage runs before the body of an upload is read.
 func (a *API) checkStorage() error {
-	free, err := a.freeSpace(a.base.dossier)
+	free, err := a.freeSpace(a.db.folder)
 	if err == nil && free < a.config.MinFreeSpace {
 		return retryLater{errStorage, storageRetry}
 	}
@@ -69,8 +69,8 @@ func (a *API) checkStorage() error {
 
 // lockSender locks the account of an upload, then checks it again: it may have
 // been deleted or blocked while the body was being read.
-func (a *API) lockSender(ctx context.Context, tx pgx.Tx, j Jeton) error {
-	c, err := verrouiller(ctx, tx, *j.Compte)
+func (a *API) lockSender(ctx context.Context, tx pgx.Tx, j Token) error {
+	c, err := verrouiller(ctx, tx, *j.Account)
 	if err != nil {
 		return err
 	}
@@ -78,7 +78,7 @@ func (a *API) lockSender(ctx context.Context, tx pgx.Tx, j Jeton) error {
 		return err
 	}
 	if c.Preuve == nil {
-		return errNonVerifie
+		return errNotVerified
 	}
 	return nil
 }
@@ -121,16 +121,16 @@ func (a *API) admit(ctx context.Context, tx pgx.Tx, account, size int64) error {
 }
 
 // extendDevice postpones the end of the device that has just sent a log.
-func (a *API) extendDevice(ctx context.Context, tx pgx.Tx, j Jeton) error {
-	_, err := tx.Exec(ctx, "UPDATE tokens SET expires_at = $2 WHERE id = $1 AND kind = 'device' AND "+jetonActif,
-		j.ID, time.Now().Add(a.config.DureeAppareil))
+func (a *API) extendDevice(ctx context.Context, tx pgx.Tx, j Token) error {
+	_, err := tx.Exec(ctx, "UPDATE tokens SET expires_at = $2 WHERE id = $1 AND kind = 'device' AND "+activeToken,
+		j.ID, time.Now().Add(a.config.DeviceDuration))
 	return err
 }
 
 // checkDevices refuses one more device. Only sure if the account is locked.
-func (a *API) checkDevices(ctx context.Context, e executeur, account int64) error {
+func (a *API) checkDevices(ctx context.Context, e queryRower, account int64) error {
 	var n int
-	err := e.QueryRow(ctx, "SELECT count(*) FROM tokens WHERE account_id = $1 AND kind = 'device' AND "+jetonActif, account).Scan(&n)
+	err := e.QueryRow(ctx, "SELECT count(*) FROM tokens WHERE account_id = $1 AND kind = 'device' AND "+activeToken, account).Scan(&n)
 	if err == nil && n >= a.config.MaxDevices {
 		return errDeviceLimit
 	}
@@ -156,16 +156,16 @@ func hashSecretCheck(secret []byte) string { return keyedHash(secret, "secret-ch
 
 // checkHashSecret fails if some blocks were made with another secret: they
 // would be silently ignored.
-func checkHashSecret(ctx context.Context, e executeur, secret []byte) error {
+func checkHashSecret(ctx context.Context, e queryRower, secret []byte) error {
 	var other bool
 	err := e.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM account_blocks WHERE secret_check <> $1)", hashSecretCheck(secret)).Scan(&other)
 	if err == nil && other {
-		return errors.New("ACCOUNT_HASH_SECRET a changé : les comptes bloqués ne seraient plus reconnus. Remettre l'ancien secret, ou débloquer par leur numéro les comptes donnés par « compte bloques »")
+		return errors.New("ACCOUNT_HASH_SECRET a changé : les comptes bloqués ne seraient plus reconnus. Remettre l'ancien secret, ou débloquer par leur numéro les comptes donnés par « account blocks »")
 	}
 	return err
 }
 
-func (a *API) refuseBlocked(ctx context.Context, e executeur, gw2ID string) error {
+func (a *API) refuseBlocked(ctx context.Context, e queryRower, gw2ID string) error {
 	var blocked bool
 	err := e.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM account_blocks WHERE account_hash = $1)", accountHash(a.config.AccountHashSecret, gw2ID)).Scan(&blocked)
 	if err == nil && blocked {
@@ -179,25 +179,25 @@ func (a *API) refuseBlocked(ctx context.Context, e executeur, gw2ID string) erro
 func (a *API) inactiveToken(r *http.Request) error {
 	clear, ok := bearer(r)
 	if !ok {
-		return errJeton
+		return errInvalidToken
 	}
 	var gw2ID string
-	err := a.base.QueryRow(r.Context(), "SELECT c.gw2_id FROM tokens t JOIN accounts c ON c.id = t.account_id WHERE t.secret_hash = $1", empreinte(clear)).Scan(&gw2ID)
+	err := a.db.QueryRow(r.Context(), "SELECT c.gw2_id FROM tokens t JOIN accounts c ON c.id = t.account_id WHERE t.secret_hash = $1", hashSecret(clear)).Scan(&gw2ID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return errJeton
+		return errInvalidToken
 	}
 	if err == nil {
-		err = a.refuseBlocked(r.Context(), a.base, gw2ID)
+		err = a.refuseBlocked(r.Context(), a.db, gw2ID)
 	}
 	if err == nil {
-		err = errJeton
+		err = errInvalidToken
 	}
 	return err
 }
 
 // blockAccount closes every access of an account and returns the number of the
 // block. Mail address and password stay: unblocking gives the account back.
-func (b *Base) blockAccount(ctx context.Context, secret []byte, name string) (number int64, err error) {
+func (b *Database) blockAccount(ctx context.Context, secret []byte, name string) (number int64, err error) {
 	err = pgx.BeginFunc(ctx, b, func(tx pgx.Tx) error {
 		if err := checkHashSecret(ctx, tx, secret); err != nil {
 			return err
@@ -228,7 +228,7 @@ func (b *Base) blockAccount(ctx context.Context, secret []byte, name string) (nu
 
 // unblockAccount takes a name, or the number of the block when the base no
 // longer knows the name. The number works even if the secret was lost.
-func (b *Base) unblockAccount(ctx context.Context, secret []byte, target string) error {
+func (b *Database) unblockAccount(ctx context.Context, secret []byte, target string) error {
 	condition, value := "id = $1", any(nil)
 	if number, err := strconv.ParseInt(target, 10, 64); err == nil {
 		value = number
@@ -236,7 +236,7 @@ func (b *Base) unblockAccount(ctx context.Context, secret []byte, target string)
 		var gw2ID string
 		err := b.QueryRow(ctx, "SELECT gw2_id FROM accounts WHERE name = $1", target).Scan(&gw2ID)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return errors.New("aucun compte de ce nom : donner le numéro du blocage, voir « compte bloques »")
+			return errors.New("aucun compte de ce nom : donner le numéro du blocage, voir « account blocks »")
 		} else if err != nil {
 			return err
 		}
@@ -250,9 +250,9 @@ func (b *Base) unblockAccount(ctx context.Context, secret []byte, target string)
 }
 
 // listBlocks gives one line per block: number, date, and name if still known.
-func (b *Base) listBlocks(ctx context.Context, secret []byte) ([]string, error) {
+func (b *Database) listBlocks(ctx context.Context, secret []byte) ([]string, error) {
 	names := map[string]string{}
-	if _, err := lister(ctx, b, func(l ligne) (_ struct{}, err error) {
+	if _, err := queryAll(ctx, b, func(l row) (_ struct{}, err error) {
 		var gw2ID, name string
 		err = l.Scan(&gw2ID, &name)
 		names[accountHash(secret, gw2ID)] = name
@@ -260,7 +260,7 @@ func (b *Base) listBlocks(ctx context.Context, secret []byte) ([]string, error) 
 	}, "SELECT gw2_id, name FROM accounts WHERE name IS NOT NULL"); err != nil {
 		return nil, err
 	}
-	return lister(ctx, b, func(l ligne) (string, error) {
+	return queryAll(ctx, b, func(l row) (string, error) {
 		var number int64
 		var hash string
 		var at time.Time

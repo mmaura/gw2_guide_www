@@ -5,7 +5,7 @@ Un lot = un agent neuf, environ 25 appels d'outils. Ne lire que la mémoire cit�
 Ordre, un seul lot à la fois (validé par le responsable le 26 décembre 2026) :
 
 1. Lot 15, choix de la méthode de traduction : **terminé**, résultat dans [conventions.md](conventions.md).
-2. Lot 16 : passage à l'anglais (16a, table des noms, **terminé** : [correspondances.md](correspondances.md) ; 16b, essai du cloud, **terminé** : [Contrôles du lot 16](#contrôles-du-lot-16) ; 16c, codes d'erreur, 16d, comptes, sessions et appareils, 16e, logs et combats, et 16f, base de données, **terminés**).
+2. Lot 16 : passage à l'anglais (16a, table des noms, **terminé** : [correspondances.md](correspondances.md) ; 16b, essai du cloud, **terminé** : [Contrôles du lot 16](#contrôles-du-lot-16) ; 16c, codes d'erreur, 16d, comptes, sessions et appareils, 16e, logs et combats, 16f, base de données, et 16g, socle du serveur, **terminés**).
 3. Lots 17a à 17k : traduction.
 4. Lots 2 (lecture publique, serveur) et 26 (retrait de la limitation de guilde) : **terminés**, faits avant le 16g à la demande du responsable ; `serveur/bout-en-bout.sh` a réussi le 27 décembre 2026 sur `dev` avec 9 vrais logs (36 contrôles). Lot 27 (garde-fous : 27a, serveur ; 27b, programme du PC et textes du site) : **terminé** le 27 décembre 2026. Lots 3, 4, puis 7 à 11, écrits directement en anglais et traduisibles. Leurs noms français de fichiers, routes et champs se lisent alors dans la table du lot 16a. Tout texte va dans les deux catalogues ; une page citée vaut pour ses deux langues, captures comprises. Le lot 10 attend une réponse, sans retenir les autres.
 
@@ -133,7 +133,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 
 ## Lot 16. Code existant en anglais
 
-**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). 16a à 16f sont terminés. 16g à 16q se font par des tâches cloud, de jour comme de nuit (16g lancé à la main, les autres planifiés) ; 16r à 16t se font en local, avec le responsable.
+**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). 16a à 16g sont terminés. 16h à 16q se font par des tâches cloud planifiées, de jour comme de nuit ; 16r à 16t se font en local, avec le responsable.
 
 **Autorisation du responsable** (26 décembre 2026, inscrite dans `AGENTS.md`) : ces tâches cloud, et elles seules, peuvent faire des commits et les pousser sur la seule branche `lot-16-anglais`. Jamais sur `main` ni `dev`, sans fusion ni push forcé. Il relit avant toute fusion. Protection faite sur GitHub : suppression et push forcé interdits sur `main` et `dev`.
 
@@ -195,15 +195,6 @@ cargo test --locked
 **N, noms.** `node scripts/check-names.mjs <lot>`, écrit au lot 16a : aucun ancien nom de ce lot ne reste, hors exceptions de la table. À partir de 16g, il signale aussi, dans les fichiers du lot, les noms internes contenant un mot français de la table, et les commentaires et journaux qui semblent français (accents, mots courants). Un faux signalement : ajouter une exception à la table, avec sa raison, plutôt que renommer à tort. C'est un repérage, pas une preuve : l'agent relit le reste. Vérifié dans le cloud : le script marche.
 
 **Contrôlable en local seulement** (lot 16t) : vrais logs et Elite Insights (`serveur/bout-en-bout.sh`), migration d'une copie de la vraie base, captures d'écran (Chrome refuse en principe de démarrer en `root` sans option que `scripts/captures.mjs` ne passe pas), programme Windows sous Wine, association d'un vrai PC, vraie clé API, vrais mails.
-
-### Lot 16g. Serveur : socle, configuration, ligne de commande
-
-- **But** : noms internes, noms de fichiers et commentaires du socle en anglais, commandes comprises.
-- **Dépend de** : lots 16f, 2, 26 et 27, terminés. Le dernier commit de lot attendu est `Lot 27 terminé` (c82b72a) ; les commits 750e21f, 236e4ae et 0d37437, puis des commits de documentation, peuvent le suivre.
-- **Fichiers** (environ 1 500 lignes) : `serveur/main.go`, `config.go`, `base.go`, `api.go`, `jetons.go`, `acces.go`, `debit.go`, `gw2.go` ; commandes appelées par `serveur/local.sh`, `bout-en-bout.sh` et `Containerfile` (`CMD`). Tests : seulement ce qu'il faut pour compiler.
-- **Méthode** : `git mv` pour les fichiers, `gopls rename` si disponible, sinon par identifiant, en compilant souvent.
-- **Attention** : les commentaires SQL des migrations déjà écrites ne changent pas. Les textes de l'aide et des erreurs de la ligne de commande restent français jusqu'au lot 17h ; seuls les noms de commandes changent.
-- **Fini quand** : S et `N 16g` passent ; `sh -n` accepte les scripts modifiés.
 
 ### Lot 16h. Serveur : comptes et mails
 

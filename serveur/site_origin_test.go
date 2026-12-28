@@ -26,8 +26,8 @@ func TestSiteOrigin(t *testing.T) {
 	} {
 		t.Setenv("SITE_URL", c.site)
 		t.Setenv("ALLOWED_ORIGINS", c.allowed)
-		config, err := lireConfig()
-		if got := strings.Join(config.Origines, " "); (err == nil) != c.ok || got != c.want {
+		config, err := readConfig()
+		if got := strings.Join(config.Origins, " "); (err == nil) != c.ok || got != c.want {
 			t.Errorf("SITE_URL %q, ALLOWED_ORIGINS %q: got %q, %v", c.site, c.allowed, got, err)
 		}
 	}

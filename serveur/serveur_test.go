@@ -80,8 +80,8 @@ func baseVide(t *testing.T) string {
 type banc struct {
 	*testing.T
 	config  Config
-	base    *Base
-	file    *Convertisseur
+	base    *Database
+	file    *Converter
 	api     http.Handler
 	account int64  // verified, member of « guilde » only
 	jeton   string // its site session
@@ -100,10 +100,10 @@ func monter(t *testing.T, regler func(*Config)) *banc {
 	script := filepath.Join(dossier, "ei.sh")
 	os.WriteFile(script, []byte(fauxEI), 0o600)
 	c := Config{
-		Donnees: filepath.Join(dossier, "donnees"), CommandeEI: []string{"sh", script},
-		Origines: []string{"https://permis.example"}, DelaiEI: 10 * time.Second, EssaisMax: 2,
-		TailleMax: 1 << 20, TailleMaxBrut: 1 << 20, EnvoisParMin: 100, Tolerance: 10 * time.Second,
-		Bail: time.Minute, BD: withPool(baseVide(t), 1), DureeSite: time.Hour, DureeAppareil: 48 * time.Hour, DemandesParIP: 1000,
+		DataDir: filepath.Join(dossier, "donnees"), EICommand: []string{"sh", script},
+		Origins: []string{"https://permis.example"}, EITimeout: 10 * time.Second, MaxAttempts: 2,
+		MaxSize: 1 << 20, MaxRawSize: 1 << 20, UploadsPerMin: 100, Tolerance: 10 * time.Second,
+		Lease: time.Minute, DatabaseURL: withPool(baseVide(t), 1), SiteDuration: time.Hour, DeviceDuration: 48 * time.Hour, RequestsPerIP: 1000,
 		UploadQuotaCount: 1000, UploadQuotaSize: 1 << 30, UploadQuotaPeriod: 24 * time.Hour, MaxDevices: 100,
 		QueueMaxPerAccount: 1000, QueueMaxTotal: 1000, MinFreeSpace: 1,
 		AccountHashSecret: []byte(strings.Repeat("test-secret-", 3)),
@@ -111,7 +111,7 @@ func monter(t *testing.T, regler func(*Config)) *banc {
 	if regler != nil {
 		regler(&c)
 	}
-	b, err := ouvrirBase(context.Background(), c.BD, c.Donnees)
+	b, err := openDatabase(context.Background(), c.DatabaseURL, c.DataDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,12 +123,12 @@ func monter(t *testing.T, regler func(*Config)) *banc {
 		INSERT INTO account_guilds (account_id, guild_id) SELECT id, $1 FROM c RETURNING account_id`, guilde).Scan(&account); err != nil {
 		t.Fatal(err)
 	}
-	_, jeton, err := creerJeton(context.Background(), b, "password", &account, "Bench", time.Hour)
+	_, jeton, err := createToken(context.Background(), b, "password", &account, "Bench", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := nouveauConvertisseur(b, c)
-	return &banc{t, c, b, f, nouvelleAPI(b, c, f), account, jeton}
+	f := newConverter(b, c)
+	return &banc{t, c, b, f, newAPI(b, c, f), account, jeton}
 }
 
 func (b *banc) appel(methode, chemin, jeton string, corps []byte) (int, map[string]any) {
@@ -216,9 +216,9 @@ func TestParcoursComplet(t *testing.T) {
 	b := monter(t, nil)
 	contenu := combatEI(7, false, "2026-01-02 21:00:00 +01:00", 5000, "a.1", "b.2")
 	id := b.envoyer(contenu)
-	b.attendu("état avant", b.etat(id)["status"], enAttente)
+	b.attendu("état avant", b.etat(id)["status"], statusPending)
 	b.vider()
-	b.attendu("état après", b.etat(id)["status"], termine)
+	b.attendu("état après", b.etat(id)["status"], statusDone)
 
 	code, c := b.appel("GET", "/api/fights/1", b.jeton, nil)
 	b.attendu("code", code, 200)
@@ -233,7 +233,7 @@ func TestParcoursComplet(t *testing.T) {
 	b.attendu("doublon exact", fmt.Sprint(code, v["id"], v["duplicate"]), "200 1 true")
 
 	// L'adresse de l'instance n'est pas dans le JSON gardé.
-	filepath.Walk(b.base.dossier, func(p string, i os.FileInfo, _ error) error {
+	filepath.Walk(b.base.folder, func(p string, i os.FileInfo, _ error) error {
 		if i.IsDir() || strings.HasSuffix(p, ".evtc") {
 			return nil
 		}
@@ -253,7 +253,7 @@ func TestParcoursComplet(t *testing.T) {
 		}
 		return nil
 	})
-	restes, _ := os.ReadDir(filepath.Join(b.base.dossier, "tmp"))
+	restes, _ := os.ReadDir(filepath.Join(b.base.folder, "tmp"))
 	b.attendu("fichiers temporaires", len(restes), 0)
 }
 
@@ -318,7 +318,7 @@ func TestJetons(t *testing.T) {
 	b.attendu("santé", code, 200)
 	code, _ = b.appel("GET", "/api/account", b.jeton, nil)
 	b.attendu("jeton valide", code, 200)
-	if err := b.base.revoquerJeton(context.Background(), 1); err != nil {
+	if err := b.base.revokeToken(context.Background(), 1); err != nil {
 		t.Fatal(err)
 	}
 	code, _ = b.appel("GET", "/api/account", b.jeton, nil)
@@ -369,31 +369,31 @@ func TestEnvoisRefuses(t *testing.T) {
 }
 
 func TestLimiteDeDebit(t *testing.T) {
-	b := monter(t, func(c *Config) { c.EnvoisParMin = 2 })
+	b := monter(t, func(c *Config) { c.UploadsPerMin = 2 })
 	b.envoyer("1")
 	b.envoyer("2")
 	code, _ := b.appel("POST", "/api/logs", b.jeton, []byte("EVTC3"))
 	b.attendu("3e envoi", code, 429)
-	_, autre, _ := creerJeton(context.Background(), b.base, "device", &b.account, "Autre", time.Hour)
+	_, autre, _ := createToken(context.Background(), b.base, "device", &b.account, "Autre", time.Hour)
 	code, _ = b.appel("POST", "/api/logs", autre, []byte("EVTC3"))
 	b.attendu("other device of the same account", code, 429)
 	var other int64
 	b.base.QueryRow(context.Background(), `INSERT INTO accounts (gw2_id, name, membership_verified_at, email, password_hash)
 		VALUES ('OTHER', 'Other.0000', now(), 'other@exemple.test', 'x') RETURNING id`).Scan(&other)
-	_, autre, _ = creerJeton(context.Background(), b.base, "device", &other, "Autre", time.Hour)
+	_, autre, _ = createToken(context.Background(), b.base, "device", &other, "Autre", time.Hour)
 	code, _ = b.appel("POST", "/api/logs", autre, []byte("EVTC3"))
 	b.attendu("other account", code, 202)
-	l := limites{nombre: 60}
+	l := rateLimiter{number: 60}
 	t0 := time.Now()
 	for range 60 {
-		l.prendre("1", t0)
+		l.take("1", t0)
 	}
-	b.attendu("réserve vide", l.prendre("1", t0) > 0, true)
-	b.attendu("réserve après 2 s", l.prendre("1", t0.Add(2*time.Second)), time.Duration(0))
+	b.attendu("réserve vide", l.take("1", t0) > 0, true)
+	b.attendu("réserve après 2 s", l.take("1", t0.Add(2*time.Second)), time.Duration(0))
 }
 
 func TestEchecsEtEssais(t *testing.T) {
-	b := monter(t, func(c *Config) { c.DelaiEI = 300 * time.Millisecond })
+	b := monter(t, func(c *Config) { c.EITimeout = 300 * time.Millisecond })
 	refus, panne, muet, lent, faux := b.envoyer("REFUS"), b.envoyer("PANNE"), b.envoyer("MUET"), b.envoyer("LENT"), b.envoyer("{}")
 	debut := time.Now()
 	b.vider()
@@ -402,7 +402,7 @@ func TestEchecsEtEssais(t *testing.T) {
 	}
 	for id, essais := range map[string]int{refus: 1, panne: 2, muet: 2, lent: 2, faux: 1} {
 		e := b.etat(id)
-		b.attendu("log "+id, fmt.Sprint(e["status"], e["attempts"]), fmt.Sprint(echec, essais))
+		b.attendu("log "+id, fmt.Sprint(e["status"], e["attempts"]), fmt.Sprint(statusFailed, essais))
 	}
 }
 
@@ -421,9 +421,9 @@ func TestReprise(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.attendu("pris", b.etat(id)["status"], enCours)
+	b.attendu("pris", b.etat(id)["status"], statusProcessing)
 	b.vider()
-	b.attendu("bail en cours : log laissé", b.etat(id)["status"], enCours)
+	b.attendu("bail en cours : log laissé", b.etat(id)["status"], statusProcessing)
 	b.sql("UPDATE logs SET lease_expires_at = now() - interval '1 second'")
 	repris, err := b.file.prendre(ctx)
 	if err != nil {
@@ -436,21 +436,25 @@ func TestReprise(t *testing.T) {
 
 	// Un log interrompu à chaque essai n'est pas repris sans fin.
 	id = b.envoyer("PANNE")
-	b.sql("UPDATE logs SET status = $1, attempts = 2, lease = 'x', lease_expires_at = now() - interval '1 second' WHERE status = $2", enCours, enAttente)
+	b.sql("UPDATE logs SET status = $1, attempts = 2, lease = 'x', lease_expires_at = now() - interval '1 second' WHERE status = $2", statusProcessing, statusPending)
 	b.vider()
-	b.attendu("écarté", b.etat(id)["status"], echec)
+	b.attendu("écarté", b.etat(id)["status"], statusFailed)
 
 	// Un arrêt propre pendant une conversion ne coûte pas d'essai.
 	id = b.envoyer("LENT")
 	ctx, annuler := context.WithCancel(ctx)
 	time.AfterFunc(500*time.Millisecond, annuler)
-	b.file.Tourner(ctx)
+	b.file.Run(ctx)
 	b.attendu("arrêt propre", fmt.Sprint(b.etat(id)["status"], b.etat(id)["attempts"]), "pending0")
 }
 
 // Une conversion plus longue que le bail le garde ; un bail volé l'arrête.
 func TestBailRenouvele(t *testing.T) {
-	b := monter(t, func(c *Config) { c.Bail = 600 * time.Millisecond; c.DelaiEI = 1500 * time.Millisecond; c.EssaisMax = 1 })
+	b := monter(t, func(c *Config) {
+		c.Lease = 600 * time.Millisecond
+		c.EITimeout = 1500 * time.Millisecond
+		c.MaxAttempts = 1
+	})
 	id := b.envoyer("LENT")
 	p, _ := b.file.prendre(context.Background())
 	fini := make(chan struct{})
@@ -460,9 +464,9 @@ func TestBailRenouvele(t *testing.T) {
 		t.Error("log pris pendant sa conversion")
 	}
 	<-fini
-	b.attendu("délai dépassé", b.etat(id)["status"], echec)
+	b.attendu("délai dépassé", b.etat(id)["status"], statusFailed)
 
-	b.sql("UPDATE logs SET status = $1, attempts = 0", enAttente)
+	b.sql("UPDATE logs SET status = $1, attempts = 0", statusPending)
 	p, _ = b.file.prendre(context.Background())
 	time.AfterFunc(300*time.Millisecond, func() { b.sql("UPDATE logs SET lease = 'autre', lease_expires_at = now() + interval '1 hour'") })
 	debut := time.Now()
@@ -470,19 +474,19 @@ func TestBailRenouvele(t *testing.T) {
 	if d := time.Since(debut); d > 1200*time.Millisecond {
 		t.Errorf("conversion non interrompue après la perte du bail : %s", d)
 	}
-	b.attendu("bail volé", b.etat(id)["status"], enCours)
+	b.attendu("bail volé", b.etat(id)["status"], statusProcessing)
 }
 
 // Deux exemplaires du serveur, même base et même dossier.
 func TestDeuxExemplaires(t *testing.T) {
-	b := monter(t, func(c *Config) { c.BD = withPool(c.BD, parallelPool) })
-	autre, err := ouvrirBase(context.Background(), b.config.BD, b.config.Donnees)
+	b := monter(t, func(c *Config) { c.DatabaseURL = withPool(c.DatabaseURL, parallelPool) })
+	autre, err := openDatabase(context.Background(), b.config.DatabaseURL, b.config.DataDir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer autre.Close()
-	f2 := nouveauConvertisseur(autre, b.config)
-	api2 := nouvelleAPI(autre, b.config, f2)
+	f2 := newConverter(autre, b.config)
+	api2 := newAPI(autre, b.config, f2)
 
 	// 10 combats, chacun vu par 4 joueurs, chaque log envoyé 2 fois à la fois.
 	var g sync.WaitGroup
@@ -512,7 +516,7 @@ func TestDeuxExemplaires(t *testing.T) {
 	b.attendu("envois acceptés et doublons", fmt.Sprint(acceptes.Load(), doublons.Load()), "40 40")
 
 	var pris sync.Map
-	for _, f := range []*Convertisseur{b.file, b.file, f2, f2} {
+	for _, f := range []*Converter{b.file, b.file, f2, f2} {
 		g.Go(func() {
 			for {
 				p, err := f.prendre(context.Background())
@@ -552,12 +556,12 @@ func TestCORS(t *testing.T) {
 
 func TestMigrationRejouable(t *testing.T) {
 	b := monter(t, nil)
-	autre, err := ouvrirBase(context.Background(), b.config.BD, b.config.Donnees)
+	autre, err := openDatabase(context.Background(), b.config.DatabaseURL, b.config.DataDir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer autre.Close()
-	if _, ok, _ := autre.verifierJeton(context.Background(), b.jeton); !ok {
+	if _, ok, _ := autre.checkToken(context.Background(), b.jeton); !ok {
 		t.Error("données perdues à la réouverture")
 	}
 }

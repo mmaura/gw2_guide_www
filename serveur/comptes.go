@@ -26,7 +26,7 @@ func lireJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10))
 	d.DisallowUnknownFields()
 	if d.Decode(v) != nil {
-		erreurCode(w, http.StatusBadRequest, "bad_request", "unreadable or incomplete JSON")
+		writeErrorCode(w, http.StatusBadRequest, "bad_request", "unreadable or incomplete JSON")
 		return false
 	}
 	return true
@@ -34,23 +34,23 @@ func lireJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 
 // defi donne au navigateur de quoi fabriquer une sous-clé valable ici, une
 // seule fois et quelques minutes.
-func (a *API) defi(w http.ResponseWriter, r *http.Request) {
-	defi := secret("")
+func (a *API) challenge(w http.ResponseWriter, r *http.Request) {
+	challenge := newSecret("")
 	// À la seconde : c'est la précision des dates d'une sous-clé.
 	expire := time.Now().Add(dureeDefi).Truncate(time.Second)
-	_, err := a.base.Exec(r.Context(), "DELETE FROM challenges WHERE expires_at < now()")
+	_, err := a.db.Exec(r.Context(), "DELETE FROM challenges WHERE expires_at < now()")
 	if err == nil {
 		// Les adresses jamais confirmées ne restent pas en base.
-		_, err = a.base.Exec(r.Context(), "DELETE FROM email_links WHERE expires_at < now()")
+		_, err = a.db.Exec(r.Context(), "DELETE FROM email_links WHERE expires_at < now()")
 	}
 	if err == nil {
-		_, err = a.base.Exec(r.Context(), "INSERT INTO challenges (secret_hash, expires_at) VALUES ($1, $2)", empreinte(defi), expire)
+		_, err = a.db.Exec(r.Context(), "INSERT INTO challenges (secret_hash, expires_at) VALUES ($1, $2)", hashSecret(challenge), expire)
 	}
 	if err != nil {
-		a.interne(w, r, err)
+		a.internalError(w, r, err)
 		return
 	}
-	repondre(w, http.StatusOK, map[string]any{"challenge": defi, "permissions": []string{"account"}, "urls": urlsDefi(defi), "expires_at": date(expire)})
+	writeJSON(w, http.StatusOK, map[string]any{"challenge": challenge, "permissions": []string{"account"}, "urls": challengeURLs(challenge), "expires_at": date(expire)})
 }
 
 // accountProof is the part of a request that proves a GW2 account.
@@ -61,50 +61,50 @@ type accountProof struct {
 
 // prouver contrôle la sous-clé reçue et rend le compte GW2 du joueur. En cas de
 // refus, la réponse est déjà faite.
-func (a *API) prouver(w http.ResponseWriter, r *http.Request, q accountProof) (c compteGW2, ok bool) {
+func (a *API) prouver(w http.ResponseWriter, r *http.Request, q accountProof) (c gw2Account, ok bool) {
 	ctx := r.Context()
 	refuser := func() {
-		erreurCode(w, http.StatusForbidden, "invalid_subtoken", "subtoken refused: it must answer the challenge, with the account permission only")
+		writeErrorCode(w, http.StatusForbidden, "invalid_subtoken", "subtoken refused: it must answer the challenge, with the account permission only")
 	}
-	if len(q.SousCle) > 4096 || !formatSousCle.MatchString(q.SousCle) {
+	if len(q.SousCle) > 4096 || !subtokenFormat.MatchString(q.SousCle) {
 		refuser()
 		return
 	}
 	// Le défi est consommé avant tout appel : il ne sert qu'une fois, même si
 	// deux exemplaires du serveur le reçoivent en même temps.
 	var cree, expire time.Time
-	err := a.base.QueryRow(ctx, "DELETE FROM challenges WHERE secret_hash = $1 RETURNING created_at, expires_at", empreinte(q.Defi)).Scan(&cree, &expire)
+	err := a.db.QueryRow(ctx, "DELETE FROM challenges WHERE secret_hash = $1 RETURNING created_at, expires_at", hashSecret(q.Defi)).Scan(&cree, &expire)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && time.Now().After(expire) {
-		erreurCode(w, http.StatusForbidden, "invalid_challenge", "unknown, expired or already used challenge")
+		writeErrorCode(w, http.StatusForbidden, "invalid_challenge", "unknown, expired or already used challenge")
 		return
 	} else if err != nil {
-		a.interne(w, r, err)
+		a.internalError(w, r, err)
 		return
 	}
-	if !a.permis(w, &a.limiteGW2, "") {
+	if !a.allowRate(w, &a.gw2Limit, "") {
 		return
 	}
-	c, err = a.gw2.verifier(ctx, q.SousCle, urlsDefi(q.Defi), cree, expire)
+	c, err = a.gw2.verify(ctx, q.SousCle, challengeURLs(q.Defi), cree, expire)
 	switch {
-	case errors.Is(err, errSousCle):
+	case errors.Is(err, errSubtoken):
 		refuser()
 	case errors.Is(err, errGW2):
 		slog.Warn("API GW2", "erreur", err)
-		erreurCode(w, http.StatusBadGateway, "gw2_unavailable", "Guild Wars 2 API unavailable")
+		writeErrorCode(w, http.StatusBadGateway, "gw2_unavailable", "Guild Wars 2 API unavailable")
 	case err != nil:
-		a.interne(w, r, err)
+		a.internalError(w, r, err)
 	}
 	return c, err == nil
 }
 
 // enregistrerCompte crée le compte ou met à jour son nom.
-func enregistrerCompte(ctx context.Context, tx pgx.Tx, c compteGW2) (id int64, err error) {
+func enregistrerCompte(ctx context.Context, tx pgx.Tx, c gw2Account) (id int64, err error) {
 	// Un nom libéré par un changement de nom peut être repris par un autre.
-	if _, err = tx.Exec(ctx, "UPDATE accounts SET name = NULL WHERE name = $1 AND gw2_id <> $2", c.Nom, c.ID); err != nil {
+	if _, err = tx.Exec(ctx, "UPDATE accounts SET name = NULL WHERE name = $1 AND gw2_id <> $2", c.Name, c.ID); err != nil {
 		return
 	}
 	err = tx.QueryRow(ctx, `INSERT INTO accounts (gw2_id, name, membership_verified_at) VALUES ($1, $2, now())
-		ON CONFLICT (gw2_id) DO UPDATE SET name = excluded.name RETURNING id`, c.ID, c.Nom).Scan(&id)
+		ON CONFLICT (gw2_id) DO UPDATE SET name = excluded.name RETURNING id`, c.ID, c.Name).Scan(&id)
 	return
 }
 
@@ -118,65 +118,65 @@ type jetonAffiche struct {
 	Actuel   bool    `json:"current"`
 }
 
-func (a *API) jetons(w http.ResponseWriter, r *http.Request) {
-	j := jetonDe(r)
-	liste, err := lister(r.Context(), a.base, func(l ligne) (v jetonAffiche, err error) {
+func (a *API) listTokens(w http.ResponseWriter, r *http.Request) {
+	j := tokenFrom(r)
+	liste, err := queryAll(r.Context(), a.db, func(l row) (v jetonAffiche, err error) {
 		var cree time.Time
 		var expire, vu *time.Time
 		err = l.Scan(&v.ID, &v.Genre, &v.Nom, &cree, &expire, &vu)
-		v.CreeLe, v.ExpireLe, v.VuLe, v.Actuel = date(cree), dateOuNul(expire), dateOuNul(vu), v.ID == j.ID
+		v.CreeLe, v.ExpireLe, v.VuLe, v.Actuel = date(cree), formatDateOrNil(expire), formatDateOrNil(vu), v.ID == j.ID
 		return
 	}, `SELECT id, CASE WHEN kind = 'device' THEN kind ELSE 'site' END, name, created_at, expires_at, last_seen_at
-		FROM tokens WHERE account_id = $1 AND `+jetonActif+" ORDER BY id", j.Compte)
+		FROM tokens WHERE account_id = $1 AND `+activeToken+" ORDER BY id", j.Account)
 	if err != nil {
-		a.interne(w, r, err)
+		a.internalError(w, r, err)
 		return
 	}
-	repondre(w, http.StatusOK, map[string]any{"tokens": liste})
+	writeJSON(w, http.StatusOK, map[string]any{"tokens": liste})
 }
 
-func (a *API) revoquer(w http.ResponseWriter, r *http.Request) {
-	res, err := a.base.Exec(r.Context(), "UPDATE tokens SET revoked_at = now() WHERE id = $1 AND account_id = $2 AND revoked_at IS NULL",
-		identifiant(r), jetonDe(r).Compte)
+func (a *API) revoke(w http.ResponseWriter, r *http.Request) {
+	res, err := a.db.Exec(r.Context(), "UPDATE tokens SET revoked_at = now() WHERE id = $1 AND account_id = $2 AND revoked_at IS NULL",
+		pathID(r), tokenFrom(r).Account)
 	if err != nil {
-		a.interne(w, r, err)
+		a.internalError(w, r, err)
 	} else if res.RowsAffected() == 0 {
-		erreurCode(w, http.StatusNotFound, "device_not_found", "unknown or already revoked device")
+		writeErrorCode(w, http.StatusNotFound, "device_not_found", "unknown or already revoked device")
 	} else {
-		repondre(w, http.StatusOK, map[string]bool{"revoked": true})
+		writeJSON(w, http.StatusOK, map[string]bool{"revoked": true})
 	}
 }
 
-func (a *API) associer(w http.ResponseWriter, r *http.Request) {
+func (a *API) createPairingCode(w http.ResponseWriter, r *http.Request) {
 	// Without a verified account, the device could not upload anything.
-	if err := peutEnvoyer(jetonDe(r)); err != nil {
-		a.echec(w, r, err)
+	if err := mayUpload(tokenFrom(r)); err != nil {
+		a.fail(w, r, err)
 		return
 	}
 	// Said before the player starts the PC program; echanger decides.
-	if err := a.checkDevices(r.Context(), a.base, *jetonDe(r).Compte); err != nil {
-		a.echec(w, r, err)
+	if err := a.checkDevices(r.Context(), a.db, *tokenFrom(r).Account); err != nil {
+		a.fail(w, r, err)
 		return
 	}
-	code := secret("")
+	code := newSecret("")
 	expire := time.Now().Add(dureeCode)
-	_, err := a.base.Exec(r.Context(), "DELETE FROM pairing_codes WHERE expires_at < now()")
+	_, err := a.db.Exec(r.Context(), "DELETE FROM pairing_codes WHERE expires_at < now()")
 	if err == nil {
-		_, err = a.base.Exec(r.Context(), "INSERT INTO pairing_codes (secret_hash, token_id, expires_at) VALUES ($1, $2, $3)", empreinte(code), jetonDe(r).ID, expire)
+		_, err = a.db.Exec(r.Context(), "INSERT INTO pairing_codes (secret_hash, token_id, expires_at) VALUES ($1, $2, $3)", hashSecret(code), tokenFrom(r).ID, expire)
 	}
 	if err != nil {
-		a.interne(w, r, err)
+		a.internalError(w, r, err)
 		return
 	}
-	repondre(w, http.StatusCreated, map[string]string{"code": code, "expires_at": date(expire)})
+	writeJSON(w, http.StatusCreated, map[string]string{"code": code, "expires_at": date(expire)})
 }
 
 func codeRefuse(w http.ResponseWriter) {
-	erreurCode(w, http.StatusForbidden, "invalid_code", "unknown, expired or already used code")
+	writeErrorCode(w, http.StatusForbidden, "invalid_code", "unknown, expired or already used code")
 }
 
 // apercu dit à quel compte mène un code, sans le consommer.
-func (a *API) apercu(w http.ResponseWriter, r *http.Request) {
+func (a *API) previewPairing(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Code string `json:"code"`
 	}
@@ -185,20 +185,20 @@ func (a *API) apercu(w http.ResponseWriter, r *http.Request) {
 	}
 	var nom *string
 	var expire time.Time
-	err := a.base.QueryRow(r.Context(), `SELECT c.name, pairing_codes.expires_at FROM pairing_codes
+	err := a.db.QueryRow(r.Context(), `SELECT c.name, pairing_codes.expires_at FROM pairing_codes
 		JOIN tokens j ON j.id = pairing_codes.token_id AND j.revoked_at IS NULL AND j.expires_at > now()
 		JOIN accounts c ON c.id = j.account_id
-		WHERE pairing_codes.secret_hash = $1 AND pairing_codes.expires_at > now()`, empreinte(q.Code)).Scan(&nom, &expire)
+		WHERE pairing_codes.secret_hash = $1 AND pairing_codes.expires_at > now()`, hashSecret(q.Code)).Scan(&nom, &expire)
 	if errors.Is(err, pgx.ErrNoRows) {
 		codeRefuse(w)
 	} else if err != nil {
-		a.interne(w, r, err)
+		a.internalError(w, r, err)
 	} else {
-		repondre(w, http.StatusOK, map[string]any{"account_name": nom, "expires_at": date(expire)})
+		writeJSON(w, http.StatusOK, map[string]any{"account_name": nom, "expires_at": date(expire)})
 	}
 }
 
-func (a *API) echanger(w http.ResponseWriter, r *http.Request) {
+func (a *API) exchangePairingCode(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Code     string `json:"code"`
 		Appareil string `json:"device_name"`
@@ -208,20 +208,20 @@ func (a *API) echanger(w http.ResponseWriter, r *http.Request) {
 	}
 	q.Appareil = strings.TrimSpace(q.Appareil)
 	if n := utf8.RuneCountInString(q.Appareil); n < 1 || n > 60 || strings.ContainsFunc(q.Appareil, func(c rune) bool { return !unicode.IsPrint(c) }) {
-		erreurCode(w, http.StatusBadRequest, "invalid_device_name", "device name expected, 60 characters at most")
+		writeErrorCode(w, http.StatusBadRequest, "invalid_device_name", "device name expected, 60 characters at most")
 		return
 	}
 	ctx := r.Context()
-	var j Jeton
+	var j Token
 	var clair string
 	var nom *string
-	err := pgx.BeginFunc(ctx, a.base, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
 		var compte, session int64
 		// DELETE … RETURNING : un seul échange peut réussir.
 		if err := tx.QueryRow(ctx, `WITH pris AS (DELETE FROM pairing_codes WHERE secret_hash = $1 AND expires_at > now() RETURNING token_id)
 			SELECT c.id, c.name, j.id FROM pris
 			JOIN tokens j ON j.id = pris.token_id AND j.revoked_at IS NULL AND j.expires_at > now()
-			JOIN accounts c ON c.id = j.account_id`, empreinte(q.Code)).Scan(&compte, &nom, &session); err != nil {
+			JOIN accounts c ON c.id = j.account_id`, hashSecret(q.Code)).Scan(&compte, &nom, &session); err != nil {
 			return err
 		}
 		// Simultaneous pairings of an account follow each other.
@@ -229,7 +229,7 @@ func (a *API) echanger(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		// Read again under the lock: the account may just have been blocked or deleted.
-		if err := tx.QueryRow(ctx, "SELECT id FROM tokens WHERE id = $1 AND "+jetonActif, session).Scan(&session); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT id FROM tokens WHERE id = $1 AND "+activeToken, session).Scan(&session); err != nil {
 			return err
 		}
 		// A refusal cancels the transaction: the code stays valid, the player
@@ -238,15 +238,15 @@ func (a *API) echanger(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		var err error
-		j, clair, err = creerJeton(ctx, tx, "device", &compte, q.Appareil, a.config.DureeAppareil)
+		j, clair, err = createToken(ctx, tx, "device", &compte, q.Appareil, a.config.DeviceDuration)
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		codeRefuse(w)
 		return
 	} else if err != nil {
-		a.echec(w, r, err)
+		a.fail(w, r, err)
 		return
 	}
-	repondre(w, http.StatusCreated, map[string]any{"token": clair, "id": j.ID, "account_name": nom, "scopes": j.Portees, "expires_at": dateOuNul(j.ExpireLe)})
+	writeJSON(w, http.StatusCreated, map[string]any{"token": clair, "id": j.ID, "account_name": nom, "scopes": j.Scopes, "expires_at": formatDateOrNil(j.ExpiresAt)})
 }

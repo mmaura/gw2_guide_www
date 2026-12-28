@@ -92,7 +92,7 @@ controle "jeton et mot de passe absents du journal" "$(podman logs "$CONTAINER_N
 controle "mot de passe absent des variables du conteneur" "$(podman inspect "$CONTAINER_NAME" "$CONTAINER_NAME-bd" | grep -c 'postgres://historique' || true)" 0
 controle "PostgreSQL sans port ouvert" "$(podman port "$CONTAINER_NAME-bd" | wc -l)" 0
 podman exec "$CONTAINER_NAME" sh -c 'cat /sys/fs/cgroup/memory.peak' 2>/dev/null | awk '{printf "      mémoire maximale du conteneur : %d Mo\n", $1/1048576}'
-local_ jeton revoquer 1
+local_ token revoke 1
 controle "jeton révoqué" "$(api -o /dev/null -w '%{http_code}' "$api/account")" 401
 controle "jeton révoqué : lecture en visiteur" "$(api -o /dev/null -w '%{http_code}' "$api/fights")" 200
 
@@ -124,7 +124,7 @@ controle "lien du mail" "$(poster email-links/preview "{\"token\":\"$lien\"}" | 
 preuve=$(head -c 32 /dev/zero | base64 | tr '+/' '-_' | tr -d '=')
 controle "nouveau mot de passe" "$(poster email-links/confirm "{\"token\":\"$lien\",\"password_proof\":\"$preuve\"}" | jq -r .verified)" true
 controle "connexion" "$(poster sessions "{\"email\":\"essai@exemple.test\",\"password_proof\":\"$preuve\"}" | jq -r .verified)" true
-local_ compte detacher Essai.1234 >/dev/null
+local_ account detach Essai.1234 >/dev/null
 controle "compte détaché" "$(poster sessions "{\"email\":\"essai@exemple.test\",\"password_proof\":\"$preuve\"}" | jq -r .code)" invalid_credentials
 controle "adresse, preuve et lien absents des journaux" "$( (podman logs "$CONTAINER_NAME"; podman logs "$CONTAINER_NAME-bd") 2>&1 | grep -cF -e exemple.test -e "$preuve" -e "$lien" || true)" 0
 for f in "$@"; do envoyer "$f" >/dev/null; done

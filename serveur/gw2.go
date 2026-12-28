@@ -13,103 +13,103 @@ import (
 	"time"
 )
 
-// Vérification d'un joueur auprès de l'API officielle, avec une sous-clé
-// temporaire fabriquée par son navigateur. Elle n'est ni gardée ni journalisée,
-// et passe dans un en-tête : une erreur réseau, qui cite l'adresse, ne la
-// montre donc pas.
+// Verification of a player with the official API, with a temporary subtoken
+// made by their browser. It is neither kept nor logged, and goes in a header:
+// a network error, which quotes the address, therefore does not show
+// it.
 
-// Au-delà de cette version du schéma, tokeninfo donne type, dates et urls.
-const schemaGW2 = "2019-05-22T00:00:00.000Z"
+// Beyond this schema version, tokeninfo gives type, dates and urls.
+const gw2Schema = "2019-05-22T00:00:00.000Z"
 
-// Une sous-clé est un JWT ; une clé principale n'a pas de point. Elle est
-// ainsi refusée sans même être transmise.
-var formatSousCle = regexp.MustCompile(`^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$`)
+// A subtoken is a JWT; a main key has no dot. It is
+// thus refused without even being forwarded.
+var subtokenFormat = regexp.MustCompile(`^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$`)
 
 var (
-	errSousCle = errors.New("sous-clé refusée")
-	errGW2     = errors.New("API de Guild Wars 2 indisponible")
+	errSubtoken = errors.New("sous-clé refusée")
+	errGW2      = errors.New("API de Guild Wars 2 indisponible")
 )
 
-// Écart toléré entre notre horloge et celle d'ArenaNet.
-const ecartHorloge = time.Minute
+// Tolerated gap between our clock and ArenaNet's.
+const clockGap = time.Minute
 
-// urlsDefi : la sous-clé doit être limitée à ces adresses. La dernière n'existe
-// pas chez ArenaNet : elle porte le défi, signé avec la sous-clé.
-func urlsDefi(defi string) []string {
-	return []string{"/v2/tokeninfo", "/v2/account", "/v2/account/historique-" + defi}
+// challengeURLs: the subtoken must be limited to these addresses. The last one does not
+// exist at ArenaNet: it carries the challenge, signed with the subtoken.
+func challengeURLs(challenge string) []string {
+	return []string{"/v2/tokeninfo", "/v2/account", "/v2/account/historique-" + challenge}
 }
 
-type clientGW2 struct {
-	adresse string
+type gw2Client struct {
+	address string
 	http    *http.Client
 }
 
-func nouveauClientGW2(adresse string) *clientGW2 {
-	return &clientGW2{adresse, &http.Client{
+func newGW2Client(address string) *gw2Client {
+	return &gw2Client{address, &http.Client{
 		Timeout:       10 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
 }
 
-func (g *clientGW2) lire(ctx context.Context, chemin, sousCle string, v any) error {
-	r, err := http.NewRequestWithContext(ctx, "GET", g.adresse+chemin+"?v="+schemaGW2, nil)
+func (g *gw2Client) read(ctx context.Context, path, subtoken string, v any) error {
+	r, err := http.NewRequestWithContext(ctx, "GET", g.address+path+"?v="+gw2Schema, nil)
 	if err != nil {
 		return err
 	}
-	r.Header.Set("Authorization", "Bearer "+sousCle)
-	rep, err := g.http.Do(r)
+	r.Header.Set("Authorization", "Bearer "+subtoken)
+	recorder, err := g.http.Do(r)
 	if err != nil {
 		return fmt.Errorf("%w : %w", errGW2, err)
 	}
-	defer rep.Body.Close()
-	switch rep.StatusCode {
+	defer recorder.Body.Close()
+	switch recorder.StatusCode {
 	case http.StatusOK:
 	case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden:
-		return errSousCle
+		return errSubtoken
 	default:
-		return fmt.Errorf("%w : code %d", errGW2, rep.StatusCode)
+		return fmt.Errorf("%w : code %d", errGW2, recorder.StatusCode)
 	}
-	if err := json.NewDecoder(io.LimitReader(rep.Body, 1<<20)).Decode(v); err != nil {
+	if err := json.NewDecoder(io.LimitReader(recorder.Body, 1<<20)).Decode(v); err != nil {
 		return fmt.Errorf("%w : réponse illisible", errGW2)
 	}
 	return nil
 }
 
-type compteGW2 struct {
-	ID      string    `json:"id"`
-	Nom     string    `json:"name"`
-	Guildes *[]string `json:"guilds"`
+type gw2Account struct {
+	ID     string    `json:"id"`
+	Name   string    `json:"name"`
+	Guilds *[]string `json:"guilds"`
 }
 
-// verifier contrôle que la sous-clé est limitée à ces adresses (urlsDefi pour
-// répondre à un défi) et à ces dates, puis lit le compte.
-func (g *clientGW2) verifier(ctx context.Context, sousCle string, urls []string, creeLe, expireLe time.Time) (c compteGW2, err error) {
+// verify checks that the subtoken is limited to these addresses (challengeURLs to
+// answer a challenge) and to these dates, then reads the account.
+func (g *gw2Client) verify(ctx context.Context, subtoken string, urls []string, createdAt, expiresAt time.Time) (c gw2Account, err error) {
 	var t struct {
 		Type        string    `json:"type"`
 		Permissions []string  `json:"permissions"`
 		URLs        []string  `json:"urls"`
-		EmiseLe     time.Time `json:"issued_at"`
-		ExpireLe    time.Time `json:"expires_at"`
+		IssuedAt    time.Time `json:"issued_at"`
+		ExpiresAt   time.Time `json:"expires_at"`
 	}
-	if err = g.lire(ctx, "/v2/tokeninfo", sousCle, &t); err != nil {
+	if err = g.read(ctx, "/v2/tokeninfo", subtoken, &t); err != nil {
 		return
 	}
-	voulues := slices.Clone(urls)
-	slices.Sort(voulues)
+	wanted := slices.Clone(urls)
+	slices.Sort(wanted)
 	slices.Sort(t.URLs)
 	switch {
 	case t.Type != "Subtoken",
 		!slices.Equal(t.Permissions, []string{"account"}),
-		!slices.Equal(t.URLs, voulues),
-		t.EmiseLe.Before(creeLe.Add(-ecartHorloge)),
-		t.ExpireLe.IsZero(), t.ExpireLe.After(expireLe.Add(time.Second)):
-		return c, errSousCle
+		!slices.Equal(t.URLs, wanted),
+		t.IssuedAt.Before(createdAt.Add(-clockGap)),
+		t.ExpiresAt.IsZero(), t.ExpiresAt.After(expiresAt.Add(time.Second)):
+		return c, errSubtoken
 	}
-	if err = g.lire(ctx, "/v2/account", sousCle, &c); err != nil {
+	if err = g.read(ctx, "/v2/account", subtoken, &c); err != nil {
 		return
 	}
-	// Une réponse incomplète n'est pas une preuve de départ de la guilde.
-	if c.ID == "" || c.Nom == "" || c.Guildes == nil {
+	// An incomplete answer is not a proof of having left the guild.
+	if c.ID == "" || c.Name == "" || c.Guilds == nil {
 		return c, fmt.Errorf("%w : compte incomplet", errGW2)
 	}
 	c.ID = strings.ToUpper(c.ID)

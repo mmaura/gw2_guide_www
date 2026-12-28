@@ -82,7 +82,7 @@ func (b *bancComptes) login(email, password string) (int, string) {
 	return code, token
 }
 
-const accountRow = "SELECT concat_ws(' ', email, password_hash, vault, initial_password) FROM accounts WHERE gw2_id = $1"
+const accountState = "SELECT concat_ws(' ', email, password_hash, vault, initial_password) FROM accounts WHERE gw2_id = $1"
 
 func TestInitialAccount(t *testing.T) {
 	b := mountInitial(t)
@@ -127,14 +127,14 @@ func TestInitialAccount(t *testing.T) {
 	_, site = b.login(firstMail, third)
 	change(site, third, "chosen password")
 	b.attendu("vault", b.demander("PUT", "/api/vault", site, map[string]string{"vault": coffreA}), 200)
-	before := b.scan(accountRow, "ID-1")
+	before := b.scan(accountState, "ID-1")
 	b.gw2.panne = 0
 	for _, email := range []string{firstMail, "another@exemple.test"} { // found by address, then by GW2 account
 		password, log := b.start(email, b.initialSubtoken("ID-1", "First.1234", nil, guilde))
 		b.attendu("chosen password : "+email, password, "")
 		b.attendu("log : "+email, strings.Contains(log, "left unchanged"), true)
 	}
-	b.attendu("account unchanged", b.scan(accountRow, "ID-1"), before)
+	b.attendu("account unchanged", b.scan(accountState, "ID-1"), before)
 	b.attendu("session kept", b.demander("GET", "/api/account", site, nil), 200)
 	for _, old := range []string{first, second, third} {
 		code, _ = b.login(firstMail, old)
@@ -178,7 +178,7 @@ func TestInitialPasswordCleared(t *testing.T) {
 		},
 	} {
 		leave()
-		b.attendu("after leaving", b.scan(accountRow, "ID-1"), "f")
+		b.attendu("after leaving", b.scan(accountState, "ID-1"), "f")
 	}
 
 	// A mistyped address is corrected as long as the password is initial.
@@ -236,17 +236,17 @@ func TestInitialAccountRefused(t *testing.T) {
 	// Address of another account, itself still initial or not.
 	b.start(firstMail, good())
 	b.joueur("ID-2", "Two.2222", "two@exemple.test")
-	before := b.scan(accountRow, "ID-2")
+	before := b.scan(accountState, "ID-2")
 	password, _ := b.start("two@exemple.test", good())
 	b.attendu("address of another account", password, "")
-	b.attendu("other account unchanged", b.scan(accountRow, "ID-2"), before)
+	b.attendu("other account unchanged", b.scan(accountState, "ID-2"), before)
 
 	// Without settings, nothing happens, even with a password still initial.
-	before = b.scan(accountRow, "ID-1")
+	before = b.scan(accountState, "ID-1")
 	api.config.InitialAccount = nil
 	b.journal.Reset()
 	api.ensureInitialAccount(b.Context())
-	b.attendu("inactive", b.scan(accountRow, "ID-1")+b.journal.String(), before)
+	b.attendu("inactive", b.scan(accountState, "ID-1")+b.journal.String(), before)
 }
 
 func TestInitialAccountFile(t *testing.T) {

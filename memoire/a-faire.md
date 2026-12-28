@@ -54,7 +54,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 - **But** : cacher les historiques sans compte actif, les rendre au retour d'un membre.
 - **Dépend de** : lots 2, 3, 5 et 26 ; réponse du responsable : conservation par guilde ou, recommandé, par compte actif. La suite est écrite **par guilde** : à adapter à la réponse, ici et aux lots 8 et 9.
 - **Lire** : [compte-utilisateur.md](compte-utilisateur.md), « Conservation des historiques ».
-- **Fichiers** : `serveur/base.go:36` (migrations), `serveur/acces.go:164` (`enregistrerGuildes`, preuve et départ), `serveur/profil.go:123` (`detacher`, aussi appelé à la suppression) et `:381` (`confirmer`, le compte devient vérifié), les trois routes de combats.
+- **Fichiers** : `serveur/database.go:36` (migrations), `serveur/access.go:164` (`saveGuilds`, preuve et départ), `serveur/profile.go:123` (`detachAccount`, aussi appelé à la suppression) et `:381` (`confirmer`, le compte devient vérifié), les trois routes de combats.
 - **Proposé** : garder une date d'archivage par guilde, et par compte pour les logs sans guilde. Chaque preuve d'un compte vérifié, et chaque départ, suppression ou détachement d'un compte encore actif, la met à 30 jours plus tard. Date passée : archivé ; 90 jours après : à supprimer. Aucune tâche périodique pour archiver ni restaurer. À la migration : 30 jours à partir de ce jour.
 - **Attention** : un départ efface `account_guilds` : lire les guildes perdues avant. Un PC peut encore envoyer pour une guilde devenue inactive. Un ancien log sans ligne dans `uploads` n'a ni guilde ni compte : lui donner aussi une échéance.
 - **Réponse** : combat archivé, 410 avec le code `archive`, sans autre donnée.
@@ -93,7 +93,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 - **But** : un joueur se fait remplacer par « anon », sans approbation.
 - **Dépend de** : lots 3 et 5. À faire avant la mise en ligne : recommandé d'autant plus que l'inscription est ouverte à tous.
 - **Lire** : [compte-utilisateur.md](compte-utilisateur.md), « Masquage d'un joueur ».
-- **Fichiers** : `serveur/base.go:36` (migration : demandes de masquage), `serveur/comptes.go:69` (`prouver`), `serveur/debit.go:74` et `:84` (débit, `adresseClient` : l'IP du demandeur, pas celle du proxy, jamais enregistrée avec la demande), la fonction de masquage du lot 2, `serveur/details.go:104` (nom des acteurs de la carte).
+- **Fichiers** : `serveur/database.go:36` (migration : demandes de masquage), `serveur/accounts.go:69` (`proveAccount`), `serveur/rate_limit.go:74` et `:84` (débit, `clientAddress` : l'IP du demandeur, pas celle du proxy, jamais enregistrée avec la demande), la fonction de masquage du lot 2, `serveur/details.go:104` (nom des acteurs de la carte).
 - **Route proposée** : `POST /api/masquages`, sans session, avec `{challenge, subtoken}`. Aucune condition de guilde. Ne pas créer de compte. Compte vérifié existant : refus avec un code d'erreur propre, sans rien modifier ; contrôle dans la même transaction que la demande.
 - **Noms à effacer, en base** (`serveur/base.go`) : `players.account_name` et `players.character_name` (`:88-89`), clés de `logs.represented_guilds` (`:150`), `uploads.account_name` (`:154`), `accounts.name` et `accounts.gw2_id` (`:40-41`), gardés par la ligne non vérifiée d'un compte supprimé.
 - **Noms à effacer, en fichiers** : log d'origine (`logs/`, `serveur/base.go:262`, écrit par `serveur/api.go:266`) et JSON d'Elite Insights (`json/`, `serveur/base.go:264`, écrit par `serveur/file.go:188`). Copies de travail dans `tmp/` : `serveur/api.go:225`, `serveur/file.go:221`, nettoyées par `serveur/file.go:60`.
@@ -133,7 +133,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 
 ## Lot 16. Code existant en anglais
 
-**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). 16a à 16g sont terminés. 16h à 16q se font par des tâches cloud planifiées, de jour comme de nuit ; 16r à 16t se font en local, avec le responsable.
+**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). 16a à 16h sont terminés. 16i à 16q se font par des tâches cloud planifiées, de jour comme de nuit ; 16r à 16t se font en local, avec le responsable.
 
 **Autorisation du responsable** (26 décembre 2026, inscrite dans `AGENTS.md`) : ces tâches cloud, et elles seules, peuvent faire des commits et les pousser sur la seule branche `lot-16-anglais`. Jamais sur `main` ni `dev`, sans fusion ni push forcé. Il relit avant toute fusion. Protection faite sur GitHub : suppression et push forcé interdits sur `main` et `dev`.
 
@@ -196,18 +196,10 @@ cargo test --locked
 
 **Contrôlable en local seulement** (lot 16t) : vrais logs et Elite Insights (`serveur/bout-en-bout.sh`), migration d'une copie de la vraie base, captures d'écran (Chrome refuse en principe de démarrer en `root` sans option que `scripts/captures.mjs` ne passe pas), programme Windows sous Wine, association d'un vrai PC, vraie clé API, vrais mails.
 
-### Lot 16h. Serveur : comptes et mails
-
-- **But** : même travail pour les comptes, le profil et les mails.
-- **Dépend de** : lot 16g.
-- **Fichiers** (environ 1 200 lignes) : `serveur/comptes.go`, `profil.go`, `preuve.go`, `courriel.go`, `initial_account.go` (déjà en anglais, sauf les noms qu'il emploie). Tests : seulement ce qu'il faut pour compiler.
-- **Attention** : texte des mails inchangé.
-- **Fini quand** : S et `N 16h` passent.
-
 ### Lot 16i. Serveur : combats, Elite Insights, journaux
 
 - **But** : reste du serveur en anglais ; messages et champs des journaux (`slog`) en anglais dans tout `serveur/`.
-- **Dépend de** : lot 16h.
+- **Dépend de** : lot 16h (terminé).
 - **Fichiers** (environ 1 400 lignes) : `serveur/combats.go`, `details.go`, `resume.go`, `classement.go`, `file.go`, `evtc/` ; appels `slog` de tous les fichiers, et causes d'erreur internes qu'ils écrivent ; textes cherchés dans le journal par `bout-en-bout.sh`. Tests : seulement ce qu'il faut pour compiler.
 - **Attention** : ni adresse mail, ni nom, ni jeton dans un journal, comme aujourd'hui.
 - **Fini quand** : S et `N 16i` passent ; aucun message français dans un appel `slog`.
@@ -363,7 +355,7 @@ Règles communes : textes français inchangés, sauf une phrase assemblée par m
 - **But** : mails dans la langue du destinataire.
 - **Dépend de** : lot 17f.
 - **Lire aussi** : [compte-utilisateur.md](compte-utilisateur.md), « API ».
-- **Fichiers** : `serveur/courriel.go`, `profil.go`, `comptes.go`, `base.go` (une migration : colonne `language`, `fr` par défaut), catalogues du serveur et leur test, `serveur/profil_test.go` ; côté site, langue envoyée à la création et réglage dans le profil (`src/lib/historique.js`, `src/pages/compte/index.astro`) ; `serveur/LISEZMOI.md`.
+- **Fichiers** : `serveur/mail.go`, `profile.go`, `accounts.go`, `database.go` (une migration : colonne `language`, `fr` par défaut), catalogues du serveur et leur test, `serveur/profil_test.go` ; côté site, langue envoyée à la création et réglage dans le profil (`src/lib/historique.js`, `src/pages/compte/index.astro`) ; `serveur/LISEZMOI.md`.
 - **Attention** : une langue inconnue est refusée à l'enregistrement. La langue employée ne doit pas révéler à l'auteur d'une demande qu'une adresse est connue. Lien : `/compte/#lien=` ou `/en/account/#link=`.
 - **Fini quand** : tests des trois mails dans les deux langues, d'un compte anglais demandé depuis la page française, d'un ancien compte (français) et du changement de langue ; mails lus dans Mailpit.
 

@@ -63,7 +63,7 @@ func (a *API) prepareInitialAccount(ctx context.Context, wanted InitialAccount) 
 	if !onlyLocalOrigins(a.config.Origins) {
 		return "", errors.New("ALLOWED_ORIGINS is not limited to this computer")
 	}
-	email, ok := normaliser(wanted.Email)
+	email, ok := normalizeEmail(wanted.Email)
 	if !ok {
 		return "", errors.New("invalid mail address")
 	}
@@ -88,12 +88,12 @@ func (a *API) prepareInitialAccount(ctx context.Context, wanted InitialAccount) 
 	if err != nil {
 		return "", err
 	}
-	hash, err := a.proofs.empreindre(ctx, proof)
+	hash, err := a.proofs.hashProof(ctx, proof)
 	if err != nil {
 		return "", err
 	}
 	err = pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
-		c, err := verrouiller(ctx, tx, id)
+		c, err := lockAccount(ctx, tx, id)
 		if err != nil {
 			return err
 		}
@@ -101,17 +101,17 @@ func (a *API) prepareInitialAccount(ctx context.Context, wanted InitialAccount) 
 		if err := tx.QueryRow(ctx, "SELECT initial_password FROM accounts WHERE id = $1", id).Scan(&initial); err != nil {
 			return err
 		}
-		if c.Preuve != nil && !initial {
+		if c.PasswordHash != nil && !initial {
 			password = ""
 			return nil
 		}
 		if err := a.refuseBlocked(ctx, tx, c.GW2ID); err != nil {
 			return err
 		}
-		if c.Preuve == nil && !proven {
+		if c.PasswordHash == nil && !proven {
 			return errNotVerified
 		}
-		// Same lock as confirmer, for the same reason.
+		// Same lock as confirmEmailLink, for the same reason.
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1, hashtext($2))", emailsLock, email); err != nil {
 			return err
 		}
@@ -120,7 +120,7 @@ func (a *API) prepareInitialAccount(ctx context.Context, wanted InitialAccount) 
 			return err
 		}
 		if taken {
-			return errCourrielPris
+			return errEmailTaken
 		}
 		// As for a reset: the previous password opened the vault and the sessions.
 		if _, err := tx.Exec(ctx, "UPDATE accounts SET email = $2, password_hash = $3, vault = NULL, initial_password = true WHERE id = $1", id, email, hash); err != nil {
@@ -129,7 +129,7 @@ func (a *API) prepareInitialAccount(ctx context.Context, wanted InitialAccount) 
 		if _, err := tx.Exec(ctx, "DELETE FROM email_links WHERE account_id = $1", id); err != nil {
 			return err
 		}
-		return fermerSessions(ctx, tx, id, 0)
+		return closeSessions(ctx, tx, id, 0)
 	})
 	if err != nil {
 		return "", err
@@ -156,7 +156,7 @@ func (a *API) proveInitialAccount(ctx context.Context, subtoken string) (int64, 
 		return 0, err
 	}
 	id, err := a.registerUnverified(ctx, g)
-	if errors.Is(err, errDejaVerifie) {
+	if errors.Is(err, errAlreadyVerified) {
 		err = nil
 	}
 	return id, err
@@ -172,7 +172,7 @@ func onlyLocalOrigins(origins []string) bool {
 	return len(origins) > 0
 }
 
-// passwordProof is the computation of « deriver » in src/lib/chiffrement.js, for
+// passwordProof is the computation of "deriver" in src/lib/chiffrement.js, for
 // a normalized address and an ASCII password. testdata/password-proof.json,
 // checked by the tests of both sides, keeps them identical.
 func passwordProof(email, password string) ([]byte, error) {

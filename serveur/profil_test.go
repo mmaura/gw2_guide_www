@@ -57,8 +57,8 @@ func nouveauFauxSMTP(t *testing.T) (*fauxSMTP, SMTPConfig) {
 			go f.serve(c)
 		}
 	}()
-	return f, SMTPConfig{Site: "https://site.example", Hote: "127.0.0.1", Port: ecoute.Addr().(*net.TCPAddr).Port,
-		Utilisateur: "robot", MDP: "secret-smtp", Expediteur: &mail.Address{Name: "Portail", Address: "robot@site.example"}, racines: racines}
+	return f, SMTPConfig{Site: "https://site.example", Host: "127.0.0.1", Port: ecoute.Addr().(*net.TCPAddr).Port,
+		User: "robot", Password: "secret-smtp", Sender: &mail.Address{Name: "Portail", Address: "robot@site.example"}, roots: racines}
 }
 
 func (f *fauxSMTP) serve(c net.Conn) {
@@ -378,7 +378,7 @@ func TestMotDePasse(t *testing.T) {
 	_, texte, lien := b.dernier("un@exemple.test")
 	b.attendu("mail d'oubli", strings.Contains(texte, "1 heure"), true)
 	_, v = b.poster("/api/email-links/preview", "", map[string]string{"token": lien})
-	b.attendu("but", v["purpose"], reinitialisation)
+	b.attendu("but", v["purpose"], passwordResetPurpose)
 	code, v = b.poster("/api/email-links/confirm", "", map[string]string{"token": lien, "password_proof": preuveDe("encore")})
 	b.attendu("réinitialisation", code, 201)
 	b.attendu("ancienne session", b.demander("GET", "/api/account", site, nil), "401 invalid_token")
@@ -862,7 +862,7 @@ func TestPannesDeMail(t *testing.T) {
 	b.request("id-1", "Un.1111", "un@exemple.test", guilde)
 	b.interne().mailer.Wait()
 	s := b.journal.String()
-	b.attendu("échecs journalisés", strings.Contains(s, "envoi : code 550") && strings.Contains(s, "STARTTLS : code 502"), true)
+	b.attendu("échecs journalisés", strings.Contains(s, "send: code 550") && strings.Contains(s, "STARTTLS: code 502"), true)
 	b.attendu("adresse absente du journal", strings.Contains(s, "exemple.test"), false)
 	b.attendu("sans TLS, aucun mail", b.smtp.nombre("un@exemple.test"), 0)
 
@@ -902,7 +902,7 @@ func TestConfigSMTP(t *testing.T) {
 			t.Errorf("site : %s", c.Site)
 		}
 	}
-	if !adresseLocale(&net.TCPAddr{IP: net.IPv4(10, 1, 2, 3), Port: 25}) || adresseLocale(&net.TCPAddr{IP: net.IPv4(203, 0, 113, 1), Port: 25}) {
+	if !isLocalAddress(&net.TCPAddr{IP: net.IPv4(10, 1, 2, 3), Port: 25}) || isLocalAddress(&net.TCPAddr{IP: net.IPv4(203, 0, 113, 1), Port: 25}) {
 		t.Error("adresse locale mal reconnue")
 	}
 }
@@ -1007,10 +1007,10 @@ func TestMigrationDepuisV2(t *testing.T) {
 
 func TestPreuves(t *testing.T) {
 	p, ctx := newProofHasher(), context.Background()
-	bonne, _ := lirePreuve(preuveDe("a"))
-	autre, _ := lirePreuve(preuveDe("b"))
-	e, err := p.empreindre(ctx, bonne)
-	e2, _ := p.empreindre(ctx, bonne)
+	bonne, _ := decodeProof(preuveDe("a"))
+	autre, _ := decodeProof(preuveDe("b"))
+	e, err := p.hashProof(ctx, bonne)
+	e2, _ := p.hashProof(ctx, bonne)
 	if err != nil || e == e2 {
 		t.Error("sel non aléatoire")
 	}
@@ -1019,24 +1019,24 @@ func TestPreuves(t *testing.T) {
 		connue string
 		voulu  bool
 	}{"bonne": {bonne, e, true}, "mauvaise": {autre, e, false}, "adresse inconnue": {bonne, "", false}} {
-		if ok, err := p.verifier(ctx, cas.preuve, cas.connue); ok != cas.voulu || err != nil {
+		if ok, err := p.check(ctx, cas.preuve, cas.connue); ok != cas.voulu || err != nil {
 			t.Errorf("%s : %v %v", quoi, ok, err)
 		}
 	}
-	if _, err := p.verifier(ctx, bonne, "abc"); err == nil {
+	if _, err := p.check(ctx, bonne, "abc"); err == nil {
 		t.Error("empreinte illisible acceptée")
 	}
 	// Places prises : la demande abandonnée n'attend pas sans fin.
-	for range calculsSimultanes {
+	for range concurrentHashes {
 		p.places <- struct{}{}
 	}
 	court, annuler := context.WithTimeout(ctx, 20*time.Millisecond)
 	defer annuler()
-	if _, err := p.verifier(court, bonne, e); err == nil {
+	if _, err := p.check(court, bonne, e); err == nil {
 		t.Error("calcul lancé sans place libre")
 	}
 	for _, faux := range []string{"", "AAAA", preuveDe("a") + "=", preuveDe("a")[:42]} {
-		if _, ok := lirePreuve(faux); ok {
+		if _, ok := decodeProof(faux); ok {
 			t.Errorf("preuve acceptée : %q", faux)
 		}
 	}

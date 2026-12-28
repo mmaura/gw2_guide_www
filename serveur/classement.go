@@ -82,7 +82,7 @@ func (a *API) assign(w http.ResponseWriter, r *http.Request) {
 		Logs   []int64 `json:"logs"`
 		Guilde string  `json:"guild_id"`
 	}
-	if !lireJSON(w, r, &q) {
+	if !readJSON(w, r, &q) {
 		return
 	}
 	slices.Sort(q.Logs)
@@ -94,7 +94,7 @@ func (a *API) assign(w http.ResponseWriter, r *http.Request) {
 	ctx, j := r.Context(), tokenFrom(r)
 	// Le compte est verrouillé : ni un second choix, ni un départ de guilde ne
 	// passent entre le contrôle et l'écriture.
-	err := a.avecCompte(ctx, j, func(tx pgx.Tx, c compte) error {
+	err := a.withAccount(ctx, j, func(tx pgx.Tx, c accountRow) error {
 		if _, err := a.readableGuilds(ctx, tx, j); err != nil {
 			return err
 		}

@@ -70,14 +70,14 @@ func (a *API) checkStorage() error {
 // lockSender locks the account of an upload, then checks it again: it may have
 // been deleted or blocked while the body was being read.
 func (a *API) lockSender(ctx context.Context, tx pgx.Tx, j Token) error {
-	c, err := verrouiller(ctx, tx, *j.Account)
+	c, err := lockAccount(ctx, tx, *j.Account)
 	if err != nil {
 		return err
 	}
 	if err := a.refuseBlocked(ctx, tx, c.GW2ID); err != nil {
 		return err
 	}
-	if c.Preuve == nil {
+	if c.PasswordHash == nil {
 		return errNotVerified
 	}
 	return nil

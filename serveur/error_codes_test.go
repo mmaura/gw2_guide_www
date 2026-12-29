@@ -58,7 +58,7 @@ var errorCodes = map[string]string{
 }
 
 // checkError verifies an answer of the API; every test request goes through it.
-func (b *banc) checkError(what string, status int, v map[string]any) {
+func (b *bench) checkError(what string, status int, v map[string]any) {
 	b.Helper()
 	if status < 400 {
 		return
@@ -157,26 +157,26 @@ func TestEveryErrorHasAListedCode(t *testing.T) {
 }
 
 func TestTechnicalErrorCodes(t *testing.T) {
-	b := monter(t, nil)
+	b := mount(t, nil)
 	get := func(path string) string {
-		status, v := b.appel("GET", path, b.jeton, nil)
+		status, v := b.call("GET", path, b.token, nil)
 		return fmt.Sprint(status, " ", v["code"])
 	}
-	b.attendu("unknown log", get("/api/logs/999"), "404 log_not_found")
+	b.expect("unknown log", get("/api/logs/999"), "404 log_not_found")
 	for _, q := range []string{"page=x", "page=0", "boss=x", "result=x", "from=x", "boss=1" + strings.Repeat("&boss=1", 20)} {
-		b.attendu(q, get("/api/fights?"+q), "400 invalid_parameter")
+		b.expect(q, get("/api/fights?"+q), "400 invalid_parameter")
 	}
 	for body, wanted := range map[string]string{"text": "422 invalid_log", strings.Repeat("x", 1<<20+1): "413 log_too_large"} {
-		status, v := b.appel("POST", "/api/logs", b.jeton, []byte(body))
-		b.attendu("refused log", fmt.Sprint(status, " ", v["code"]), wanted)
+		status, v := b.call("POST", "/api/logs", b.token, []byte(body))
+		b.expect("refused log", fmt.Sprint(status, " ", v["code"]), wanted)
 	}
 	r := httptest.NewRequest("POST", "/api/logs", iotest.ErrReader(errors.New("cut")))
-	r.Header.Set("Authorization", "Bearer "+b.jeton)
+	r.Header.Set("Authorization", "Bearer "+b.token)
 	w := httptest.NewRecorder()
 	b.api.ServeHTTP(w, r)
-	b.attendu("interrupted upload", w.Code, http.StatusBadRequest)
-	b.attendu("its code", strings.Contains(w.Body.String(), `"code":"upload_interrupted"`), true)
-	b.base.Close()
-	b.attendu("health without database", get("/api/health"), "503 database_unavailable")
-	b.attendu("request without database", get("/api/fights"), "500 internal_error")
+	b.expect("interrupted upload", w.Code, http.StatusBadRequest)
+	b.expect("its code", strings.Contains(w.Body.String(), `"code":"upload_interrupted"`), true)
+	b.db.Close()
+	b.expect("health without database", get("/api/health"), "503 database_unavailable")
+	b.expect("request without database", get("/api/fights"), "500 internal_error")
 }

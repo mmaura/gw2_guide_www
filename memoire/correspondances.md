@@ -1903,6 +1903,26 @@ Un nom interne se traduit mot à mot, dans l'ordre anglais : `nouveauFacteur` �
 | `vus` | `seen` |
 | `zoomer` | `zoom` |
 
+Choisis au lot 16j, hors contrôle (tests du serveur) :
+
+| Ancien | Nouveau | Précision |
+|---|---|---|
+| `banc`, `bancComptes` | `bench`, `accountBench` | bancs de test |
+| `monter`, `monterComptes` | `mount`, `mountAccounts` |  |
+| `appel`, `attendu`, `poster` | `call`, `expect`, `post` |  |
+| `demander` | `callStatus` | méthode ; les fonctions locales : `newCode`, `requestLink` |
+| `envoyer`, `envoi` | `send`, `checkUpload` | `upload` est déjà pris dans `safeguards_test.go` |
+| `vider`, `etat`, `interne` | `drain`, `logState`, `internalAPI` |  |
+| `journal` | `logOutput` | tampon des journaux du test |
+| `sousCle`, `joueur`, `membre` | `subtoken`, `player`, `member` |  |
+| `dernier`, `nombre`, `aClasser` | `lastMail`, `mailCount`, `unassigned` |  |
+| `fauxEI`, `fausseGW2`, `fauxSMTP` | `fakeEI`, `fakeGW2`, `fakeSMTP` |  |
+| `baseVide`, `combatEI`, `jour` | `emptyDatabase`, `fightEI`, `dayFight` |  |
+| `guilde`, `guildeC`, `ailleurs`, `zero` | `guildA`, `guildC`, `elsewhere`, `zeroGuild` |  |
+| `preuveDe`, `coffreA` | `proofOf`, `vaultA` |  |
+
+Les mots qui choisissent la panne du faux Elite Insights (`REFUS`, `PANNE`, `MUET`, `LENT`) et les données de test françaises sont des valeurs, gardées.
+
 ## Noms gardés
 
 Champs, colonnes et codes déjà anglais, noms d'Elite Insights et de l'API GW2, et ce qui ne doit jamais changer. Constantes de chiffrement, volumes, secrets et utilisateur PostgreSQL `historique` : règle « Ne jamais renommer » de [a-faire.md](a-faire.md).
@@ -2035,11 +2055,7 @@ Lots séparés par des espaces.
 | `resultat` | `tests/combats.test.mjs` | 16e | paramètre de l'adresse `/historique/`, qui reste en français |
 | `duree_ms` | `serveur/file.go` | 16f | champ d'une ligne de journal, pas une colonne ; traduit avec les journaux (16i) |
 | `Sel` | `serveur/error_codes_test.go` | 16g | champ de `go/ast`, pas « sel » |
-| `monter` | `serveur/error_codes_test.go` | 16g | assistant de test déclaré dans `serveur_test.go`, renommé au 16j |
-| `appel` | `serveur/error_codes_test.go` | 16g | assistant de test déclaré dans `serveur_test.go`, renommé au 16j |
-| `attendu` | `serveur/error_codes_test.go` | 16g | assistant de test déclaré dans `serveur_test.go`, renommé au 16j |
-| `jeton` | `serveur/error_codes_test.go` | 16g | champ du banc de test déclaré dans `serveur_test.go`, renommé au 16j |
-| `*` | `serveur/profil_test.go#TestMigrationDepuisV1` `serveur/profil_test.go#TestMigrationDepuisV2` `serveur/profil_test.go#TestMigrationFromV4` `serveur/profil_test.go#TestMigrationFromV6` `serveur/profil_test.go#TestMigrationFromV7` `serveur/profil_test.go#TestMigrationFromV8` | 16c 16d 16e 16f | bases anciennes écrites avec les anciens noms ; ce que ces tests lisent **après** migration change, et seul le contrôle S le voit |
+| `*` | `serveur/profil_test.go#TestMigrationFromV1` `serveur/profil_test.go#TestMigrationFromV2` `serveur/profil_test.go#TestMigrationFromV4` `serveur/profil_test.go#TestMigrationFromV6` `serveur/profil_test.go#TestMigrationFromV7` `serveur/profil_test.go#TestMigrationFromV8` | 16c 16d 16e 16f | bases anciennes écrites avec les anciens noms ; ce que ces tests lisent **après** migration change, et seul le contrôle S le voit |
 | `*` | `gw2_arcdps_loader/src/tests.rs#reprise_de_gw2_surveillance` | 16o 16p 16q | ancien programme, jusqu'au retrait de sa reprise |
 
 `fichier#fonction`, avec le nom `*`, cache au contrôle une fonction de test entière, pour tous les lots.

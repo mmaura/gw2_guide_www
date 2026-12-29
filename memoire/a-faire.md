@@ -133,7 +133,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 
 ## Lot 16. Code existant en anglais
 
-**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). 16a à 16i sont terminés. 16j à 16q se font par des tâches cloud planifiées, de jour comme de nuit ; 16r à 16t se font en local, avec le responsable.
+**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). 16a à 16j sont terminés. 16k à 16q se font par des tâches cloud planifiées, de jour comme de nuit ; 16r à 16t se font en local, avec le responsable.
 
 **Autorisation du responsable** (26 décembre 2026, inscrite dans `AGENTS.md`) : ces tâches cloud, et elles seules, peuvent faire des commits et les pousser sur la seule branche `lot-16-anglais`. Jamais sur `main` ni `dev`, sans fusion ni push forcé. Il relit avant toute fusion. Protection faite sur GitHub : suppression et push forcé interdits sur `main` et `dev`.
 
@@ -176,7 +176,7 @@ docker run --rm --network container:pg-tests -v "$PWD/serveur:/src:ro" -w /src \
 docker rm -f pg-tests
 ```
 
-Au premier essai, `TestClassement` s'est bloqué : une transaction demandait une deuxième connexion à un pool de 4. Corrigé, et vérifié en local et dans le cloud. Les tests tournent maintenant avec un pool de 1 (4 pour les demandes simultanées), quelle que soit la machine : un tel blocage échoue en 20 s, et toute la suite s'arrête à 3 minutes.
+Au premier essai, `TestClassement` (devenu `TestAssignment`) s'est bloqué : une transaction demandait une deuxième connexion à un pool de 4. Corrigé, et vérifié en local et dans le cloud. Les tests tournent maintenant avec un pool de 1 (4 pour les demandes simultanées), quelle que soit la machine : un tel blocage échoue en 20 s, et toute la suite s'arrête à 3 minutes.
 
 **W, site.** `npm ci`, `npm test`, puis `GUIDES_DIR=<clone de gw2_guides> PUBLIC_API=http://127.0.0.1:8787 npm run build`. Node 22.23.4 au moins. Pas besoin de l'API GW2. Vérifié dans le cloud : 60 tests et génération réussis, moins de 30 s en tout.
 
@@ -195,14 +195,6 @@ cargo test --locked
 **N, noms.** `node scripts/check-names.mjs <lot>`, écrit au lot 16a : aucun ancien nom de ce lot ne reste, hors exceptions de la table. À partir de 16g, il signale aussi, dans les fichiers du lot, les noms internes contenant un mot français de la table, et les commentaires et journaux qui semblent français (accents, mots courants). Un faux signalement : ajouter une exception à la table, avec sa raison, plutôt que renommer à tort. C'est un repérage, pas une preuve : l'agent relit le reste. Vérifié dans le cloud : le script marche.
 
 **Contrôlable en local seulement** (lot 16t) : vrais logs et Elite Insights (`serveur/bout-en-bout.sh`), migration d'une copie de la vraie base, captures d'écran (Chrome refuse en principe de démarrer en `root` sans option que `scripts/captures.mjs` ne passe pas), programme Windows sous Wine, association d'un vrai PC, vraie clé API, vrais mails.
-
-### Lot 16j. Serveur : tests
-
-- **But** : fichiers, fonctions, commentaires et libellés des tests en anglais.
-- **Dépend de** : lot 16i (terminé).
-- **Fichiers** (environ 2 100 lignes) : `serveur/comptes_test.go`, `profil_test.go`, `serveur_test.go`, `details_test.go`, `initial_account_test.go`. Aucun autre fichier.
-- **Attention** : ne changer ni une valeur attendue, ni un cas. Les anciens noms écrits par les tests de migration restent.
-- **Fini quand** : S et `N 16j` passent, avec le même nombre de tests et de sous-tests qu'avant (`go test -v`).
 
 ### Lot 16k. Site : modules du compte et de la session
 
@@ -347,7 +339,7 @@ Règles communes : textes français inchangés, sauf une phrase assemblée par m
 - **But** : mails dans la langue du destinataire.
 - **Dépend de** : lot 17f.
 - **Lire aussi** : [compte-utilisateur.md](compte-utilisateur.md), « API ».
-- **Fichiers** : `serveur/mail.go`, `profile.go`, `accounts.go`, `database.go` (une migration : colonne `language`, `fr` par défaut), catalogues du serveur et leur test, `serveur/profil_test.go` ; côté site, langue envoyée à la création et réglage dans le profil (`src/lib/historique.js`, `src/pages/compte/index.astro`) ; `serveur/LISEZMOI.md`.
+- **Fichiers** : `serveur/mail.go`, `profile.go`, `accounts.go`, `database.go` (une migration : colonne `language`, `fr` par défaut), catalogues du serveur et leur test, `serveur/profile_test.go` ; côté site, langue envoyée à la création et réglage dans le profil (`src/lib/historique.js`, `src/pages/compte/index.astro`) ; `serveur/LISEZMOI.md`.
 - **Attention** : une langue inconnue est refusée à l'enregistrement. La langue employée ne doit pas révéler à l'auteur d'une demande qu'une adresse est connue. Lien : `/compte/#lien=` ou `/en/account/#link=`.
 - **Fini quand** : tests des trois mails dans les deux langues, d'un compte anglais demandé depuis la page française, d'un ancien compte (français) et du changement de langue ; mails lus dans Mailpit.
 

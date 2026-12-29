@@ -19,7 +19,7 @@ sh serveur/local.sh arreter
 sh serveur/bout-en-bout.sh <log.zevtc>...  # contrôle l'image avec de vrais logs (curl, jq)
 ```
 
-Contrôler le détail des combats sur de vraies conversions : `TestDetailsReels` compare les tranches aux totaux d'Elite Insights, si `DETAILS_JSON` désigne des fichiers `.json.gz`.
+Contrôler le détail des combats sur de vraies conversions : `TestRealDetails` compare les tranches aux totaux d'Elite Insights, si `DETAILS_JSON` désigne des fichiers `.json.gz`.
 
 Les logs et les JSON sont dans `serveur/donnees/`, la base dans le volume podman `gw2-historique-bd`. PostgreSQL n'a aucun port ouvert ; son mot de passe, tiré au hasard au premier lancement, est dans les secrets de podman.
 

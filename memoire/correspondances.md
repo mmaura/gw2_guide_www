@@ -1025,6 +1025,15 @@ Noms dont la traduction mot à mot tromperait ou se heurterait à une autre. Les
 | `marques` | `marks` | 16l |  |  |
 | `ecrireCourt` | `formatShort` | 16l |  |  |
 | `ecrireNombre` | `formatNumber` | 16l |  |  |
+| `rangerBoons` | `sortBoons` | 16l |  |  |
+| `temps` | `formatTime` | 16l |  |  |
+| `tranche` | `stepIndex` | 16l |  |  |
+| `bornes` | `stepBounds` | 16l |  |  |
+| `milieu` | `stepMiddle` | 16l |  |  |
+| `vignette` | `cardImage` | 16l |  |  |
+| `vignetteDe` | `cardImageOf` | 16l |  |  |
+| `plan` | `mapView` | 16l |  |  |
+| `lieu` | `place` | 16l |  |  |
 | `Etape` | `Step` | 16o |  |  |
 | `Etat` | `Settings` | 16o |  |  |
 | `Interne` | `Shared` | 16o |  |  |
@@ -2085,6 +2094,15 @@ Lots séparés par des espaces.
 | `jeton` | `src/lib/compte.js` `tests/session.test.mjs` | 16k | champ de l'ancienne session du navigateur, relu puis réécrit ; test de cette reprise |
 | `compte` | `src/lib/compte.js` `tests/session.test.mjs` | 16k | champ de l'ancienne session du navigateur, relu puis réécrit ; test de cette reprise |
 | `compte_id` | `src/lib/compte.js` `tests/session.test.mjs` | 16k | champ de l'ancienne session du navigateur, relu puis réécrit ; test de cette reprise |
+| `nom` | `src/lib/guide-data.js` `src/lib/guides.js` | 16l | champ des succès de `donnees.json` (`gw2_guides`) ; les lignes de tableau ont la même forme |
+| `nom_en` | `src/lib/guide-data.js` `src/lib/guides.js` | 16l | champ de `donnees.json` (`gw2_guides`) |
+| `succes` | `src/lib/guide-data.js` `scripts/maitrises.mjs` | 16l | champ de `donnees.json` (`gw2_guides`) |
+| `verifie_le` | `src/lib/guide-data.js` | 16l | champ de `donnees.json` (`gw2_guides`) |
+| `dataSucces` | `src/lib/guide-data.js` | 16l | attribut `data-succes`, renommé au lot 16m |
+| `lecture` | `src/lib/fight-view.js` | 16l | attribut `data-lecture`, renommé au lot 16m |
+| `etat` | `src/lib/fight-view.js` | 16l | attribut `data-etat`, renommé au lot 16m |
+| `touches` | `src/lib/fight-view.js` | 16l | événements tactiles du navigateur (`TouchEvent.touches`) |
+| `combat` | `tests/combats.test.mjs` | 16l | paramètre de l'adresse `/historique/`, qui reste en français |
 
 `fichier#fonction`, avec le nom `*`, cache au contrôle une fonction de test entière, pour tous les lots.
 

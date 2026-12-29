@@ -33,7 +33,7 @@ Astro 7, site statique. Commandes :
 | `npm run dev` | prévisualisation, `http://localhost:4321` |
 | `GUIDES_DIR=../gw2_guides npm run dev` | prévisualisation d'une copie locale des guides |
 | `npm run verifier-succes` | compare les succès des `donnees.json` à l'API officielle, hors génération |
-| `npm run maitrises` | met à jour `src/data/maitrises.json` depuis l'API, hors génération |
+| `npm run maitrises` | met à jour `src/data/masteries.json` depuis l'API, hors génération |
 | `npm test` | teste les modules de compte, de session, de chiffrement et de rendu des combats |
 | `PUBLIC_API=/ npm run build` | génère le site avec l'historique et les comptes ouverts, API à la même adresse que la page ; `https://…` : API ailleurs ; sans la variable, historique « à venir » |
 | `podman build -t gw2-site .` | image du site, guides compris, avec `PUBLIC_API=/` |

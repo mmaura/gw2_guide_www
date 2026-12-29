@@ -2,5 +2,5 @@
 // Image réduite de la source. Décorative (alt vide) sauf indication contraire.
 const { image, tailles, alt = "", prioritaire = false } = Astro.props;
 ---
-{image && <img src={image.src} srcset={image.srcset} sizes={tailles} width={image.largeur} height={image.hauteur} alt={alt}
+{image && <img src={image.src} srcset={image.srcset} sizes={tailles} width={image.width} height={image.height} alt={alt}
   loading={prioritaire ? "eager" : "lazy"} fetchpriority={prioritaire ? "high" : undefined} decoding="async">}

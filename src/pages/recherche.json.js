@@ -2,7 +2,7 @@
 // t titre, e nom anglais, p rubrique, i image, u adresse, s extraits.
 import { HISTORY_API } from "../config.js";
 import { availableFeatures } from "../features.js";
-import { ariane, mini, pages } from "../lib/guides.js";
+import { breadcrumb, pages, thumbnail } from "../lib/guides.js";
 
 export const GET = () =>
   Response.json([
@@ -25,11 +25,11 @@ export const GET = () =>
     },
     ...pages.map((p) => ({
       f: "guides",
-      t: p.titreCourt,
-      e: p.donnees.nom_en && !p.titreCourt.includes(p.donnees.nom_en) ? p.donnees.nom_en : undefined,
-      p: ariane(p).map((a) => a.titre).join(" › ") || undefined,
-      i: mini(p)?.src,
+      t: p.shortTitle,
+      e: p.data.nom_en && !p.shortTitle.includes(p.data.nom_en) ? p.data.nom_en : undefined,
+      p: breadcrumb(p).map((a) => a.title).join(" › ") || undefined,
+      i: thumbnail(p)?.src,
       u: p.route,
-      s: p.extraits.map((e, i) => ({ t: i ? e.titre : "", a: i ? e.id : "", x: e.texte })),
+      s: p.excerpts.map((e, i) => ({ t: i ? e.title : "", a: i ? e.id : "", x: e.text })),
     })),
   ]);

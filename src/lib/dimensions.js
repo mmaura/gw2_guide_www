@@ -1,8 +1,8 @@
 import { openSync, readSync, closeSync, fstatSync } from "node:fs";
 
-// Largeur et hauteur d'un PNG ou d'un JPEG, pour réserver la place des images. null si inconnu.
-export function dimensions(fichier) {
-  const fd = openSync(fichier, "r");
+// Width and height of a PNG or a JPEG, to reserve the room of the images. null if unknown.
+export function dimensions(file) {
+  const fd = openSync(file, "r");
   try {
     const b = Buffer.alloc(Math.min(fstatSync(fd).size, 262144));
     readSync(fd, b, 0, b.length, 0);

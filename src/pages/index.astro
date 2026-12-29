@@ -3,10 +3,10 @@ import Base from "../layouts/Base.astro";
 import Illustration from "../components/Illustration.astro";
 import { SITE_NAME } from "../config.js";
 import { features } from "../features.js";
-import { arborescence, banniere } from "../lib/guides.js";
+import { banner, tree } from "../lib/guides.js";
 
 // Illustration facultative d'une fonction, prise dans ses propres contenus.
-const illustrations = { guides: banniere(arborescence.find((s) => s.banniere) || {}) };
+const illustrations = { guides: banner(tree.find((s) => s.banner) || {}) };
 ---
 <Base description="Guides de boss de Guild Wars 2 en français.">
   <h1 class="invisible">{SITE_NAME}</h1>

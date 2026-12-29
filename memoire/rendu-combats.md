@@ -12,7 +12,7 @@ Trois demandes successives, réunies dans leur état final :
 - Chaque mesure en total et en histogramme, pas de valeurs en tableau ; lisible pour un combat de 10 minutes. Trait rouge au milieu de la tranche, devant les histogrammes.
 - Joueurs montrés par l'icône de leur métier avec leur numéro : pleine, vide à terre, barrée à la mort.
 - Liste de cases à cocher pour les cibles, ennemis réunis par nom. Validé : un seul choix, dans la barre du haut, pour tous les graphiques concernés (dégâts et défiance) ; la liste affiche toujours des dégâts.
-- Validé, ordre des boons : Alacrité, Célérité, Stabilité, Protection, Égide, Résistance, puis les autres (`BOONS`, `combats.js`). Icônes officielles.
+- Validé, ordre des boons : Alacrité, Célérité, Stabilité, Protection, Égide, Résistance, puis les autres (`BOONS`, `fights.js`). Icônes officielles.
 - Validé, tableaux des boons reçus et donnés : trois boons visibles, les autres en défilant.
 - Carte : positions selon le temps, comme sur `dps.report` ; zoom de 600 unités à toute la carte, manuel ou automatique selon les joueurs et l'apparition des monstres ; icônes distinctes pour le boss, les mécaniques et les trash.
 - Quadrillage horizontal à deux couleurs sur les graphiques. Validé : plus de lignes fixes tous les 5 k et 10 k pour le DPS, qui a l'échelle ci-dessous.
@@ -28,7 +28,7 @@ Annoncé au responsable, sans réponse à ce jour, sauf les points marqués « v
 - Une ligne par joueur plutôt qu'un graphique à dix couleurs : total, barre, histogramme, tous à la même échelle, sauf l'histogramme de DPS. L'instant est commun à toute la page.
 - Graduations du DPS (`sqrtTicks`) : valeurs 1, 2 ou 5 × 10ⁿ, au plus quatre sous le maximum, écartées d'au moins 22 % de la hauteur. Le maximum est celui des barres affichées : il baisse si l'écran étroit regroupe les tranches (246 k par 1 s, 128 k par 2 s).
 - Validé, dernière tranche (`ratesPerSecond`) : une barre est divisée par sa durée réelle, mais jamais par moins d'une seconde. 3 249 dégâts en 20 ms donnent donc 3 249 DPS, et non 162 k. Seule la dernière barre peut être aussi courte.
-- Repères des joueurs (`src/lib/marques.js`) : dessinés à la génération depuis `icones/specialisations` et `icones/professions` des guides, contour compris. Métier inconnu : disque numéroté.
+- Repères des joueurs (`src/lib/marks.js`) : dessinés à la génération depuis `icones/specialisations` et `icones/professions` des guides, contour compris. Métier inconnu : disque numéroté.
 - Cibles : boss coché par défaut. Elite Insights ajoute une place et un rang aux ennemis de même nom (« Anomalie de flux NW 1 ») : ils sont retirés. Les noms restent dans la langue du log.
 - « Autres ennemis » : total moins cibles nommées. Absent si la différence est négative à un moment.
 - Tableaux des boons : un boon par ligne, défilement vertical ; joueurs en tête et nom du boon restent visibles. La hauteur est mesurée (`fitHeight`), pour montrer trois lignes entières à toute taille de texte. À l'impression, tous les boons.
@@ -39,7 +39,7 @@ Annoncé au responsable, sans réponse à ce jour, sauf les points marqués « v
 - Sections ouvertes au départ ; celles que l'on replie sont gardées dans le navigateur (`history-sections`). Repliée, la carte n'est plus dessinée.
 - Zoom automatique : cadre les joueurs vivants, tout ennemi pendant les 5 s qui suivent son apparition, puis seulement ceux à moins de 1 500 unités d'un joueur vivant. Un mort ou un ennemi resté loin ne l'élargit donc pas. Cadre lissé sur 2 s avant et après ; par paliers de 10 s si le système demande moins de mouvement.
 - Zoom manuel : curseur, Ctrl et molette, deux doigts, glisser à la souris, clavier (flèches, +, −, 0, A). La molette seule et un seul doigt font défiler la page.
-- Quadrillage, hors DPS (`gridStep`, `combats.js`) : une ligne plus visible sur deux, avec sa valeur à gauche. Pas habituels : boons en % 10 / 20, cumuls 5 / 10. S'il donne plus de 10 lignes, ou aucune ligne visible, le plus petit pas rond (1, 2 ou 5 × 10ⁿ) qui convient le remplace. La défiance suit toujours cette règle. Histogrammes passés de 48 à 80 px de haut.
+- Quadrillage, hors DPS (`gridStep`, `fights.js`) : une ligne plus visible sur deux, avec sa valeur à gauche. Pas habituels : boons en % 10 / 20, cumuls 5 / 10. S'il donne plus de 10 lignes, ou aucune ligne visible, le plus petit pas rond (1, 2 ou 5 × 10ⁿ) qui convient le remplace. La défiance suit toujours cette règle. Histogrammes passés de 48 à 80 px de haut.
 - Icônes de la carte et du choix des cibles : `Event boss (map icon)` et `Event swords (map icon)` du wiki, copiées sans modification dans `public/icons/` (droits : `NOTICE.md`). Seul le signe des mécaniques reste dessiné pour le site. Boss : cible `MAIN` d'Elite Insights. « Trash et autres ennemis » : toutes les autres cibles. Mécaniques : celles propres au combat, sans les communes (`id >> 24 = 1` : à terre, repoussé…), pendant 2 s au-dessus de l'acteur touché, avec leur nom en anglais.
 
 ## Vérifié (26 décembre 2026)

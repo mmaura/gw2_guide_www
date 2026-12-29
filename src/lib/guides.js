@@ -1,5 +1,5 @@
-// Lit les guides (GUIDES_DIR, « source » par défaut), les convertit et contrôle leurs liens.
-// Toute anomalie fait échouer la génération, avec la liste complète des erreurs.
+// Reads the guides (GUIDES_DIR, "source" by default), converts them and checks their links.
+// Any anomaly makes the build fail, with the full list of errors.
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -11,149 +11,149 @@ import rehypeRaw from "rehype-raw";
 import rehypeStringify from "rehype-stringify";
 import GithubSlugger from "github-slugger";
 import { dimensions } from "./dimensions.js";
-import maitrises from "../data/maitrises.json" with { type: "json" };
-import { marques } from "./marques.js";
-import { controlerTableaux, lireDonnees, relierSucces } from "./donnees.js";
+import masteries from "../data/masteries.json" with { type: "json" };
+import { marks } from "./marks.js";
+import { checkTables, readGuideData, linkAchievements } from "./guide-data.js";
 import { extractSources, markDate, removeTrackingLine, placeTextBeside } from "./page-layout.js";
 import { illustration, images } from "./illustrations.js";
 
-export const RACINE = path.resolve(process.env.GUIDES_DIR || "source");
-const processeur = unified()
+export const ROOT = path.resolve(process.env.GUIDES_DIR || "source");
+const processor = unified()
   .use(remarkParse)
   .use(remarkGfm)
   .use(remarkRehype, { allowDangerousHtml: true })
   .use(rehypeRaw)
   .use(rehypeStringify);
 
-const PUBLIABLE = /^(icones\/|LICENSES\/|fiches\/(.+\/)?images\/)/;
-const TITRE = /^h[1-6]$/;
-const BLOC = /^(p|div|li|td|th|tr|br|h[1-6]|blockquote)$/;
+const PUBLISHABLE = /^(icones\/|LICENSES\/|fiches\/(.+\/)?images\/)/;
+const HEADING = /^h[1-6]$/;
+const BLOCK = /^(p|div|li|td|th|tr|br|h[1-6]|blockquote)$/;
 
-const texte = (n) =>
-  n.type === "text" ? n.value : (n.children || []).map(texte).join("") + (BLOC.test(n.tagName) ? " " : "");
-const propre = (s) => s.replace(/\s+/g, " ").trim();
+const textOf = (n) =>
+  n.type === "text" ? n.value : (n.children || []).map(textOf).join("") + (BLOCK.test(n.tagName) ? " " : "");
+const clean = (s) => s.replace(/\s+/g, " ").trim();
 const el = (tagName, properties, children) => ({ type: "element", tagName, properties, children });
 
-function visiter(n, f, parent = null) {
+function visit(n, f, parent = null) {
   f(n, parent);
-  for (const e of [...(n.children || [])]) visiter(e, f, n);
+  for (const e of [...(n.children || [])]) visit(e, f, n);
 }
 
-function lister(dossier) {
-  return readdirSync(path.join(RACINE, dossier), { withFileTypes: true }).flatMap((e) => {
-    const p = `${dossier}/${e.name}`;
+function listSources(folder) {
+  return readdirSync(path.join(ROOT, folder), { withFileTypes: true }).flatMap((e) => {
+    const p = `${folder}/${e.name}`;
     if (e.name.startsWith(".") || e.name === "schemas-source") return [];
-    if (e.isDirectory()) return lister(p);
+    if (e.isDirectory()) return listSources(p);
     return e.name.endsWith(".md") && e.name !== "statut.md" ? [p] : [];
   });
 }
 
-// fiches/raids/aile1/x/x.md et fiches/raids/aile1/x/index.md donnent /guides/raids/aile1/x/
-function routeDe(source) {
+// fiches/raids/aile1/x/x.md and fiches/raids/aile1/x/index.md give /guides/raids/aile1/x/
+function routeOf(source) {
   if (source === "COPYRIGHT.md") return "/credits/";
   const s = source.slice("fiches/".length, -3).split("/");
-  const nom = s.at(-1);
-  if (nom === "index" || nom === s.at(-2)) s.pop();
+  const name = s.at(-1);
+  if (name === "index" || name === s.at(-2)) s.pop();
   return `/guides/${s.join("/")}/`;
 }
 
-function charger() {
-  if (!existsSync(path.join(RACINE, "fiches")))
+function load() {
+  if (!existsSync(path.join(ROOT, "fiches")))
     throw new Error(`Guides introuvables dans « ${process.env.GUIDES_DIR || "source"} ». Lancer d'abord : npm run guides`);
 
-  const erreurs = [];
-  const avertissements = [];
-  const fichiers = new Set(["icones/sources.json"]);
+  const errors = [];
+  const warnings = [];
+  const files = new Set(["icones/sources.json"]);
   const pages = new Map();
   const routes = new Map();
 
-  // 1. Lecture : titres et ancres
-  for (const source of [...lister("fiches"), "COPYRIGHT.md"].sort()) {
-    const arbre = processeur.runSync(processeur.parse(readFileSync(path.join(RACINE, source), "utf8")));
+  // 1. Reading: titles and anchors
+  for (const source of [...listSources("fiches"), "COPYRIGHT.md"].sort()) {
+    const ast = processor.runSync(processor.parse(readFileSync(path.join(ROOT, source), "utf8")));
     const slugger = new GithubSlugger();
-    const ancres = new Set();
-    let titre = "";
-    visiter(arbre, (n) => {
-      if (n.properties?.id) ancres.add(n.properties.id);
-      if (!TITRE.test(n.tagName)) return;
-      const t = propre(texte(n));
-      if (!titre && n.tagName === "h1") titre = t;
+    const anchors = new Set();
+    let title = "";
+    visit(ast, (n) => {
+      if (n.properties?.id) anchors.add(n.properties.id);
+      if (!HEADING.test(n.tagName)) return;
+      const t = clean(textOf(n));
+      if (!title && n.tagName === "h1") title = t;
       n.properties.id = slugger.slug(t);
-      ancres.add(n.properties.id);
+      anchors.add(n.properties.id);
     });
-    if (!titre) erreurs.push(`${source} : aucun titre #`);
-    const route = routeDe(source);
-    if (routes.has(route)) erreurs.push(`${source} : même adresse que ${routes.get(route)}`);
+    if (!title) errors.push(`${source} : aucun titre #`);
+    const route = routeOf(source);
+    if (routes.has(route)) errors.push(`${source} : même adresse que ${routes.get(route)}`);
     routes.set(route, source);
-    pages.set(source, { source, route, titre, titreCourt: titre.replace(/\s*\([^)]*\)/g, "").trim(), arbre, ancres, liens: [] });
+    pages.set(source, { source, route, title, shortTitle: title.replace(/\s*\([^)]*\)/g, "").trim(), ast, anchors, links: [] });
   }
 
-  // Une page est une fiche de boss si son fichier porte le nom de son dossier.
+  // A page is a boss guide if its file bears the name of its folder.
   for (const page of pages.values()) {
-    const dossier = path.posix.dirname(page.source);
-    const nom = path.posix.basename(page.source, ".md");
-    page.boss = nom === path.posix.basename(dossier);
-    page.dossier = dossier;
-    if (!page.boss && nom !== "index") { page.donnees = {}; page.succes = []; page.tableau = []; continue; }
-    const gras = [];
-    const tableau = [];
-    page.lignesSucces = [];
-    visiter(page.arbre, (n) => {
-      if (n.tagName === "strong") gras.push(propre(texte(n)));
+    const folder = path.posix.dirname(page.source);
+    const name = path.posix.basename(page.source, ".md");
+    page.boss = name === path.posix.basename(folder);
+    page.folder = folder;
+    if (!page.boss && name !== "index") { page.data = {}; page.achievements = []; page.tableNames = []; continue; }
+    const bold = [];
+    const tableNames = [];
+    page.achievementRows = [];
+    visit(page.ast, (n) => {
+      if (n.tagName === "strong") bold.push(clean(textOf(n)));
       if (n.tagName !== "table") return;
-      const lignes = [];
-      visiter(n, (x) => x.tagName === "tr" && lignes.push(x.children.filter((c) => c.tagName)));
-      const col = lignes[0]?.findIndex((c) => propre(texte(c)) === "Succès") ?? -1;
-      // Colonnes « Succès, Condition, Points » : écarte les tableaux qui citent un succès.
-      if (col < 0 || !lignes[0].some((c) => propre(texte(c)) === "Points")) return;
-      for (const l of lignes.slice(1)) {
+      const rows = [];
+      visit(n, (x) => x.tagName === "tr" && rows.push(x.children.filter((c) => c.tagName)));
+      const col = rows[0]?.findIndex((c) => clean(textOf(c)) === "Succès") ?? -1;
+      // Columns of achievement, condition and points: leaves out the tables that only quote an achievement.
+      if (col < 0 || !rows[0].some((c) => clean(textOf(c)) === "Points")) return;
+      for (const l of rows.slice(1)) {
         let t = "";
-        visiter(l[col], (x) => { if (!t && x.tagName === "strong") t = propre(texte(x)); });
-        if (t) { tableau.push(t); page.lignesSucces.push({ nom: t, noeud: l[col] }); }
+        visit(l[col], (x) => { if (!t && x.tagName === "strong") t = clean(textOf(x)); });
+        if (t) { tableNames.push(t); page.achievementRows.push({ nom: t, node: l[col] }); }
       }
     });
-    const chemin = `${dossier}/donnees.json`;
-    const absolu = path.join(RACINE, chemin);
-    const brut = existsSync(absolu) ? readFileSync(absolu, "utf8") : null;
-    page.donnees = lireDonnees({ brut, chemin, boss: page.boss, gras, tableau }, erreurs, avertissements);
-    page.tableau = tableau;
+    const file = `${folder}/donnees.json`;
+    const absolute = path.join(ROOT, file);
+    const raw = existsSync(absolute) ? readFileSync(absolute, "utf8") : null;
+    page.data = readGuideData({ raw, file, boss: page.boss, bold, tableNames }, errors, warnings);
+    page.tableNames = tableNames;
   }
-  controlerTableaux([...pages.values()], erreurs);
-  relierSucces([...pages.values()].filter((p) => p.donnees), maitrises, avertissements);
+  checkTables([...pages.values()], errors);
+  linkAchievements([...pages.values()].filter((p) => p.data), masteries, warnings);
 
-  // 2. Liens et images
-  const resoudre = (page, brut) => {
-    const [avant, ancre = ""] = brut.split("#");
-    let cible, ancreLue;
+  // 2. Links and images
+  const resolve = (page, raw) => {
+    const [before, anchor = ""] = raw.split("#");
+    let target, readAnchor;
     try {
-      cible = avant ? path.posix.normalize(path.posix.join(path.posix.dirname(page.source), decodeURIComponent(avant))) : page.source;
-      ancreLue = decodeURIComponent(ancre);
+      target = before ? path.posix.normalize(path.posix.join(path.posix.dirname(page.source), decodeURIComponent(before))) : page.source;
+      readAnchor = decodeURIComponent(anchor);
     } catch {
-      erreurs.push(`${page.source} : adresse illisible ${brut}`);
+      errors.push(`${page.source} : adresse illisible ${raw}`);
       return null;
     }
-    const absolu = path.join(RACINE, cible);
-    if (cible.startsWith("..") || !existsSync(absolu) || !statSync(absolu).isFile()) {
-      erreurs.push(`${page.source} : introuvable ${brut}`);
+    const absolute = path.join(ROOT, target);
+    if (target.startsWith("..") || !existsSync(absolute) || !statSync(absolute).isFile()) {
+      errors.push(`${page.source} : introuvable ${raw}`);
       return null;
     }
-    if (path.posix.basename(cible) === "statut.md") return { retirer: true };
-    const p = pages.get(cible);
+    if (path.posix.basename(target) === "statut.md") return { remove: true };
+    const p = pages.get(target);
     if (p) {
-      if (ancreLue && !p.ancres.has(ancreLue)) erreurs.push(`${page.source} : ancre introuvable ${brut}`);
-      page.liens.push(cible);
-      return { url: (avant ? p.route : "") + (ancre ? `#${ancreLue}` : "") || p.route };
+      if (readAnchor && !p.anchors.has(readAnchor)) errors.push(`${page.source} : ancre introuvable ${raw}`);
+      page.links.push(target);
+      return { url: (before ? p.route : "") + (anchor ? `#${readAnchor}` : "") || p.route };
     }
-    if (!PUBLIABLE.test(cible) || cible.includes("schemas-source")) {
-      erreurs.push(`${page.source} : lien vers un fichier non publié ${brut}`);
+    if (!PUBLISHABLE.test(target) || target.includes("schemas-source")) {
+      errors.push(`${page.source} : lien vers un fichier non publié ${raw}`);
       return null;
     }
-    fichiers.add(cible);
-    return { url: `/fichiers/${cible.split("/").map(encodeURIComponent).join("/")}`, absolu };
+    files.add(target);
+    return { url: `/fichiers/${target.split("/").map(encodeURIComponent).join("/")}`, absolute };
   };
 
   for (const page of pages.values()) {
-    visiter(page.arbre, (n, parent) => {
+    visit(page.ast, (n, parent) => {
       const a = n.properties;
       if (n.tagName === "a" && a.href) {
         if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(a.href)) {
@@ -161,18 +161,18 @@ function charger() {
           a.rel = "noopener";
           return;
         }
-        const r = resoudre(page, a.href);
-        if (r?.retirer && !removeTrackingLine(parent, n)) parent.children.splice(parent.children.indexOf(n), 1, ...n.children);
+        const r = resolve(page, a.href);
+        if (r?.remove && !removeTrackingLine(parent, n)) parent.children.splice(parent.children.indexOf(n), 1, ...n.children);
         else if (r?.url) a.href = r.url;
       }
       if (n.tagName === "img") {
-        if (!a.src) return void erreurs.push(`${page.source} : image sans adresse`);
-        if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(a.src)) return void erreurs.push(`${page.source} : image externe ${a.src}`);
-        const r = resoudre(page, a.src);
-        if (!r?.absolu) return;
+        if (!a.src) return void errors.push(`${page.source} : image sans adresse`);
+        if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(a.src)) return void errors.push(`${page.source} : image externe ${a.src}`);
+        const r = resolve(page, a.src);
+        if (!r?.absolute) return;
         a.src = r.url;
         a.loading = "lazy";
-        const d = dimensions(r.absolu);
+        const d = dimensions(r.absolute);
         if (d) {
           const l = Number(a.width) || d[0];
           a.width = l;
@@ -180,197 +180,197 @@ function charger() {
         }
       }
       if (n.tagName === "table") {
-        const lignes = [];
-        visiter(n, (x) => x.tagName === "tr" && lignes.push(x));
-        const colonnes = lignes[0]?.children.filter((c) => c.tagName).length || 0;
-        const entete = n.children.find((c) => c.tagName === "thead");
-        if (entete && !propre(texte(entete))) n.children.splice(n.children.indexOf(entete), 1);
-        const large = colonnes > 2 ? ["tableau", "large"] : ["tableau"];
+        const rows = [];
+        visit(n, (x) => x.tagName === "tr" && rows.push(x));
+        const columns = rows[0]?.children.filter((c) => c.tagName).length || 0;
+        const header = n.children.find((c) => c.tagName === "thead");
+        if (header && !clean(textOf(header))) n.children.splice(n.children.indexOf(header), 1);
+        const large = columns > 2 ? ["tableau", "large"] : ["tableau"];
         parent.children.splice(parent.children.indexOf(n), 1, el("div", { className: large, tabIndex: 0 }, [n]));
       }
     });
   }
 
-  if (erreurs.length) throw new Error(`Guides : ${erreurs.length} erreur(s)\n- ${erreurs.join("\n- ")}`);
+  if (errors.length) throw new Error(`Guides : ${errors.length} erreur(s)\n- ${errors.join("\n- ")}`);
 
-  if (avertissements.length) console.warn(`donnees.json : ${avertissements.length} avertissement(s)\n- ${avertissements.join("\n- ")}`);
+  if (warnings.length) console.warn(`donnees.json : ${warnings.length} avertissement(s)\n- ${warnings.join("\n- ")}`);
 
-  // Le titre et la bannière de la page passent dans son en-tête illustré.
+  // The title and the banner of the page move into its illustrated header.
   for (const page of pages.values()) {
-    const e = page.arbre.children;
+    const e = page.ast.children;
     const h1 = e.findIndex((n) => n.tagName === "h1");
     if (h1 < 0 || page.source === "COPYRIGHT.md") continue;
-    page.ancreTitre = e[h1].properties.id;
-    page.titreSorti = true;
-    const suivant = e.findIndex((n, i) => i > h1 && n.tagName);
-    const seule = e[suivant]?.tagName === "p" && e[suivant].children.length === 1 && e[suivant].children[0];
-    if (seule?.tagName === "img" && /\/banniere-[^/]+$/.test(seule.properties.src)) {
-      page.altBanniere = seule.properties.alt || "";
-      e.splice(suivant, 1);
+    page.titleAnchor = e[h1].properties.id;
+    page.titleLifted = true;
+    const next = e.findIndex((n, i) => i > h1 && n.tagName);
+    const only = e[next]?.tagName === "p" && e[next].children.length === 1 && e[next].children[0];
+    if (only?.tagName === "img" && /\/banniere-[^/]+$/.test(only.properties.src)) {
+      page.bannerAlt = only.properties.alt || "";
+      e.splice(next, 1);
     }
     e.splice(h1, 1);
   }
 
-  // Fiche rapide : la ou les photos suivies du tableau à deux colonnes passent à côté de lui.
-  const sansDuo = [];
+  // Quick sheet: the photo or photos followed by the two-column table go next to it.
+  const unpaired = [];
   for (const page of pages.values()) {
     if (!page.boss) continue;
-    const e = page.arbre.children;
+    const e = page.ast.children;
     const i = e.findIndex((n) => n.tagName === "div" && n.properties.className?.[0] === "tableau");
     let j = i - 1;
-    while (j >= 0 && !e[j].tagName && !propre(texte(e[j]))) j--;
-    const bloc = e[j]?.tagName === "p" ? e[j].children : [e[j]];
-    const photos = bloc.filter((n) => n && (n.tagName || propre(texte(n))));
-    const valides = photos.length && photos.every((n) => n.tagName === "img" && n.properties.width >= 100);
-    if (i < 0 || !valides || e[i].properties.className.includes("large")) {
-      sansDuo.push(page.source);
+    while (j >= 0 && !e[j].tagName && !clean(textOf(e[j]))) j--;
+    const block = e[j]?.tagName === "p" ? e[j].children : [e[j]];
+    const photos = block.filter((n) => n && (n.tagName || clean(textOf(n))));
+    const valid = photos.length && photos.every((n) => n.tagName === "img" && n.properties.width >= 100);
+    if (i < 0 || !valid || e[i].properties.className.includes("large")) {
+      unpaired.push(page.source);
       continue;
     }
     page.photoVisible = true;
     e.splice(j, i - j + 1, el("div", { className: ["photo-et-tableau"] }, [el("div", { className: ["photo"] }, photos), e[i]]));
   }
-  if (sansDuo.length) console.warn(`Photo et tableau non mis côte à côte : ${sansDuo.join(", ")}`);
+  if (unpaired.length) console.warn(`Photo et tableau non mis côte à côte : ${unpaired.join(", ")}`);
 
-  // 3. HTML : une carte par grande partie (#), sommaire et textes pour la recherche
-  const sansDate = [];
-  const sansSources = [];
+  // 3. HTML: one card per main part (#), table of contents and texts for the search
+  const undated = [];
+  const unsourced = [];
   for (const page of pages.values()) {
-    const cartes = [];
-    page.sommaire = [];
-    page.extraits = page.titreSorti ? [{ niveau: 1, id: page.ancreTitre, titre: page.titre, texte: "" }] : [];
-    const noeuds = [...page.arbre.children];
-    if (page.boss) placeTextBeside(page.arbre);
-    if (!markDate(page.arbre) && page.boss) sansDate.push(page.source);
-    const sources = extractSources(page.arbre);
-    page.sourcesHtml = sources && processeur.stringify({ type: "root", children: sources });
-    if (page.boss && !sources) sansSources.push(page.source);
-    for (const n of page.arbre.children) {
-      if (n.tagName === "h1" || !cartes.length) cartes.push(el("section", { className: ["card"] }, []));
-      cartes.at(-1).children.push(n);
+    const cards = [];
+    page.toc = [];
+    page.excerpts = page.titleLifted ? [{ level: 1, id: page.titleAnchor, title: page.title, text: "" }] : [];
+    const nodes = [...page.ast.children];
+    if (page.boss) placeTextBeside(page.ast);
+    if (!markDate(page.ast) && page.boss) undated.push(page.source);
+    const sources = extractSources(page.ast);
+    page.sourcesHtml = sources && processor.stringify({ type: "root", children: sources });
+    if (page.boss && !sources) unsourced.push(page.source);
+    for (const n of page.ast.children) {
+      if (n.tagName === "h1" || !cards.length) cards.push(el("section", { className: ["card"] }, []));
+      cards.at(-1).children.push(n);
     }
-    for (const n of noeuds) {
-      if (TITRE.test(n.tagName)) {
-        const e = { niveau: Number(n.tagName[1]), id: n.properties.id, titre: propre(texte(n)), texte: "" };
-        page.extraits.push(e);
-        if (e.niveau < 3 && page.extraits.length > 1) page.sommaire.push(e);
-      } else if (page.extraits.length) page.extraits.at(-1).texte += texte(n) + " ";
+    for (const n of nodes) {
+      if (HEADING.test(n.tagName)) {
+        const e = { level: Number(n.tagName[1]), id: n.properties.id, title: clean(textOf(n)), text: "" };
+        page.excerpts.push(e);
+        if (e.level < 3 && page.excerpts.length > 1) page.toc.push(e);
+      } else if (page.excerpts.length) page.excerpts.at(-1).text += textOf(n) + " ";
     }
-    page.extraits = page.extraits
-      .filter((e) => !/^sources/i.test(e.titre))
-      .map((e) => ({ ...e, texte: propre(e.texte) }));
-    page.html = cartes.map((c) => processeur.stringify({ type: "root", children: [c] })).join("\n");
-    delete page.arbre;
+    page.excerpts = page.excerpts
+      .filter((e) => !/^sources/i.test(e.title))
+      .map((e) => ({ ...e, text: clean(e.text) }));
+    page.html = cards.map((c) => processor.stringify({ type: "root", children: [c] })).join("\n");
+    delete page.ast;
   }
 
-  if (sansDate.length) console.warn(`Date de mise à jour introuvable dans l'introduction : ${sansDate.join(", ")}`);
-  if (sansSources.length) console.warn(`Pas de partie « Sources » à la fin : ${sansSources.join(", ")}`);
+  if (undated.length) console.warn(`Date de mise à jour introuvable dans l'introduction : ${undated.join(", ")}`);
+  if (unsourced.length) console.warn(`Pas de partie « Sources » à la fin : ${unsourced.join(", ")}`);
 
-  // 4. Illustrations : celles de la page, sinon celles de ses pages filles ou de sa page parente.
-  const liste = [...pages.values()].filter((p) => p.source !== "COPYRIGHT.md");
-  for (const p of liste) p.images = images(RACINE, p.dossier);
-  const accueils = new Map(liste.filter((p) => !p.boss && p.source.endsWith("/index.md")).map((p) => [p.dossier, p]));
-  for (const p of liste) {
-    const parent = accueils.get(path.posix.dirname(p.dossier));
-    const fille = () => p.source.endsWith("/index.md") && liste.find((f) => f.dossier.startsWith(`${p.dossier}/`) && f.images.banniere);
-    p.banniere = p.images.banniere || (p.boss ? parent?.images.banniere : fille()?.images?.banniere) || p.images.lieu || null;
-    p.vignette = p.boss ? parent?.images.vignetteDe(path.posix.basename(p.dossier)) || p.images.portrait : null;
+  // 4. Illustrations: those of the page, otherwise those of its child pages or of its parent page.
+  const published = [...pages.values()].filter((p) => p.source !== "COPYRIGHT.md");
+  for (const p of published) p.images = images(ROOT, p.folder);
+  const homes = new Map(published.filter((p) => !p.boss && p.source.endsWith("/index.md")).map((p) => [p.folder, p]));
+  for (const p of published) {
+    const parent = homes.get(path.posix.dirname(p.folder));
+    const child = () => p.source.endsWith("/index.md") && published.find((f) => f.folder.startsWith(`${p.folder}/`) && f.images.banner);
+    p.banner = p.images.banner || (p.boss ? parent?.images.banner : child()?.images?.banner) || p.images.place || null;
+    p.cardImage = p.boss ? parent?.images.cardImageOf(path.posix.basename(p.folder)) || p.images.portrait : null;
   }
 
-  return { pages: [...pages.values()], parSource: pages, fichiers: [...fichiers].sort() };
+  return { pages: [...pages.values()], bySource: pages, files: [...files].sort() };
 }
 
-const donnees = charger();
-export const fichiers = donnees.fichiers;
-export const cheminFichier = (f) => path.join(RACINE, f);
-export const credits = donnees.parSource.get("COPYRIGHT.md");
-export const pages = donnees.pages.filter((p) => p !== credits);
+const site = load();
+export const files = site.files;
+export const filePath = (f) => path.join(ROOT, f);
+export const credits = site.bySource.get("COPYRIGHT.md");
+export const pages = site.pages.filter((p) => p !== credits);
 
-// Mentions reprises de COPYRIGHT.md, pour ne pas les recopier ici.
-const droits = readFileSync(path.join(RACINE, "COPYRIGHT.md"), "utf8");
-export const mentionArenaNet = droits.match(/^> (© ArenaNet.+)$/m)?.[1];
-export const mentionFans = droits.match(/^Ce projet est réalisé par des fans\..+$/m)?.[0];
-if (!mentionArenaNet || !mentionFans) throw new Error("COPYRIGHT.md : mention ArenaNet ou mention de projet de fans introuvable");
+// Notices taken from COPYRIGHT.md, not to copy them here.
+const copyright = readFileSync(path.join(ROOT, "COPYRIGHT.md"), "utf8");
+export const arenaNetNotice = copyright.match(/^> (© ArenaNet.+)$/m)?.[1];
+export const fanNotice = copyright.match(/^Ce projet est réalisé par des fans\..+$/m)?.[0];
+if (!arenaNetNotice || !fanNotice) throw new Error("COPYRIGHT.md : mention ArenaNet ou mention de projet de fans introuvable");
 
-// Version des guides : dernier commit, sans rien écrire dans le dossier.
+// Version of the guides: last commit, without writing anything in the folder.
 export const version = (() => {
-  const git = (...a) => execFileSync("git", ["--no-optional-locks", "-C", RACINE, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  const git = (...a) => execFileSync("git", ["--no-optional-locks", "-C", ROOT, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   try {
-    if (path.resolve(git("rev-parse", "--show-toplevel")) !== RACINE) throw 0;
+    if (path.resolve(git("rev-parse", "--show-toplevel")) !== ROOT) throw 0;
     const [date, commit] = git("log", "-1", "--format=%cs %h").split(" ");
-    const jour = new Date(`${date}T12:00:00Z`).toLocaleDateString("fr-FR", { dateStyle: "long", timeZone: "UTC" });
-    return `${jour} (${commit}${git("status", "--porcelain") ? ", avec modifications locales" : ""})`;
+    const day = new Date(`${date}T12:00:00Z`).toLocaleDateString("fr-FR", { dateStyle: "long", timeZone: "UTC" });
+    return `${day} (${commit}${git("status", "--porcelain") ? ", avec modifications locales" : ""})`;
   } catch {
     return "copie locale, sans date";
   }
 })();
 
-// Arborescence pour l'accueil des guides et le fil d'Ariane.
-// Noms des dossiers sans index.md ; un dossier absent d'ici s'affiche d'après son nom.
-const NOMS = { raids: "Raids", strikes: "Strikes", fractales: "Fractales CM", "epopee-du-givre": "L'Épopée du givre" };
-const ORDRE = ["raids", "strikes", "fractales"];
-const parRoute = new Map(pages.map((p) => [p.route, p]));
-const nommer = (d) => NOMS[d] || d.charAt(0).toUpperCase() + d.slice(1).replaceAll("-", " ");
+// Tree for the home of the guides and the breadcrumb.
+// Names of the folders without index.md; a folder missing here is shown after its name.
+const LABELS = { raids: "Raids", strikes: "Strikes", fractales: "Fractales CM", "epopee-du-givre": "L'Épopée du givre" };
+const ORDER = ["raids", "strikes", "fractales"];
+const byRoute = new Map(pages.map((p) => [p.route, p]));
+const folderLabel = (d) => LABELS[d] || d.charAt(0).toUpperCase() + d.slice(1).replaceAll("-", " ");
 
-export const arborescence = (() => {
-  const racine = { enfants: new Map(), page: null };
+export const tree = (() => {
+  const root = { children: new Map(), page: null };
   for (const p of pages) {
-    let n = racine;
+    let n = root;
     let route = "/guides/";
     for (const s of p.route.split("/").filter(Boolean).slice(1)) {
       route += `${s}/`;
-      if (!n.enfants.has(s)) n.enfants.set(s, { nom: s, enfants: new Map(), page: parRoute.get(route) || null });
-      n = n.enfants.get(s);
+      if (!n.children.has(s)) n.children.set(s, { name: s, children: new Map(), page: byRoute.get(route) || null });
+      n = n.children.get(s);
     }
   }
-  const finir = (n, premier) => {
-    // Ordre des rencontres : celui des liens de la page parente, puis alphabétique.
-    const rang = (e) => {
-      const i = premier ? ORDRE.indexOf(e.nom) : (n.page?.liens.indexOf(e.page?.source) ?? -1);
+  const finish = (n, isTop) => {
+    // Order of the encounters: that of the links of the parent page, then alphabetical.
+    const rank = (e) => {
+      const i = isTop ? ORDER.indexOf(e.name) : (n.page?.links.indexOf(e.page?.source) ?? -1);
       return i < 0 ? 1e6 : i;
     };
-    const enfants = [...n.enfants.values()].sort((a, b) => rang(a) - rang(b) || a.nom.localeCompare(b.nom, "fr", { numeric: true }));
-    const finis = enfants.map((e) => finir(e, false));
-    const banniere = n.page?.banniere || finis.find((e) => e.banniere)?.banniere || null;
-    // Dans la liste, le nom de la section suffit et « mode défi » n'est pas répété.
-    const titre = (!premier && NOMS[n.nom]) || n.page?.titreCourt.replace(/, mode défi$/, "") || nommer(n.nom || "");
-    return { id: n.nom, titre, route: n.page?.route, page: n.page, banniere, enfants: finis };
+    const children = [...n.children.values()].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, "fr", { numeric: true }));
+    const finished = children.map((e) => finish(e, false));
+    const banner = n.page?.banner || finished.find((e) => e.banner)?.banner || null;
+    // In the list, the name of the section is enough and the challenge mode suffix is not repeated.
+    const title = (!isTop && LABELS[n.name]) || n.page?.shortTitle.replace(/, mode défi$/, "") || folderLabel(n.name || "");
+    return { id: n.name, title, route: n.page?.route, page: n.page, banner, children: finished };
   };
-  return finir(racine, true).enfants;
+  return finish(root, true).children;
 })();
 
-export function ariane(page) {
+export function breadcrumb(page) {
   const s = page.route.split("/").filter(Boolean).slice(1, -1);
   return s.map((d, i) => {
-    const p = parRoute.get(`/guides/${s.slice(0, i + 1).join("/")}/`);
-    return { titre: p?.titreCourt || nommer(d), route: p?.route };
+    const p = byRoute.get(`/guides/${s.slice(0, i + 1).join("/")}/`);
+    return { title: p?.shortTitle || folderLabel(d), route: p?.route };
   });
 }
 
-// Ce que la page Historique montre d'une fiche de boss. L'instance est la page parente : aile ou fractale.
-// Une fiche de mission d'attaque porte le nom de la mission, sa page parente n'est qu'un regroupement.
-export function rencontre(page) {
-  const parents = ariane(page);
+// What the History page shows of a boss guide. The instance is the parent page: wing or fractal.
+// The guide of a strike mission bears the name of the mission, its parent page is only a grouping.
+export function encounter(page) {
+  const parents = breadcrumb(page);
   return {
-    nom: page.titreCourt.replace(/\*$/, ""), en: page.donnees.nom_en ?? "", route: page.route, mission: page.source.startsWith("fiches/strikes/"),
-    instance: parents.length > 1 ? parents.at(-1).titre.replace(/, mode défi$/, "") : "",
+    name: page.shortTitle.replace(/\*$/, ""), en: page.data.nom_en ?? "", route: page.route, mission: page.source.startsWith("fiches/strikes/"),
+    instance: parents.length > 1 ? parents.at(-1).title.replace(/, mode défi$/, "") : "",
   };
 }
 
-// Métadonnées facultatives de la section (index.json)
+// Optional metadata of the section (index.json)
 export function section(page) {
-  const f = path.join(RACINE, "fiches", page.route.split("/")[2] || "", "index.json");
+  const f = path.join(ROOT, "fiches", page.route.split("/")[2] || "", "index.json");
   if (!existsSync(f)) return {};
   const j = JSON.parse(readFileSync(f, "utf8"));
-  return { description: j.description || undefined, motsCles: j["meta-tags"] || undefined };
+  return { description: j.description || undefined, keywords: j["meta-tags"] || undefined };
 }
 
-// Adresses des illustrations d'une page ou d'un nœud de l'arborescence.
-export const banniere = (x) => illustration(x.banniere, "banniere");
-export const vignette = (p) => illustration(p?.vignette, "vignette");
-// Déclarée au chargement : la liste des images à produire est lue avant le rendu des pages.
-export const iconeSucces = illustration(existsSync(path.join(RACINE, "icones/divers/ap.png")) && "icones/divers/ap.png", "icone");
-export const reperes = marques(RACINE);
-export const mini = (p) => illustration(p.vignette || p.banniere, "mini");
-// Déclarées ici pour que la liste des fichiers à produire soit complète avant la génération.
-for (const p of pages) { banniere(p); vignette(p); mini(p); }
-for (const s of arborescence) for (const n of [s, ...s.enfants]) banniere(n);
+// Addresses of the illustrations of a page or of a node of the tree.
+export const banner = (x) => illustration(x.banner, "banniere");
+export const cardImage = (p) => illustration(p?.cardImage, "vignette");
+// Declared at load time: the list of images to produce is read before the pages are rendered.
+export const achievementIcon = illustration(existsSync(path.join(ROOT, "icones/divers/ap.png")) && "icones/divers/ap.png", "icone");
+export const markers = marks(ROOT);
+export const thumbnail = (p) => illustration(p.cardImage || p.banner, "mini");
+// Declared here so that the list of files to produce is complete before the build.
+for (const p of pages) { banner(p); cardImage(p); thumbnail(p); }
+for (const s of tree) for (const n of [s, ...s.children]) banner(n);

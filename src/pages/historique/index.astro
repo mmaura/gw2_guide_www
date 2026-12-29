@@ -1,11 +1,11 @@
 ---
 import Base from "../../layouts/Base.astro";
 import { HISTORY_API } from "../../config.js";
-import { pages, rencontre, reperes } from "../../lib/guides.js";
+import { encounter, markers, pages } from "../../lib/guides.js";
 import "../../styles/combats.css";
 
 // Boss des guides : nom français, instance et fiche, par identifiant de combat.
-const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.donnees.boss_ids ?? []).map((id: number) => [id, rencontre(p)])));
+const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.data.boss_ids ?? []).map((id: number) => [id, encounter(p)])));
 ---
 <Base titre="Historique" description="Historique des combats des joueurs, à partir des logs arcdps." noindex>
   <section class="card">
@@ -13,7 +13,7 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
     {HISTORY_API ? (
       <Fragment>
         <noscript><p>Cette page a besoin de JavaScript.</p></noscript>
-        <div id="historique" data-guides={JSON.stringify(guides)} data-reperes={JSON.stringify(reperes)} hidden>
+        <div id="historique" data-guides={JSON.stringify(guides)} data-reperes={JSON.stringify(markers)} hidden>
           <p class="compte-message" id="h-message" role="status"></p>
           <div id="h-deconnecte" hidden>
             <p>Pour consulter l'historique, connectez-vous avec votre adresse mail et votre mot de passe. Aucune guilde n'est demandée.</p>
@@ -37,14 +37,14 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
 </Base>
 <script>
   import { account, historyClient, storage } from "../../lib/browser-account.js";
-  import { ecrireAdresse, ecrireNombre, intituler, joindre, lireAdresse, temps } from "../../lib/combats.js";
+  import { fightTitle, formatNumber, formatTime, joinTitle, readUrl, writeUrl } from "../../lib/fights.js";
   import { describeAssignments, explain } from "../../lib/history.js";
-  import { el, rendreCombat } from "../../lib/rendu-combat.js";
+  import { el, renderFight } from "../../lib/fight-view.js";
 
   const racine = document.getElementById("historique");
   if (racine && historyClient) {
     const $ = (id: string) => document.getElementById(id)!;
-    const adresse = lireAdresse(location.search);
+    const adresse = readUrl(location.search);
     const guides = JSON.parse(racine.dataset.guides!);
     let verifiee: number | null = null; // session dont le profil a été lu
     let arreter = () => {};
@@ -76,7 +76,7 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
       try {
         await historyClient!.profile();
         if (perimee()) return;
-        await (adresse.combat ? montrerCombat(adresse.combat, perimee) : Promise.all([montrerListe(perimee), rappeler()]));
+        await (adresse.fight ? montrerCombat(adresse.fight, perimee) : Promise.all([montrerListe(perimee), rappeler()]));
       } catch (e) {
         if (!perimee() || !historyClient!.session()) dire(explain(e), true);
       }
@@ -88,17 +88,17 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
     }
 
     const etiquettes = (c: any) => [
-      el("span", { class: `resultat ${c.result}` }, c.result === "down" ? "Down" : c.health_left === null ? "Try" : `Try, ${ecrireNombre(c.health_left)} % restants`),
+      el("span", { class: `resultat ${c.result}` }, c.result === "down" ? "Down" : c.health_left === null ? "Try" : `Try, ${formatNumber(c.health_left)} % restants`),
       c.cm || c.legendary_cm ? el("span", { class: "chip" }, c.legendary_cm ? "CM légendaire" : "CM") : null,
       c.fractal_scale ? el("span", { class: "chip" }, `Fractale ${c.fractal_scale}`) : null,
-      el("span", { class: "chip" }, `Durée ${temps(c.duration_ms)}`),
+      el("span", { class: "chip" }, `Durée ${formatTime(c.duration_ms)}`),
     ];
 
     async function montrerListe(perimee: () => boolean) {
       const { total, per_page, fights } = await historyClient!.fights(adresse);
       if (perimee()) return;
       dire();
-      const filtre = el("select", { onchange: () => location.assign(ecrireAdresse({ result: filtre.value })) },
+      const filtre = el("select", { onchange: () => location.assign(writeUrl({ result: filtre.value })) },
         ...[["", "Tous"], ["down", "Down"], ["try", "Try"]].map(([v, t]) => el("option", { value: v }, t))) as HTMLSelectElement;
       filtre.value = adresse.result;
       const jours = new Map<string, any[]>();
@@ -107,14 +107,14 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
         jours.set(jour, [...(jours.get(jour) ?? []), c]);
       }
       const pagesTotal = Math.max(1, Math.ceil(total / per_page));
-      const lien = (page: number, texte: string) => (page >= 1 && page <= pagesTotal ? el("a", { class: "bouton", href: ecrireAdresse({ ...adresse, page }) }, texte) : null);
+      const lien = (page: number, texte: string) => (page >= 1 && page <= pagesTotal ? el("a", { class: "bouton", href: writeUrl({ ...adresse, page }) }, texte) : null);
       $("h-contenu").replaceChildren(
         el("label", { class: "filtre" }, el("span", null, "Résultat"), filtre),
         ...(fights.length ? [...jours].flatMap(([jour, l]) => [
           el("h2", { class: "jour" }, jour),
-          el("ul", { class: "combats" }, ...l.map((c) => el("li", null, el("a", { href: ecrireAdresse({ combat: c.id }) },
-            el("strong", null, intituler(c, guides[c.boss_id]).boss),
-            intituler(c, guides[c.boss_id]).instance ? el("span", { class: "discret" }, intituler(c, guides[c.boss_id]).instance) : null,
+          el("ul", { class: "combats" }, ...l.map((c) => el("li", null, el("a", { href: writeUrl({ fight: c.id }) },
+            el("strong", null, fightTitle(c, guides[c.boss_id]).boss),
+            fightTitle(c, guides[c.boss_id]).instance ? el("span", { class: "discret" }, fightTitle(c, guides[c.boss_id]).instance) : null,
             el("span", { class: "discret" }, new Date(c.started_at).toLocaleTimeString("fr-FR", { timeStyle: "short" })),
             el("span", { class: "etiquettes" }, ...etiquettes(c)))))),
         ]) : [el("p", null, total ? "Cette page de l'historique est vide." : "Aucun combat à montrer.")]),
@@ -129,7 +129,7 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
       $("h-contenu").replaceChildren(retour);
       const c = await historyClient!.fight(id);
       if (perimee()) return;
-      const titre = joindre(intituler(c, guides[c.boss_id]));
+      const titre = joinTitle(fightTitle(c, guides[c.boss_id]));
       $("h-titre").textContent = titre;
       document.title = `${titre} · ${document.title.split(" · ").at(-1)}`;
       const guide = guides[c.boss_id];
@@ -141,7 +141,7 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
       const d = await historyClient!.fightDetails(id);
       if (perimee()) return;
       dire();
-      arreter = rendreCombat($("h-details"), d, JSON.parse(racine!.dataset.reperes!), storage);
+      arreter = renderFight($("h-details"), d, JSON.parse(racine!.dataset.reperes!), storage);
     }
 
     racine.hidden = false;

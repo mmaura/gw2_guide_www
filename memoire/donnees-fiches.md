@@ -49,7 +49,7 @@ Gardien de la Vallée :
 
 ## Côté site
 
-- Contrôle à chaque génération (`src/lib/donnees.js`). **Absent ou `null` : avertissement**, pour qu'une fiche récente ou un identifiant introuvable ne bloque pas la publication. **Invalide** (champ, forme, nom de succès qui ne correspond pas à la page) : **erreur**.
+- Contrôle à chaque génération (`src/lib/guide-data.js`). **Absent ou `null` : avertissement**, pour qu'une fiche récente ou un identifiant introuvable ne bloque pas la publication. **Invalide** (champ, forme, nom de succès qui ne correspond pas à la page) : **erreur**.
 - Un succès affiché peut être déclaré par une autre page de la même aile ou fractale.
 - Utilisés aujourd'hui : `nom_en` (page et recherche), `modes`, `verifie_le`, `succes` (état des succès du joueur).
 - Identifiants contrôlés avec l'API par `npm run verifier-succes`, à lancer à la main : 217 sur 217 corrects le 25 décembre 2026.

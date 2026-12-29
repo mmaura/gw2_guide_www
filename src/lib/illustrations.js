@@ -1,53 +1,53 @@
-// Illustrations tirées des images de la source, réduites en WebP à la génération.
+// Illustrations taken from the images of the source, reduced to WebP at build time.
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
 import { dimensions } from "./dimensions.js";
 
-// Proportions fixes : la place est réservée avant le chargement.
+// Fixed proportions: the room is reserved before loading.
 const FORMATS = {
-  banniere: { ratio: 2.6, largeurs: [440, 880] },
-  vignette: { ratio: 9 / 11, largeurs: [180, 360] },
-  mini: { ratio: 1, largeurs: [96] },
-  icone: { ratio: 1, largeurs: [32] },
-  // Repères des joueurs, dessinés par marques.js.
-  marque: { ratio: 1, largeurs: [72] },
-  contour: { ratio: 1, largeurs: [72] },
+  "banniere": { ratio: 2.6, widths: [440, 880] },
+  "vignette": { ratio: 9 / 11, widths: [180, 360] },
+  "mini": { ratio: 1, widths: [96] },
+  "icone": { ratio: 1, widths: [32] },
+  // Player markers, drawn by marks.js.
+  "marque": { ratio: 1, widths: [72] },
+  "contour": { ratio: 1, widths: [72] },
 };
-const variantes = new Map();
+const variants = new Map();
 
 export function illustration(source, format) {
   if (!source) return null;
-  const { ratio, largeurs } = FORMATS[format];
-  const adresses = largeurs.map((l) => {
-    const chemin = `${source.replace(/^fiches\//, "").replace(/\.\w+$/, "")}-${format}-${l}.webp`;
-    variantes.set(chemin, { source, largeur: l, hauteur: Math.round(l / ratio), format });
-    return `/illustrations/${chemin} ${l}w`;
+  const { ratio, widths } = FORMATS[format];
+  const urls = widths.map((l) => {
+    const file = `${source.replace(/^fiches\//, "").replace(/\.\w+$/, "")}-${format}-${l}.webp`;
+    variants.set(file, { source, width: l, height: Math.round(l / ratio), format });
+    return `/illustrations/${file} ${l}w`;
   });
-  return { src: adresses[0].split(" ")[0], srcset: adresses.join(", "), largeur: largeurs[0], hauteur: Math.round(largeurs[0] / ratio) };
+  return { src: urls[0].split(" ")[0], srcset: urls.join(", "), width: widths[0], height: Math.round(widths[0] / ratio) };
 }
 
-export const listeVariantes = () => [...variantes];
+export const listVariants = () => [...variants];
 
-export const produire = ({ source, largeur, hauteur, format }, racine) =>
-  sharp(path.join(racine, source))
-    // Les vignettes montrent la tête du boss en haut ; les bannières sont recadrées au centre.
-    .resize(largeur, hauteur, { fit: "cover", position: format === "banniere" ? "centre" : "top" })
+export const produce = ({ source, width, height, format }, root) =>
+  sharp(path.join(root, source))
+    // Thumbnails show the head of the boss at the top; banners are cropped at the centre.
+    .resize(width, height, { fit: "cover", position: format === "banniere" ? "centre" : "top" })
     .webp({ quality: 74 })
     .toBuffer();
 
-// Choix des images d'après leur nom de fichier : aucune liste de boss.
-export function images(racine, dossier) {
-  const d = path.join(racine, dossier, "images");
-  const noms = existsSync(d) ? readdirSync(d).filter((f) => /\.(jpe?g|png)$/.test(f)).sort() : [];
-  const premier = (motif, largeurMin = 0) => {
-    const n = noms.find((f) => motif.test(f) && (dimensions(path.join(d, f))?.[0] || 0) >= largeurMin);
-    return n && `${dossier}/images/${n}`;
+// Choice of the images after their file name: no list of bosses.
+export function images(root, folder) {
+  const d = path.join(root, folder, "images");
+  const names = existsSync(d) ? readdirSync(d).filter((f) => /\.(jpe?g|png)$/.test(f)).sort() : [];
+  const firstMatch = (pattern, minWidth = 0) => {
+    const n = names.find((f) => pattern.test(f) && (dimensions(path.join(d, f))?.[0] || 0) >= minWidth);
+    return n && `${folder}/images/${n}`;
   };
   return {
-    banniere: premier(/^banniere/) || null,
-    lieu: premier(/^capture/, 600) || null,
-    portrait: premier(/^portraits?-/) || null,
-    vignetteDe: (nom) => premier(new RegExp(`^vignette-${nom}\\.`)) || premier(new RegExp(`^vignette-${nom}-`)) || null,
+    banner: firstMatch(/^banniere/) || null,
+    place: firstMatch(/^capture/, 600) || null,
+    portrait: firstMatch(/^portraits?-/) || null,
+    cardImageOf: (name) => firstMatch(new RegExp(`^vignette-${name}\\.`)) || firstMatch(new RegExp(`^vignette-${name}-`)) || null,
   };
 }

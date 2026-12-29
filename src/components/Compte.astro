@@ -95,7 +95,7 @@ import { HISTORY_API } from "../config.js";
     const liste = JSON.parse(resume.dataset.liste!).map((s: any) => ({ ...s, ...achievementState(succes, s.id) }));
     const compter = (l: any[], etat: string) => l.filter((s) => s.state === etat).length;
     const connus = liste.filter((s: any) => s.state !== "inconnu");
-    const points = connus.filter((s: any) => s.maitrise);
+    const points = connus.filter((s: any) => s.mastery);
     const parties = [""];
     if (compter(liste, "encours")) parties.push(`${compter(liste, "encours")} en cours`);
     if (compter(liste, "inconnu")) parties.push(`${compter(liste, "inconnu")} à l'état inconnu`);
@@ -110,7 +110,7 @@ import { HISTORY_API } from "../config.js";
     const detail = document.createElement("details");
     detail.open = ouvert;
     detail.append(el("summary", "", "Détail"), el("ul", "", ...liste.map((s: any) =>
-      el("li", "", el("span", "", s.nom, ...(s.maitrise ? [el("span", "discret", ` · 1 point de maîtrise (${REGIONS[s.maitrise] || s.maitrise})`)] : [])), pastille(s)))));
+      el("li", "", el("span", "", s.name, ...(s.mastery ? [el("span", "discret", ` · 1 point de maîtrise (${REGIONS[s.mastery] || s.mastery})`)] : [])), pastille(s)))));
     resume.replaceChildren(texte, detail);
   }
 

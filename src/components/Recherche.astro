@@ -13,7 +13,7 @@
 </div>
 <script>
   import { adjustHeight } from "../lib/panels.js";
-  import { chercher, surligner } from "../lib/recherche.js";
+  import { highlight, search } from "../lib/search.js";
 
   const q = document.getElementById("site-q") as HTMLInputElement;
   const panneau = document.getElementById("site-panneau")!;
@@ -84,7 +84,7 @@
       return montrer(true);
     }
     if (saisie !== q.value.trim()) return;
-    const { mots, resultats } = chercher(pages, saisie);
+    const { terms: mots, results: resultats } = search(pages, saisie);
     const vus = resultats.slice(0, 8);
     etat.textContent = !resultats.length
       ? `Aucun résultat pour « ${saisie} ».`
@@ -97,12 +97,12 @@
       if (page.i) Object.assign(image, { src: page.i, alt: "", width: 44, height: 44 });
       const sous = [page.e, page.p].filter(Boolean).join(" · ");
       return [
-        option(page.u, "recherche-page", image, bloc("", bloc("recherche-titre", ...surligner(page.t, mots)), bloc("recherche-sous", ...surligner(sous, mots)))),
+        option(page.u, "recherche-page", image, bloc("", bloc("recherche-titre", ...highlight(page.t, mots)), bloc("recherche-sous", ...highlight(sous, mots)))),
         ...sections
           .filter((s: any) => s.t)
           .slice(0, 2)
           .map((s: any) =>
-            option(`${page.u}#${encodeURIComponent(s.a)}`, "recherche-section", bloc("recherche-titre", ...surligner(s.t, mots)), bloc("recherche-sous", ...surligner(s.x, mots, 110)))),
+            option(`${page.u}#${encodeURIComponent(s.a)}`, "recherche-section", bloc("recherche-titre", ...highlight(s.t, mots)), bloc("recherche-sous", ...highlight(s.x, mots, 110)))),
       ];
     });
     choix.forEach((a, i) => (a.id = `site-choix-${i}`));

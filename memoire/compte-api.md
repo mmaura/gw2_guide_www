@@ -29,7 +29,7 @@ Succès et points de maîtrise dans les guides. Tableau de bord : à faire.
 - Un succès sans identifiant est « État inconnu », jamais « Non obtenu ». Un succès répétable déjà fait une fois compte comme obtenu.
 - **Compteur complet, en vert** (décision du responsable, 26 décembre 2026) : « Ne change pas la couleur des Titres ni des autres textes, seulement la phrase "x/x succés". » Donc ni titre, ni nom de boss, ni affiche en vert, et pas de coche. Chaque compteur dépend de ses seuls succès. Règle : `src/lib/achievements.js`.
   - Les succès sans identifiant (« Mentor de raid ») sont hors du compteur : ils n'empêchent pas le vert.
-- Points de maîtrise : `src/data/maitrises.json`, écrit par `npm run maitrises`. À relancer quand la génération signale un succès absent.
+- Points de maîtrise : `src/data/masteries.json`, écrit par `npm run maitrises`. À relancer quand la génération signale un succès absent.
 - Rien de personnel dans l'impression ni le PDF.
 
 ### Passer la clé depuis le site hôte

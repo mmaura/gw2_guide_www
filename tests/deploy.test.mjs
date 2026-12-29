@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { absoluteApi } from "../src/lib/historique.js";
+import { absoluteApi } from "../src/lib/history.js";
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 
 test("the site image allows by default the iframe hosts known by the pages", () => {
-  const hosts = JSON.parse(read("src/config.js").match(/HOTES_IFRAME = (\[[^\]]*\])/)[1]);
+  const hosts = JSON.parse(read("src/config.js").match(/IFRAME_HOSTS = (\[[^\]]*\])/)[1]);
   assert.equal(read("Containerfile").match(/^ENV IFRAME_HOSTS="([^"]*)"$/m)?.[1], hosts.join(" "));
 });
 

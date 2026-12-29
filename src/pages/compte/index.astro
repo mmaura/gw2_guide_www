@@ -2,10 +2,10 @@
 import Base from "../../layouts/Base.astro";
 import ChampMotDePasse from "../../components/ChampMotDePasse.astro";
 import Deconnexion from "../../components/Deconnexion.astro";
-import { HISTORIQUE_API } from "../../config.js";
+import { HISTORY_API } from "../../config.js";
 
 // Sans serveur, il ne reste que la clé gardée dans le navigateur.
-const serveur = !!HISTORIQUE_API;
+const serveur = !!HISTORY_API;
 const OUI = "Oui", NON = "Non";
 // What the server stores is decided by "recordedGuilds" (serveur/acces.go): keep these texts in step.
 const GUILDS_RECORDED = "Toutes les guildes de votre compte Guild Wars 2 sont enregistrées sur notre serveur. Elles servent seulement à classer vos combats.";
@@ -298,9 +298,9 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
   </section>
 </Base>
 <script>
-  import { MESSAGES } from "../../lib/compte.js";
-  import { compte, guildes, historique } from "../../lib/compte-navigateur.js";
-  import { describeGuildCount, expliquer } from "../../lib/historique.js";
+  import { MESSAGES } from "../../lib/account.js";
+  import { account, guilds, historyClient } from "../../lib/browser-account.js";
+  import { describeGuildCount, explain } from "../../lib/history.js";
 
   const page = document.getElementById("page-compte")!;
   const $ = (id: string) => document.getElementById(id)!;
@@ -353,29 +353,29 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
   }
 
   function afficher() {
-    const c = compte.etat();
-    const s = historique?.session();
+    const c = account.state();
+    const s = historyClient?.session();
     const mdp = !!s;
     if (!occupe && charge !== cleProfil()) agir($("connexion"), charger, null);
     const lieu = choixLieu();
     const etats: Record<string, boolean> = {
       mdp, profil: !!profil, coffre: !!profil?.vault,
       "a-classer": !!classement?.fights.length,
-      cle: !!c.nom, changer, saisie: !c.nom || changer,
-      "already-verified": !mdp && !!c.nom && c.nom === verifiedName,
-      "lien-autre": !!lien && historique!.autreCompte(lien.compte),
+      cle: !!c.accountName, changer, saisie: !c.accountName || changer,
+      "already-verified": !mdp && !!c.accountName && c.accountName === verifiedName,
+      "lien-autre": !!lien && historyClient!.isOtherAccount(lien.compte),
       ranger: mdp && lieu === "serveur", retirer: mdp && !!profil?.vault && lieu === "navigateur",
     };
     for (const e of page.querySelectorAll<HTMLElement>("[data-si]"))
       e.hidden = !e.dataset.si!.split(" ").every((n) => (n[0] === "!" ? !etats[n.slice(1)] : etats[n]));
 
     const textes: Record<string, string> = {
-      nom: c.nom ?? "", compte: s?.compte ?? "", fin: s ? jour(s.expire) : "", courriel: profil?.email ?? "",
-      lieu: c.coffre && profil?.vault ? "Elle est aussi gardée sur le serveur, chiffrée."
+      nom: c.accountName ?? "", compte: s?.accountName ?? "", fin: s ? jour(s.expiresAt) : "", courriel: profil?.email ?? "",
+      lieu: c.vault && profil?.vault ? "Elle est aussi gardée sur le serveur, chiffrée."
         : profil?.vault ? "Elle est dans ce navigateur. Celle gardée sur le serveur peut être une autre."
         : "Elle est seulement dans ce navigateur.",
       guildes: !profil ? ""
-        : !(Date.parse(profil.membership_expires_at) > Date.now()) ? expliquer({ code: profil.echec ?? "membership_expired" })
+        : !(Date.parse(profil.membership_expires_at) > Date.now()) ? explain({ code: profil.failure ?? "membership_expired" })
         : describeGuildCount(profil.guild_count),
     };
     for (const e of page.querySelectorAll<HTMLElement>("[data-texte]")) {
@@ -394,23 +394,23 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
     if (b) b.checked = true;
   }
   const cleProfil = () => {
-    const s = historique?.session();
-    return s ? `${s.id}|${compte.etat().nom}` : "";
+    const s = historyClient?.session();
+    return s ? `${s.id}|${account.state().accountName}` : "";
   };
   async function charger() {
     const avant = charge.split("|")[0];
     charge = cleProfil();
     if (avant !== charge.split("|")[0]) vider();
     if (!charge) return;
-    profil = await historique!.profil();
+    profil = await historyClient!.profile();
     cocherLieu();
-    if (!historique!.session()) return;
+    if (!historyClient!.session()) return;
     await Promise.all([lister(), listerAClasser()]);
   }
   // Un formulaire par choix de guildes possible, presque toujours un seul : un même choix vaut pour
   // tous les combats cochés. Sans appartenance prouvée, le profil le dit déjà.
   async function listerAClasser() {
-    classement = await historique!.aClasser().catch(() => null);
+    classement = await historyClient!.unassigned().catch(() => null);
     const groupes = new Map<string, any[]>();
     for (const c of classement?.fights ?? []) {
       const k = c.guild_ids.join();
@@ -433,8 +433,8 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
     const seul = combats.length === 1;
     const choix = creer("select", { name: "guilde", id: `classer-guilde-${n}`, required: true }, creer("option", { value: "", textContent: "Choisir une guilde" }));
     for (const id of combats[0].guild_ids) {
-      const o = creer("option", { value: id, textContent: guildes.repli(id) });
-      guildes.nom(id).then((nom) => { if (nom) o.textContent = nom; });
+      const o = creer("option", { value: id, textContent: guilds.fallback(id) });
+      guilds.name(id).then((nom) => { if (nom) o.textContent = nom; });
       choix.append(o);
     }
     const liste = creer("fieldset", {}, creer("legend", { textContent: "Combats" }), ...combats.map((c) => {
@@ -458,7 +458,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
     return f;
   }
   async function lister() {
-    const liste = await historique!.appareils();
+    const liste = await historyClient!.devices();
     $("liste-appareils").replaceChildren(...liste.map((a: any) => {
       const pc = a.kind === "device";
       const li = document.createElement("li");
@@ -497,7 +497,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
     try {
       texte = (await travail()) || "";
     } catch (e: any) {
-      texte = e.texte ?? expliquer(e);
+      texte = e.texte ?? explain(e);
       erreur = true;
     }
     occupe = false;
@@ -515,39 +515,39 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
   const ATTENTE = "Un instant…";
   const formulaires: Record<string, (f: FormData, v: (n: string) => string) => Promise<string | void>> = {
     async connexion(_, v) {
-      const cle = await historique!.connecterMotDePasse(v("courriel"), v("connexion-mdp"));
+      const cle = await historyClient!.signinWithPassword(v("courriel"), v("connexion-mdp"));
       return {
-        reprise: "Connecté. Votre clé API est de nouveau en service.",
-        gardee: "Connecté.",
-        vide: "Connecté. Aucune clé API n'est gardée sur le serveur : pour voir vos succès, enregistrez-la ci-dessous.",
-        illisible: "Connecté, mais la clé API gardée sur le serveur n'a pas pu être ouverte. Enregistrez-la de nouveau ci-dessous.",
-        absente: "Connecté, mais la clé API n'a pas pu être récupérée. Pour réessayer, se déconnecter, puis se reconnecter.",
+        resumed: "Connecté. Votre clé API est de nouveau en service.",
+        kept: "Connecté.",
+        empty: "Connecté. Aucune clé API n'est gardée sur le serveur : pour voir vos succès, enregistrez-la ci-dessous.",
+        unreadable: "Connecté, mais la clé API gardée sur le serveur n'a pas pu être ouverte. Enregistrez-la de nouveau ci-dessous.",
+        absent: "Connecté, mais la clé API n'a pas pu être récupérée. Pour réessayer, se déconnecter, puis se reconnecter.",
       }[cle];
     },
     async oubli(_, v) {
-      await historique!.oublier(v("courriel"));
+      await historyClient!.requestPasswordReset(v("courriel"));
       return "Si un compte utilise cette adresse, un mail est parti. Son lien vaut une heure. Pensez à regarder dans les courriers indésirables.";
     },
     async cle(_, v) {
-      await compte.enregistrer(v("cle"));
-      const { erreur } = compte.etat();
+      await account.save(v("cle"));
+      const { error: erreur } = account.state();
       if (erreur) throw refus((MESSAGES as any)[erreur]);
       changer = false;
       return "Clé enregistrée dans ce navigateur.";
     },
     async lieu(_, v) {
       if (v("lieu") === "serveur") {
-        await historique!.enregistrerCoffre(v("coffre-mdp"));
+        await historyClient!.saveVault(v("coffre-mdp"));
           return "Clé gardée sur le serveur, chiffrée.";
       }
       if (!profil?.vault) return;
-      await historique!.effacerCoffre();
+      await historyClient!.eraseVault();
       return "Clé effacée du serveur. Elle reste dans ce navigateur.";
     },
     async courriel(_, v) {
-      const { nom } = compte.etat();
+      const { accountName: nom } = account.state();
       verifiedName = null;
-      const courriel = await historique!.associerCourriel(v("courriel")).catch((e: any) => {
+      const courriel = await historyClient!.requestSignup(v("courriel")).catch((e: any) => {
         if (e.code === "already_verified") verifiedName = nom;
         throw e;
       });
@@ -555,13 +555,13 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
       return `Un mail est parti à ${courriel}. Ouvrez son lien dans les 24 heures pour choisir un mot de passe. Pensez à regarder dans les courriers indésirables.${iframe}`;
     },
     async lien(f) {
-      await historique!.confirmerLien(lien.jeton, { email: lien.courriel, account_name: lien.compte }, nouveau(f, "lien-mdp"));
+      await historyClient!.confirmLink(lien.jeton, { email: lien.courriel, account_name: lien.compte }, nouveau(f, "lien-mdp"));
       lien = null;
       $("carte-lien").hidden = true;
       return "Mot de passe enregistré, vous êtes connecté.";
     },
     async mdp(f, v) {
-      return (await historique!.changerMotDePasse(v("mdp-ancien"), nouveau(f, "mdp-nouveau")))
+      return (await historyClient!.changePassword(v("mdp-ancien"), nouveau(f, "mdp-nouveau")))
         ? "Mot de passe changé."
         : "Mot de passe changé, mais la clé API gardée sur le serveur n'a pas pu être ouverte : elle est effacée. Enregistrez-la de nouveau.";
     },
@@ -569,7 +569,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
       const logs = f.getAll("log");
       if (!logs.length) throw refus("Cochez au moins un combat.");
       try {
-        await historique!.classer(logs, v("guilde"));
+        await historyClient!.assign(logs, v("guilde"));
       } catch (e: any) {
         if (e.code === "not_assignable") await listerAClasser();
         throw e;
@@ -577,7 +577,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
       return logs.length > 1 ? `${logs.length} combats classés.` : "Combat classé.";
     },
     async suppression(_, v) {
-      await historique!.supprimer(v("suppression-mdp"));
+      await historyClient!.deleteAccount(v("suppression-mdp"));
       return "Compte supprimé.";
     },
   };
@@ -613,13 +613,13 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
     changer() { changer = true; afficher(); $("page-cle").focus({ preventScroll: true }); },
     associer: () => agir($("appareils"), async () => {
       cacherProgramme();
-      const { adresse, expire } = await historique!.associer();
+      const { url: adresse, expiresAt: expire } = await historyClient!.pair();
       const p = $("lien-programme");
       p.querySelector("a")!.href = adresse;
       p.hidden = false;
       finLien = window.setTimeout(cacherProgramme, Math.max(0, Math.min(expire - Date.now(), 120e3)));
     }),
-    revoquer: (b) => agir($("appareils"), async () => { await historique!.revoquer(b.dataset.id!); await lister(); return "Accès révoqué."; }),
+    revoquer: (b) => agir($("appareils"), async () => { await historyClient!.revoke(b.dataset.id!); await lister(); return "Accès révoqué."; }),
   };
   page.addEventListener("click", (e) => {
     const cible = e.target as HTMLElement;
@@ -633,7 +633,7 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
   page.addEventListener("change", (e) => { if ((e.target as HTMLInputElement).name === "lieu") afficher(); });
   // De retour sur l'onglet, un PC a pu être ajouté.
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && historique?.session() && !occupe) lister().catch(() => {});
+    if (!document.hidden && historyClient?.session() && !occupe) lister().catch(() => {});
   });
 
   // Lien du mail, retiré de l'adresse par le script d'en-tête de Base.astro. Rien n'est fait sans
@@ -641,17 +641,17 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
   async function ouvrirLien() {
     const jeton = (window as any)["lien-recu"];
     delete (window as any)["lien-recu"];
-    if (jeton === undefined || !historique) return;
+    if (jeton === undefined || !historyClient) return;
     const carte = $("carte-lien");
     carte.hidden = false;
     lien = null;
     $("lien-detail").hidden = true;
     dire(carte, "Lecture du lien…");
     try {
-      const v = await historique.apercuLien(jeton);
+      const v = await historyClient.previewLink(jeton);
       lien = { jeton, courriel: String(v.email), compte: String(v.account_name), but: v.purpose };
     } catch (e) {
-      return dire(carte, expliquer(e), true);
+      return dire(carte, explain(e), true);
     }
     for (const e of carte.querySelectorAll<HTMLElement>("[data-lien]")) {
       if (e instanceof HTMLInputElement) e.value = e.defaultValue = lien[e.dataset.lien!];
@@ -667,5 +667,5 @@ const colonnes = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice
   page.hidden = false;
   addEventListener("lien-recu", ouvrirLien);
   ouvrirLien();
-  compte.abonner(afficher);
+  account.subscribe(afficher);
 </script>

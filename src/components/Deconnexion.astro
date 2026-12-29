@@ -14,8 +14,8 @@
   </div>
 </div>
 <script>
-  import { compte, historique } from "../lib/compte-navigateur.js";
-  import { ajusterHauteur } from "../lib/panneaux.js";
+  import { account, historyClient } from "../lib/browser-account.js";
+  import { adjustHeight } from "../lib/panels.js";
 
   for (const zone of document.querySelectorAll<HTMLElement>(".deconnexion")) {
     const [message, texte] = zone.querySelectorAll("p");
@@ -26,19 +26,19 @@
       afficher();
     };
     function afficher() {
-      const ouvert = !!compte.etat().nom || !!historique?.session();
+      const ouvert = !!account.state().accountName || !!historyClient?.session();
       if (!ouvert) confirmation.hidden = true;
       else message.textContent = "";
       demander.hidden = !ouvert || !confirmation.hidden;
-      ajusterHauteur();
+      adjustHeight();
     }
     async function deconnecter() {
-      const fermee = historique ? await historique.deconnecter() : (compte.effacer(), true);
+      const fermee = historyClient ? await historyClient.signout() : (account.erase(), true);
       // Sans réponse du serveur, le navigateur est vidé quand même : le dire, sans laisser croire que tout est fermé.
       message.textContent = fermee
         ? "Déconnecté. Toutes les données du site ont été effacées de ce navigateur."
         : "Les données de ce navigateur sont effacées, mais le serveur n'a pas répondu : la session s'y fermera seule, 30 jours au plus après son ouverture.";
-      ajusterHauteur();
+      adjustHeight();
     }
     zone.addEventListener("click", async (e) => {
       const action = (e.target as HTMLElement).closest<HTMLElement>("[data-deconnexion]")?.dataset.deconnexion;
@@ -46,16 +46,16 @@
       if (action === "confirmer") deconnecter();
       if (action !== "demander") return;
       demander.disabled = true;
-      const garde = !compte.etat().nom || (await historique?.cleGardee());
+      const garde = !account.state().accountName || (await historyClient?.keyKept());
       demander.disabled = false;
       if (garde) return deconnecter();
-      if (!compte.etat().nom) return afficher();
-      texte.textContent = compte.etat().coffre
+      if (!account.state().accountName) return afficher();
+      texte.textContent = account.state().vault
         ? "Le serveur n'a pas confirmé qu'il garde votre clé API. Elle va être effacée de ce navigateur : il faudra peut-être la saisir de nouveau."
         : "Votre clé API n'est gardée que dans ce navigateur. Elle va être effacée : il faudra la saisir de nouveau.";
       confirmer(true);
       texte.focus({ preventScroll: true });
     });
-    compte.abonner(afficher);
+    account.subscribe(afficher);
   }
 </script>

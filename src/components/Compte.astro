@@ -2,7 +2,7 @@
 // Clé API du joueur : bouton et panneau présents sur chaque page, plus l'affichage de ses succès.
 // Le reste de la gestion du compte est dans src/pages/compte/.
 import Deconnexion from "./Deconnexion.astro";
-import { HISTORIQUE_API } from "../config.js";
+import { HISTORY_API } from "../config.js";
 ---
 <div class="compte">
   <button type="button" class="bouton-icone" id="site-compte" aria-expanded="false" aria-controls="site-compte-panneau" aria-label="Compte Guild Wars 2" title="Compte Guild Wars 2">
@@ -36,15 +36,15 @@ import { HISTORIQUE_API } from "../config.js";
         La clé reste dans ce navigateur jusqu'à la déconnexion et n'est envoyée qu'à l'API officielle.
       </p>
     </form>
-    <p class="compte-lien"><a href="/compte/">{HISTORIQUE_API ? "Gérer mon compte, se connecter ou en créer un" : "Gérer ma clé et mes données"}</a></p>
+    <p class="compte-lien"><a href="/compte/">{HISTORY_API ? "Gérer mon compte, se connecter ou en créer un" : "Gérer ma clé et mes données"}</a></p>
     <Deconnexion />
   </div>
 </div>
 <script>
   import { allAchievementsDone } from "../lib/achievements.js";
-  import { etatSucces, MESSAGES } from "../lib/compte.js";
-  import { compte, historique } from "../lib/compte-navigateur.js";
-  import { ajusterHauteur } from "../lib/panneaux.js";
+  import { achievementState, MESSAGES } from "../lib/account.js";
+  import { account, historyClient } from "../lib/browser-account.js";
+  import { adjustHeight } from "../lib/panels.js";
 
   const $ = (id: string) => document.getElementById(id)!;
   const bouton = $("site-compte") as HTMLButtonElement;
@@ -57,7 +57,7 @@ import { HISTORIQUE_API } from "../config.js";
     panneau.hidden = !visible;
     bouton.setAttribute("aria-expanded", String(visible));
     if (!visible) saisie.value = "";
-    ajusterHauteur(panneau);
+    adjustHeight(panneau);
   };
   const el = (nom: string, classe: string, ...contenu: (Node | string)[]) => {
     const e = document.createElement(nom);
@@ -68,7 +68,7 @@ import { HISTORIQUE_API } from "../config.js";
 
   const SIGNES: Record<string, string> = { fait: "✓", encours: "…", non: "○", inconnu: "?" };
   const REGIONS: Record<string, string> = { Tyria: "Tyrie centrale", Maguuma: "Heart of Thorns", Desert: "Path of Fire", Tundra: "L'Épopée du givre", Jade: "End of Dragons", Sky: "Secrets of the Obscure", Wild: "Janthir Wilds" };
-  const pastille = ({ etat, texte }: { etat: string; texte: string }) => {
+  const pastille = ({ state: etat, text: texte }: { state: string; text: string }) => {
     const signe = el("span", "", SIGNES[etat]);
     signe.setAttribute("aria-hidden", "true");
     return el("span", `etat-succes ${etat}`, signe, ` ${texte}`);
@@ -77,13 +77,13 @@ import { HISTORIQUE_API } from "../config.js";
   function afficherSucces(succes: any) {
     document.querySelectorAll(".etat-succes").forEach((e) => e.remove());
     for (const c of document.querySelectorAll<HTMLElement>("[data-succes]"))
-      if (succes) c.append(pastille(etatSucces(succes, Number(c.dataset.succes))));
+      if (succes) c.append(pastille(achievementState(succes, Number(c.dataset.succes))));
 
     for (const e of document.querySelectorAll<HTMLElement>("[data-avancement]")) {
       const ids = e.dataset.avancement!.split(",").map(Number);
-      const faits = succes ? ids.filter((id) => succes.faits.has(id)).length : 0;
+      const faits = succes ? ids.filter((id) => succes.done.has(id)).length : 0;
       e.hidden = !succes;
-      e.classList.toggle("achievements-done", allAchievementsDone(ids, succes?.faits));
+      e.classList.toggle("achievements-done", allAchievementsDone(ids, succes?.done));
       e.querySelector("span")!.textContent = succes ? `${faits}/${ids.length}` : "";
     }
 
@@ -92,14 +92,14 @@ import { HISTORIQUE_API } from "../config.js";
     resume.hidden = !succes;
     if (!succes) return resume.replaceChildren();
     const ouvert = resume.querySelector("details")?.open ?? false;
-    const liste = JSON.parse(resume.dataset.liste!).map((s: any) => ({ ...s, ...etatSucces(succes, s.id) }));
-    const compter = (l: any[], etat: string) => l.filter((s) => s.etat === etat).length;
-    const connus = liste.filter((s: any) => s.etat !== "inconnu");
+    const liste = JSON.parse(resume.dataset.liste!).map((s: any) => ({ ...s, ...achievementState(succes, s.id) }));
+    const compter = (l: any[], etat: string) => l.filter((s) => s.state === etat).length;
+    const connus = liste.filter((s: any) => s.state !== "inconnu");
     const points = connus.filter((s: any) => s.maitrise);
     const parties = [""];
     if (compter(liste, "encours")) parties.push(`${compter(liste, "encours")} en cours`);
     if (compter(liste, "inconnu")) parties.push(`${compter(liste, "inconnu")} à l'état inconnu`);
-    const complete = allAchievementsDone(connus.map((s: any) => s.id), succes.faits);
+    const complete = allAchievementsDone(connus.map((s: any) => s.id), succes.done);
     const compteur = el("span", complete ? "achievements-done" : "", el("strong", "", "Succès obtenus : "), `${compter(liste, "fait")} sur ${connus.length}`);
     const texte = el("p", "", compteur, parties.join(", "));
     if (resume.dataset.icone) {
@@ -115,38 +115,38 @@ import { HISTORIQUE_API } from "../config.js";
   }
 
   let dernier: string | undefined;
-  compte.abonner(() => {
-    const e = compte.etat();
+  account.subscribe(() => {
+    const e = account.state();
     const messages = [
-      e.occupe && "Lecture de l'API en cours…",
-      e.lien && "La clé reçue par un lien est ignorée, celle enregistrée est gardée.",
-      e.erreur && (MESSAGES as any)[e.erreur],
-      e.erreur && !e.lien && e.succes && "Les derniers succès lus restent affichés.",
-      e.bloque && "Ce navigateur bloque le stockage ici : la clé sera oubliée au changement de page.",
+      e.busy && "Lecture de l'API en cours…",
+      e.fromLink && "La clé reçue par un lien est ignorée, celle enregistrée est gardée.",
+      e.error && (MESSAGES as any)[e.error],
+      e.error && !e.fromLink && e.achievements && "Les derniers succès lus restent affichés.",
+      e.blocked && "Ce navigateur bloque le stockage ici : la clé sera oubliée au changement de page.",
     ].filter(Boolean);
     $("site-compte-message").textContent = messages.join(" ");
-    $("site-compte-message").classList.toggle("erreur", !!e.erreur && !e.occupe);
-    $("site-compte-choix").hidden = !e.proposition;
-    $("site-compte-connecte").hidden = !e.nom || !!e.proposition;
-    formulaire.hidden = !!e.nom;
-    const session = e.nom ? null : historique?.session();
+    $("site-compte-message").classList.toggle("erreur", !!e.error && !e.busy);
+    $("site-compte-choix").hidden = !e.proposal;
+    $("site-compte-connecte").hidden = !e.accountName || !!e.proposal;
+    formulaire.hidden = !!e.accountName;
+    const session = e.accountName ? null : historyClient?.session();
     $("site-compte-session").hidden = !session;
-    $("site-compte-session").querySelector("strong")!.textContent = session?.compte ?? "";
-    panneau.querySelectorAll('[data-nom="actuel"]').forEach((n) => (n.textContent = e.nom));
-    panneau.querySelectorAll('[data-nom="propose"]').forEach((n) => (n.textContent = e.proposition));
-    $("site-compte-date").textContent = e.succes
-      ? `Succès lus le ${new Date(e.succes.date).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" })}`
+    $("site-compte-session").querySelector("strong")!.textContent = session?.accountName ?? "";
+    panneau.querySelectorAll('[data-nom="actuel"]').forEach((n) => (n.textContent = e.accountName));
+    panneau.querySelectorAll('[data-nom="propose"]').forEach((n) => (n.textContent = e.proposal));
+    $("site-compte-date").textContent = e.achievements
+      ? `Succès lus le ${new Date(e.achievements.date).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" })}`
       : "Succès pas encore lus";
-    panneau.querySelectorAll<HTMLButtonElement>('[type="submit"], [data-action="actualiser"]').forEach((b) => (b.disabled = e.occupe));
-    bouton.classList.toggle("actif", !!e.nom || !!session);
-    const libelle = e.erreur && !e.occupe ? "Compte Guild Wars 2 : erreur" : e.nom ? "Compte Guild Wars 2 : clé enregistrée" : session ? "Compte Guild Wars 2 : connecté" : "Compte Guild Wars 2";
-    bouton.classList.toggle("alerte", !!e.erreur && !e.occupe);
+    panneau.querySelectorAll<HTMLButtonElement>('[type="submit"], [data-action="actualiser"]').forEach((b) => (b.disabled = e.busy));
+    bouton.classList.toggle("actif", !!e.accountName || !!session);
+    const libelle = e.error && !e.busy ? "Compte Guild Wars 2 : erreur" : e.accountName ? "Compte Guild Wars 2 : clé enregistrée" : session ? "Compte Guild Wars 2 : connecté" : "Compte Guild Wars 2";
+    bouton.classList.toggle("alerte", !!e.error && !e.busy);
     bouton.title = libelle;
     bouton.setAttribute("aria-label", libelle);
-    const cle = `${e.nom}|${e.succes?.date}`;
-    if (cle !== dernier) { dernier = cle; afficherSucces(e.succes); }
-    if (e.proposition && panneau.hidden) montrer(true);
-    ajusterHauteur(panneau);
+    const cle = `${e.accountName}|${e.achievements?.date}`;
+    if (cle !== dernier) { dernier = cle; afficherSucces(e.achievements); }
+    if (e.proposal && panneau.hidden) montrer(true);
+    adjustHeight(panneau);
   });
 
   bouton.addEventListener("click", () => {
@@ -155,13 +155,13 @@ import { HISTORIQUE_API } from "../config.js";
   });
   formulaire.addEventListener("submit", async (e) => {
     e.preventDefault();
-    await compte.enregistrer(saisie.value);
-    if (compte.etat().nom) { saisie.value = ""; bouton.focus({ preventScroll: true }); }
+    await account.save(saisie.value);
+    if (account.state().accountName) { saisie.value = ""; bouton.focus({ preventScroll: true }); }
   });
   panneau.addEventListener("click", (e) => {
     const action = (e.target as HTMLElement).closest<HTMLElement>("[data-action]")?.dataset.action;
-    if (action === "actualiser") compte.actualiser(true);
-    if (action === "garder" || action === "remplacer") { compte.repondre(action === "remplacer"); bouton.focus({ preventScroll: true }); }
+    if (action === "actualiser") account.refresh(true);
+    if (action === "garder" || action === "remplacer") { account.respond(action === "remplacer"); bouton.focus({ preventScroll: true }); }
   });
   zone.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || panneau.hidden) return;
@@ -169,11 +169,11 @@ import { HISTORIQUE_API } from "../config.js";
     bouton.focus({ preventScroll: true });
   });
   document.addEventListener("pointerdown", (e) => { if (!panneau.hidden && !zone.contains(e.target as Node)) montrer(false); });
-  addEventListener("resize", () => ajusterHauteur(panneau));
+  addEventListener("resize", () => adjustHeight(panneau));
   addEventListener("storage", (e) => {
     // Sans nom, le stockage entier a été vidé : on s'est déconnecté dans un autre onglet.
-    if (e.key === null) compte.effacer(true);
-    else if (e.key.startsWith("gw2-")) compte.signaler();
+    if (e.key === null) account.erase(true);
+    else if (e.key.startsWith("gw2-")) account.notifyChange();
   });
 
   // Clé retirée de l'adresse par le script d'en-tête de Base.astro.
@@ -181,10 +181,10 @@ import { HISTORIQUE_API } from "../config.js";
     const cle = (window as any)["cle-recue"];
     delete (window as any)["cle-recue"];
     if (cle === undefined) return;
-    await compte.recevoir(cle);
-    if (compte.etat().erreur) montrer(true);
+    await account.receive(cle);
+    if (account.state().error) montrer(true);
   };
   addEventListener("cle-recue", reprendre);
-  if ((window as any)["cle-recue"] === undefined) compte.actualiser();
+  if ((window as any)["cle-recue"] === undefined) account.refresh();
   else reprendre();
 </script>

@@ -5,8 +5,8 @@ import "../styles/impression.css";
 import Compte from "../components/Compte.astro";
 import Droits from "../components/Droits.astro";
 import Recherche from "../components/Recherche.astro";
-import { HOTES_IFRAME, NOM_SITE } from "../config.js";
-import { fonctionsDisponibles } from "../fonctions.js";
+import { IFRAME_HOSTS, SITE_NAME } from "../config.js";
+import { availableFeatures } from "../features.js";
 
 const { titre, description, motsCles, credits = true, noindex = false } = Astro.props;
 ---
@@ -15,7 +15,7 @@ const { titre, description, motsCles, credits = true, noindex = false } = Astro.
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{titre ? `${titre} · ${NOM_SITE}` : NOM_SITE}</title>
+    <title>{titre ? `${titre} · ${SITE_NAME}` : SITE_NAME}</title>
     {description && <meta name="description" content={description}>}
     {motsCles && <meta name="keywords" content={motsCles}>}
     <meta name="author" content="mmaura">
@@ -47,9 +47,9 @@ const { titre, description, motsCles, credits = true, noindex = false } = Astro.
   </head>
   <body>
     <header class="site-entete">
-      <a class="site-nom" href="/">{NOM_SITE}</a>
+      <a class="site-nom" href="/">{SITE_NAME}</a>
       <nav aria-label="Principal">
-        {fonctionsDisponibles.map((f) => <a href={f.route} class:list={{ actif: Astro.url.pathname.startsWith(f.route) }}>{f.nom}</a>)}
+        {availableFeatures.map((f) => <a href={f.route} class:list={{ actif: Astro.url.pathname.startsWith(f.route) }}>{f.name}</a>)}
       </nav>
     </header>
     <main>
@@ -64,14 +64,14 @@ const { titre, description, motsCles, credits = true, noindex = false } = Astro.
         <Droits />
       </aside>}
     </main>
-    <script is:inline define:vars={{ HOTES_IFRAME }}>
+    <script is:inline define:vars={{ IFRAME_HOSTS }}>
       if (window.self !== window.top) {
         // Seul le site hôte reçoit la hauteur ; document.referrer donne son origine.
         let origine = "";
         try { origine = new URL(document.referrer).origin; } catch {}
-        try { origine = sessionStorage.getItem("hote-iframe") || origine; } catch {}
-        const hote = HOTES_IFRAME.includes(origine) ? origine : HOTES_IFRAME[0];
-        try { sessionStorage.setItem("hote-iframe", hote); } catch {}
+        try { origine = sessionStorage.getItem("iframe-host") || origine; } catch {}
+        const hote = IFRAME_HOSTS.includes(origine) ? origine : IFRAME_HOSTS[0];
+        try { sessionStorage.setItem("iframe-host", hote); } catch {}
         const envoyer = () => parent.postMessage(
           { type: "guilde-embed-height", height: Math.ceil(document.body.getBoundingClientRect().height) }, hote);
         new ResizeObserver(envoyer).observe(document.body);

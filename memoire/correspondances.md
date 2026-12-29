@@ -994,6 +994,23 @@ Noms dont la traduction mot à mot tromperait ou se heurterait à une autre. Les
 | `HOTES_IFRAME` | `IFRAME_HOSTS` | 16k |  |  |
 | `garderVisible` | `keepVisible` | 16k |  |  |
 | `el` | `createNode` | 16k |  |  |
+| `associerCourriel` | `requestSignup` | 16k | `src/lib/` | demande le mail qui crée le compte |
+| `oublier` | `requestPasswordReset` | 16k | `src/lib/` | méthode du client ; la fonction interne devient `forgetSession` |
+| `apercuLien` | `previewLink` | 16k | `src/lib/` |  |
+| `autreCompte` | `isOtherAccount` | 16k | `src/lib/` |  |
+| `cleGardee` | `keyKept` | 16k | `src/lib/` |  |
+| `marquerCoffre` | `markVault` | 16k | `src/lib/` |  |
+| `sousCle` | `subtoken` | 16k | `src/lib/` |  |
+| `reprendre` | `resume` | 16k | `src/lib/` |  |
+| `signaler` | `notifyChange` | 16k | `src/lib/` |  |
+| `etatSucces` | `achievementState` | 16k | `src/lib/` |  |
+| `adresse` | `url` | 16k | `src/lib/` | seulement dans le résultat de `pair()` |
+| `degager` | `reveal` | 16k | `src/lib/` |  |
+| `attente` | `timer` | 16k | `src/lib/` | `visible-bar.js` |
+| `repere` | `anchor` | 16k | `src/lib/` | `visible-bar.js` |
+| `stockage` | `backend` | 16k | `src/lib/` | le magasin devient `storage` |
+| `deSession` | `sessionBackend` | 16k | `src/lib/` |  |
+| `REPOS` | `COOLDOWN` | 16k | `src/lib/` |  |
 | `rendreCombat` | `renderFight` | 16l |  |  |
 | `lireAdresse` | `readUrl` | 16l |  |  |
 | `ecrireAdresse` | `writeUrl` | 16l |  |  |
@@ -2057,6 +2074,17 @@ Lots séparés par des espaces.
 | `Sel` | `serveur/error_codes_test.go` | 16g | champ de `go/ast`, pas « sel » |
 | `*` | `serveur/profil_test.go#TestMigrationFromV1` `serveur/profil_test.go#TestMigrationFromV2` `serveur/profil_test.go#TestMigrationFromV4` `serveur/profil_test.go#TestMigrationFromV6` `serveur/profil_test.go#TestMigrationFromV7` `serveur/profil_test.go#TestMigrationFromV8` | 16c 16d 16e 16f | bases anciennes écrites avec les anciens noms ; ce que ces tests lisent **après** migration change, et seul le contrôle S le voit |
 | `*` | `gw2_arcdps_loader/src/tests.rs#reprise_de_gw2_surveillance` | 16o 16p 16q | ancien programme, jusqu'au retrait de sa reprise |
+| `cle` | `src/lib/compte.js` `tests/compte.test.mjs` | 16k | ancien champ ou ancienne section du stockage du navigateur, relu puis réécrit ; test de cette reprise |
+| `nom` | `src/lib/compte.js` `tests/compte.test.mjs` | 16k | ancien champ ou ancienne section du stockage du navigateur, relu puis réécrit ; test de cette reprise |
+| `coffre` | `src/lib/compte.js` `tests/compte.test.mjs` | 16k | ancien champ ou ancienne section du stockage du navigateur, relu puis réécrit ; test de cette reprise |
+| `echec` | `src/lib/compte.js` `tests/compte.test.mjs` | 16k | ancien champ ou ancienne section du stockage du navigateur, relu puis réécrit ; test de cette reprise |
+| `faits` | `src/lib/compte.js` `tests/compte.test.mjs` | 16k | ancien champ ou ancienne section du stockage du navigateur, relu puis réécrit ; test de cette reprise |
+| `encours` | `src/lib/compte.js` `tests/compte.test.mjs` | 16k | ancien champ ou ancienne section du stockage du navigateur, relu puis réécrit ; test de cette reprise |
+| `degats` | `src/lib/compte.js` `tests/compte.test.mjs` | 16k | ancien champ ou ancienne section du stockage du navigateur, relu puis réécrit ; test de cette reprise |
+| `connexion` | `src/lib/compte.js` `tests/session.test.mjs` | 16k | champ de l'ancienne session du navigateur, relu puis réécrit ; test de cette reprise |
+| `jeton` | `src/lib/compte.js` `tests/session.test.mjs` | 16k | champ de l'ancienne session du navigateur, relu puis réécrit ; test de cette reprise |
+| `compte` | `src/lib/compte.js` `tests/session.test.mjs` | 16k | champ de l'ancienne session du navigateur, relu puis réécrit ; test de cette reprise |
+| `compte_id` | `src/lib/compte.js` `tests/session.test.mjs` | 16k | champ de l'ancienne session du navigateur, relu puis réécrit ; test de cette reprise |
 
 `fichier#fonction`, avec le nom `*`, cache au contrôle une fonction de test entière, pour tous les lots.
 

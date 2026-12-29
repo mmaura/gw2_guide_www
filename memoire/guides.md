@@ -85,7 +85,7 @@ Tout est dans `src/lib/guides.js` (unified, sans le moteur Markdown d'Astro) :
 - L'ordre des boss suit celui des liens de la page parente. Un dossier sans `index.md` prend son nom dans `NOMS`, sinon d'après le dossier.
 - La version imprimée dans la signature est celle du dernier commit des guides.
 - Fiche rapide d'un boss : la ou les photos placées juste avant le premier tableau (2 colonnes) s'affichent à côté de lui, l'une sous l'autre si la carte fait moins de 540 px. La vignette d'en-tête est alors retirée. Une fiche de structure différente garde sa mise en page et la génération la signale.
-- Mise en page de toutes les fiches, d'après leur structure (`src/lib/mise-en-page.js`) :
+- Mise en page de toutes les fiches, d'après leur structure (`src/lib/page-layout.js`) :
   - trash : le texte passe à côté d'une image de 360 px ou moins ; image plus large ou groupée : en dessous ;
   - la partie « Sources » finale et les droits du site forment un seul bloc en petit texte, imprimé aussi ;
   - seule la date « à jour au … » de l'introduction est en `--gold2` (or foncé au papier) ; la date de vérification garde le style de son étiquette ;

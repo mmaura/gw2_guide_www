@@ -12,7 +12,7 @@
   <noscript><p class="recherche-etat">La recherche demande JavaScript.</p></noscript>
 </div>
 <script>
-  import { ajusterHauteur } from "../lib/panneaux.js";
+  import { adjustHeight } from "../lib/panels.js";
   import { chercher, surligner } from "../lib/recherche.js";
 
   const q = document.getElementById("site-q") as HTMLInputElement;
@@ -29,7 +29,7 @@
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .catch((e) => { index = undefined; throw e; }));
 
-  const ajuster = () => ajusterHauteur(panneau);
+  const ajuster = () => adjustHeight(panneau);
   const montrer = (visible: boolean) => {
     panneau.hidden = !visible;
     q.setAttribute("aria-expanded", String(visible && choix.length > 0));

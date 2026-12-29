@@ -57,7 +57,7 @@ Réalisation : lots 17a à 17k de [a-faire.md](a-faire.md).
 
 ## Règles pour tout nouveau code
 
-Les catalogues n'existent pas avant les lots 17. D'ici là, un nouveau texte français va dans une table ou une constante, à part de la logique (exemple : `MESSAGES_HISTORIQUE`).
+Les catalogues n'existent pas avant les lots 17. D'ici là, un nouveau texte français va dans une table ou une constante, à part de la logique (exemple : `HISTORY_MESSAGES`).
 
 - Aucun texte affiché écrit en dur dans la logique : il va dans un catalogue par langue, sous une clé en anglais. Français par défaut, et langue de repli.
 - Phrases entières avec paramètres nommés, sans assemblage de morceaux ; pluriels par les règles de la langue (`Intl.PluralRules` côté site).
@@ -68,6 +68,6 @@ Les catalogues n'existent pas avant les lots 17. D'ici là, un nouveau texte fra
 ## État vérifié
 
 - Variables d'environnement et arguments d'image : tous en anglais, sans ancien nom accepté. Liste dans [serveur/LISEZMOI.md](../serveur/LISEZMOI.md). Les noms des secrets et du volume podman, et le dossier `/donnees` de l'image, restent : les changer couperait l'accès aux données existantes.
-- Aucun système de traduction. Textes en dur dans `src/`, `serveur/` et `gw2_arcdps_loader/src/`. Point de départ : `MESSAGES_HISTORIQUE` (`src/lib/historique.js`) et `REFUSAL_MESSAGES` (`gw2_arcdps_loader/src/client.rs`) associent un code d'erreur du serveur à un texte, avec un texte général pour un code inconnu.
+- Aucun système de traduction. Textes en dur dans `src/`, `serveur/` et `gw2_arcdps_loader/src/`. Point de départ : `HISTORY_MESSAGES` (`src/lib/history.js`) et `REFUSAL_MESSAGES` (`gw2_arcdps_loader/src/client.rs`) associent un code d'erreur du serveur à un texte, avec un texte général pour un code inconnu.
 - Toute erreur de l'API a un code de la liste fermée `errorCodes` (`serveur/error_codes_test.go`), contrôlée par un test : un nouveau code s'ajoute là, dans [correspondances.md](correspondances.md) et dans les textes du site ou du programme du PC.
 - `fr-FR` en dur dans une dizaine d'endroits de `src/`, `lang="fr"` dans `src/layouts/Base.astro`.

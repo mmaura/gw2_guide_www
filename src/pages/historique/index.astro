@@ -1,6 +1,6 @@
 ---
 import Base from "../../layouts/Base.astro";
-import { HISTORIQUE_API } from "../../config.js";
+import { HISTORY_API } from "../../config.js";
 import { pages, rencontre, reperes } from "../../lib/guides.js";
 import "../../styles/combats.css";
 
@@ -10,7 +10,7 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
 <Base titre="Historique" description="Historique des combats des joueurs, à partir des logs arcdps." noindex>
   <section class="card">
     <h1 id="h-titre">Historique des combats</h1>
-    {HISTORIQUE_API ? (
+    {HISTORY_API ? (
       <Fragment>
         <noscript><p>Cette page a besoin de JavaScript.</p></noscript>
         <div id="historique" data-guides={JSON.stringify(guides)} data-reperes={JSON.stringify(reperes)} hidden>
@@ -36,13 +36,13 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
   <div id="h-details"></div>
 </Base>
 <script>
-  import { compte, historique, magasin } from "../../lib/compte-navigateur.js";
+  import { account, historyClient, storage } from "../../lib/browser-account.js";
   import { ecrireAdresse, ecrireNombre, intituler, joindre, lireAdresse, temps } from "../../lib/combats.js";
-  import { describeAssignments, expliquer } from "../../lib/historique.js";
+  import { describeAssignments, explain } from "../../lib/history.js";
   import { el, rendreCombat } from "../../lib/rendu-combat.js";
 
   const racine = document.getElementById("historique");
-  if (racine && historique) {
+  if (racine && historyClient) {
     const $ = (id: string) => document.getElementById(id)!;
     const adresse = lireAdresse(location.search);
     const guides = JSON.parse(racine.dataset.guides!);
@@ -54,11 +54,11 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
     };
 
     function afficher() {
-      const s = historique!.session();
+      const s = historyClient!.session();
       $("h-deconnecte").hidden = !!s;
       $("h-connecte").hidden = !s;
-      $("h-compte").textContent = s?.compte ?? "";
-      $("h-fin").textContent = s ? s.expire.toLocaleDateString("fr-FR", { dateStyle: "long" }) : "";
+      $("h-compte").textContent = s?.accountName ?? "";
+      $("h-fin").textContent = s ? s.expiresAt.toLocaleDateString("fr-FR", { dateStyle: "long" }) : "";
       if ((s?.id ?? null) === verifiee) return;
       // Autre session, ou plus aucune : rien de ce que lisait la précédente ne reste affiché.
       verifiee = s?.id ?? null;
@@ -74,15 +74,15 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
       const perimee = () => id !== verifiee;
       dire("Lecture de l'historique…");
       try {
-        await historique!.profil();
+        await historyClient!.profile();
         if (perimee()) return;
         await (adresse.combat ? montrerCombat(adresse.combat, perimee) : Promise.all([montrerListe(perimee), rappeler()]));
       } catch (e) {
-        if (!perimee() || !historique!.session()) dire(expliquer(e), true);
+        if (!perimee() || !historyClient!.session()) dire(explain(e), true);
       }
     }
     async function rappeler() {
-      const { total } = await historique!.aClasser().catch(() => ({ total: 0 }));
+      const { total } = await historyClient!.unassigned().catch(() => ({ total: 0 }));
       $("h-classer").querySelector("span")!.textContent = describeAssignments(total);
       $("h-classer").hidden = !total;
     }
@@ -95,7 +95,7 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
     ];
 
     async function montrerListe(perimee: () => boolean) {
-      const { total, per_page, fights } = await historique!.combats(adresse);
+      const { total, per_page, fights } = await historyClient!.fights(adresse);
       if (perimee()) return;
       dire();
       const filtre = el("select", { onchange: () => location.assign(ecrireAdresse({ result: filtre.value })) },
@@ -127,7 +127,7 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
       const retour = el("p", null, el("a", { href: "/historique/" }, "Tous les combats"));
       $("h-session").hidden = true;
       $("h-contenu").replaceChildren(retour);
-      const c = await historique!.combat(id);
+      const c = await historyClient!.fight(id);
       if (perimee()) return;
       const titre = joindre(intituler(c, guides[c.boss_id]));
       $("h-titre").textContent = titre;
@@ -138,13 +138,13 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
         el("p", { class: "etiquettes" }, ...etiquettes(c)),
         el("p", { class: "combat-liens" }, retour.firstChild!, guide ? el("a", { href: guide.route }, "Guide du boss") : null),
       );
-      const d = await historique!.detailsCombat(id);
+      const d = await historyClient!.fightDetails(id);
       if (perimee()) return;
       dire();
-      arreter = rendreCombat($("h-details"), d, JSON.parse(racine!.dataset.reperes!), magasin);
+      arreter = rendreCombat($("h-details"), d, JSON.parse(racine!.dataset.reperes!), storage);
     }
 
     racine.hidden = false;
-    compte.abonner(afficher);
+    account.subscribe(afficher);
   }
 </script>

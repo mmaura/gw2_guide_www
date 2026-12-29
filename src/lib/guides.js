@@ -14,7 +14,7 @@ import { dimensions } from "./dimensions.js";
 import maitrises from "../data/maitrises.json" with { type: "json" };
 import { marques } from "./marques.js";
 import { controlerTableaux, lireDonnees, relierSucces } from "./donnees.js";
-import { extraireSources, marquerDate, retirerSuivi, texteACote } from "./mise-en-page.js";
+import { extractSources, markDate, removeTrackingLine, placeTextBeside } from "./page-layout.js";
 import { illustration, images } from "./illustrations.js";
 
 export const RACINE = path.resolve(process.env.GUIDES_DIR || "source");
@@ -162,7 +162,7 @@ function charger() {
           return;
         }
         const r = resoudre(page, a.href);
-        if (r?.retirer && !retirerSuivi(parent, n)) parent.children.splice(parent.children.indexOf(n), 1, ...n.children);
+        if (r?.retirer && !removeTrackingLine(parent, n)) parent.children.splice(parent.children.indexOf(n), 1, ...n.children);
         else if (r?.url) a.href = r.url;
       }
       if (n.tagName === "img") {
@@ -239,9 +239,9 @@ function charger() {
     page.sommaire = [];
     page.extraits = page.titreSorti ? [{ niveau: 1, id: page.ancreTitre, titre: page.titre, texte: "" }] : [];
     const noeuds = [...page.arbre.children];
-    if (page.boss) texteACote(page.arbre);
-    if (!marquerDate(page.arbre) && page.boss) sansDate.push(page.source);
-    const sources = extraireSources(page.arbre);
+    if (page.boss) placeTextBeside(page.arbre);
+    if (!markDate(page.arbre) && page.boss) sansDate.push(page.source);
+    const sources = extractSources(page.arbre);
     page.sourcesHtml = sources && processeur.stringify({ type: "root", children: sources });
     if (page.boss && !sources) sansSources.push(page.source);
     for (const n of page.arbre.children) {

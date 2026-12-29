@@ -79,7 +79,7 @@
   .mesure-instant { grid-column: auto; text-align: right; line-height: 24px; }
 }
 
-/* Seule barre de commande : collée en haut pendant le défilement. En iframe, voir barre-visible.js. */
+/* Seule barre de commande : collée en haut pendant le défilement. En iframe, voir visible-bar.js. */
 #h-details { position: relative; --barre: 68px; }
 .commandes {
   position: sticky; top: 0; z-index: 8; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-bottom: 16px; padding: 8px 12px;

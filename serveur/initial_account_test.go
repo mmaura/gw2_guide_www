@@ -14,7 +14,7 @@ import (
 const firstMail = "first@exemple.test"
 
 // TestPasswordProof uses values computed by the code of the site, which checks
-// the same file (tests/chiffrement.test.mjs).
+// the same file (tests/encryption.test.mjs).
 func TestPasswordProof(t *testing.T) {
 	content, err := os.ReadFile("testdata/password-proof.json")
 	if err != nil {

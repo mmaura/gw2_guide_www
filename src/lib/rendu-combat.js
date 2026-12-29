@@ -1,7 +1,7 @@
 // Affichage d'un combat : dégâts, boons et positions. Les noms viennent des logs : toujours insérés comme texte.
 import { borner, bornes, cadrerAuto, carreau, carteEntiere, ecrireBoon, ecrireCourt, ecrireNombre, elargir, etatA, gridLines, gridStep, LARGEUR_MIN, milieu, plafond, positionA, rangerBoons, ratesPerSecond, regroupement, regrouper, sommer, sqrtHeight, sqrtTicks, temps, tranche, valeurA, visibleA, writeTick } from "./combats.js";
-import { garderVisible } from "./barre-visible.js";
-import { ajusterHauteur } from "./panneaux.js";
+import { keepVisible } from "./visible-bar.js";
+import { adjustHeight } from "./panels.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 function remplir(e, attributs, enfants) {
@@ -231,7 +231,7 @@ function creerCibles(d, icons) {
     panneau.hidden = !oui;
     bouton.setAttribute("aria-expanded", String(oui));
     document[oui ? "addEventListener" : "removeEventListener"]("pointerdown", dehors);
-    ajusterHauteur(panneau);
+    adjustHeight(panneau);
   }
   zone.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || panneau.hidden) return;
@@ -589,9 +589,9 @@ function rendrePositions(d, horloge, reperes) {
   };
 }
 
-const SECTIONS = "historique-sections"; // sections repliées, gardées dans ce navigateur
+const SECTIONS = "history-sections"; // sections repliées, gardées dans ce navigateur
 
-// Remplit « zone » avec le détail d'un combat. « reperes » : voir marques.js ; « magasin » : voir compte.js.
+// Remplit « zone » avec le détail d'un combat. « reperes » : voir marques.js ; « magasin » : voir account.js.
 // Rend la fonction qui arrête tout.
 export function rendreCombat(zone, d, reperes, magasin) {
   const horloge = creerHorloge(d.duration_ms);
@@ -599,15 +599,15 @@ export function rendreCombat(zone, d, reperes, magasin) {
   const secondes = d.duration_ms / 1000;
   const cibles = creerCibles(d, reperes.enemies);
   const parties = [
-    ["degats", "Dégâts par joueur", rendreQuantites(d, horloge, reperes, cibles, { cle: "damage", unites: "DPS", ecrire: ecrireNombre, legende: RATE_TEXT, rates: true,
+    ["damage", "Dégâts par joueur", rendreQuantites(d, horloge, reperes, cibles, { cle: "damage", unites: "DPS", ecrire: ecrireNombre, legende: RATE_TEXT, rates: true,
       valeur: (total) => total / secondes, detail: (total) => `DPS · ${ecrireCourt(total)} dégâts` })],
     ["defiance", "Brisure de défiance", d.defiance ? rendreQuantites(d, horloge, reperes, cibles, { cle: "defiance", unites: "de défiance brisée", ecrire: ecrireNombre, legende: DEFIANCE_TEXT,
       valeur: (total) => total, detail: () => "de défiance" }) : { contenu: [el("p", null, "Ce combat n'a pas de données de défiance.")], arreter() {} }],
-    ["boons-recus", "Boons reçus", rendreBoons(d, horloge, reperes, {
+    ["boons-received", "Boons reçus", rendreBoons(d, horloge, reperes, {
       lire: (b, i) => b.received[i],
       explication: "Part du combat avec le boon ; pour Pouvoir et Stabilité, nombre moyen de cumuls. Choisir un boon montre son évolution.",
     })],
-    ["boons-donnes", "Boons donnés", rendreBoons(d, horloge, reperes, {
+    ["boons-given", "Boons donnés", rendreBoons(d, horloge, reperes, {
       lire: (b, i, portee) => b.given[i][portee],
       explication: "Ce que chaque joueur apporte, en moyenne, à un joueur qui reçoit : part du combat, ou cumuls pour Pouvoir et Stabilité.",
       portees: [["squad", groupes ? "Aux autres joueurs de l'escouade" : "Aux autres joueurs"], ...(groupes ? [["subgroup", "Aux autres joueurs de son groupe"]] : []), ["self", "À lui-même"]],
@@ -615,18 +615,18 @@ export function rendreCombat(zone, d, reperes, magasin) {
     ["positions", "Carte", rendrePositions(d, horloge, reperes)],
   ];
   const barre = creerBarre(horloge, cibles.element);
-  const lues = magasin.lire(SECTIONS);
+  const lues = magasin.read(SECTIONS);
   const fermees = new Set(Array.isArray(lues) ? lues : []);
   zone.replaceChildren(barre.element, ...parties.map(([id, titre, { contenu, ouvrir }]) => {
     ouvrir?.(!fermees.has(id));
     const section = el("details", { class: "card combat-carte", id, open: !fermees.has(id), ontoggle: () => {
       if (fermees.has(id) === !section.open) return;
       if (section.open) fermees.delete(id); else fermees.add(id);
-      magasin.ecrire(SECTIONS, [...fermees]);
+      magasin.write(SECTIONS, [...fermees]);
       ouvrir?.(section.open);
     } }, el("summary", null, el("h2", null, titre)), el("div", { class: "combat-contenu" }, ...contenu.filter(Boolean)));
     return section;
   }));
-  const lacher = garderVisible(barre.element, zone);
+  const lacher = keepVisible(barre.element, zone);
   return () => { barre.arreter(); cibles.arreter(); lacher(); for (const [, , p] of parties) p.arreter(); };
 }

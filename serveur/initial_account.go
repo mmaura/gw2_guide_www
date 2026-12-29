@@ -172,7 +172,7 @@ func onlyLocalOrigins(origins []string) bool {
 	return len(origins) > 0
 }
 
-// passwordProof is the computation of "deriver" in src/lib/chiffrement.js, for
+// passwordProof is the computation of "deriveKeys" in src/lib/encryption.js, for
 // a normalized address and an ASCII password. testdata/password-proof.json,
 // checked by the tests of both sides, keeps them identical.
 func passwordProof(email, password string) ([]byte, error) {

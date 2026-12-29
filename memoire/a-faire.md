@@ -133,7 +133,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 
 ## Lot 16. Code existant en anglais
 
-**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). 16a à 16j sont terminés. 16k à 16q se font par des tâches cloud planifiées, de jour comme de nuit ; 16r à 16t se font en local, avec le responsable.
+**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). 16a à 16k sont terminés. 16l à 16q se font par des tâches cloud planifiées, de jour comme de nuit ; 16r à 16t se font en local, avec le responsable.
 
 **Autorisation du responsable** (26 décembre 2026, inscrite dans `AGENTS.md`) : ces tâches cloud, et elles seules, peuvent faire des commits et les pousser sur la seule branche `lot-16-anglais`. Jamais sur `main` ni `dev`, sans fusion ni push forcé. Il relit avant toute fusion. Protection faite sur GitHub : suppression et push forcé interdits sur `main` et `dev`.
 
@@ -196,18 +196,10 @@ cargo test --locked
 
 **Contrôlable en local seulement** (lot 16t) : vrais logs et Elite Insights (`serveur/bout-en-bout.sh`), migration d'une copie de la vraie base, captures d'écran (Chrome refuse en principe de démarrer en `root` sans option que `scripts/captures.mjs` ne passe pas), programme Windows sous Wine, association d'un vrai PC, vraie clé API, vrais mails.
 
-### Lot 16k. Site : modules du compte et de la session
-
-- **But** : noms, fichiers et commentaires de ces modules en anglais.
-- **Dépend de** : lot 16j.
-- **Fichiers** (environ 1 600 lignes, tests compris) : dans `src/lib/`, `historique.js`, `compte.js`, `compte-navigateur.js`, `chiffrement.js`, `guildes.js`, `barre-visible.js`, `mise-en-page.js`, `panneaux.js` ; `src/config.js`, `src/fonctions.js` ; `tests/` sauf `combats.test.mjs` ; imports de `src/`.
-- **Attention** : clés de `localStorage` (`gw2-compte`, `gw2-succes`, `gw2-historique`, `historique-sections`) et leurs champs : l'ancienne valeur est reprise, puis effacée. Sans cela, une clé API oubliée resterait dans le navigateur. Vecteurs fixes de `tests/chiffrement.test.mjs` inchangés.
-- **Fini quand** : test de cette reprise ; W et `N 16k` passent ; même nombre de pages et de liens qu'avant dans la sortie de `npm run build`.
-
 ### Lot 16l. Site : modules des combats et des guides
 
 - **But** : même travail pour le reste de `src/lib/`.
-- **Dépend de** : lot 16k.
+- **Dépend de** : lot 16k (terminé).
 - **Fichiers** (environ 1 500 lignes) : dans `src/lib/`, `combats.js`, `rendu-combat.js`, `dimensions.js`, `marques.js`, `guides.js`, `donnees.js`, `illustrations.js`, `recherche.js` ; `src/data/maitrises.json` et `scripts/maitrises.mjs` ; `tests/combats.test.mjs` ; imports de `src/` et de `scripts/`.
 - **Attention** : les noms de fichiers et de champs de `gw2_guides`, et les textes repris de `COPYRIGHT.md` par `guides.js`, ne changent pas. Les classes CSS attendent le lot 16m.
 - **Fini quand** : W et `N 16l` passent ; même nombre de guides, de pages et de liens qu'avant.

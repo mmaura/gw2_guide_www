@@ -1,12 +1,12 @@
-export const NOM_SITE = "Portail Guild Wars 2";
+export const SITE_NAME = "Portail Guild Wars 2";
 
-// Sites autorisés à afficher le portail en iframe : le serveur doit envoyer le même en-tête frame-ancestors (memoire/architecture.md).
-export const HOTES_IFRAME = ["https://vote-guilde.uberjoe01.workers.dev"];
+// Sites allowed to show the portal in an iframe: the server must send the same frame-ancestors header (memoire/architecture.md).
+export const IFRAME_HOSTS = ["https://vote-guilde.uberjoe01.workers.dev"];
 
-// Serveur d'historique (serveur/), sans « / » final. Se règle à la génération avec
-// PUBLIC_API ; vide, la fonction Historique reste « à venir ».
+// History server (serveur/), without a final "/". Set at generation time with
+// PUBLIC_API; empty, the history feature stays "coming soon".
 // "/" means the origin of the page itself: the same build then serves any address (DEPLOIEMENT.md).
-export const HISTORIQUE_API = import.meta.env.PUBLIC_API ?? (import.meta.env.DEV ? "http://127.0.0.1:8787" : "");
+export const HISTORY_API = import.meta.env.PUBLIC_API ?? (import.meta.env.DEV ? "http://127.0.0.1:8787" : "");
 
-// Port de gw2_arcdps_loader, le programme du PC du joueur (memoire/programme-pc.md). Ne plus le changer une fois publié.
-export const PORT_PROGRAMME = 28787;
+// Port of gw2_arcdps_loader, the program on the player's PC (memoire/programme-pc.md). Do not change it once published.
+export const PROGRAM_PORT = 28787;

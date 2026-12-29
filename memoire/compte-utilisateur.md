@@ -209,7 +209,7 @@ Règles :
 - Un mot de passe choisi n'est jamais remplacé, que le compte soit trouvé par l'adresse ou par le compte GW2. Tant qu'il est initial, une nouvelle valeur de `FIRST_MAIL` corrige l'adresse.
 - **Choisi par nous, à valider** : un compte supprimé par son joueur est recréé au `lancer` suivant ; pour l'éviter, retirer les variables de `.env.local`.
 - Inactif sans `INITIAL_ACCOUNT_FILE`, et refusé si une des `ALLOWED_ORIGINS` n'est pas `localhost`, `127.0.0.1` ou `::1` : un serveur déployé ne l'active pas par accident.
-- Le serveur calcule la preuve comme `deriver` (`src/lib/chiffrement.js`). `serveur/testdata/password-proof.json`, calculé par le code du site, est contrôlé par les tests des deux côtés.
+- Le serveur calcule la preuve comme `deriveKeys` (`src/lib/encryption.js`). `serveur/testdata/password-proof.json`, calculé par le code du site, est contrôlé par les tests des deux côtés.
 
 ## Risques connus
 

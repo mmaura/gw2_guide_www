@@ -1,23 +1,23 @@
 ---
 import Base from "../layouts/Base.astro";
 import Illustration from "../components/Illustration.astro";
-import { NOM_SITE } from "../config.js";
-import { fonctions } from "../fonctions.js";
+import { SITE_NAME } from "../config.js";
+import { features } from "../features.js";
 import { arborescence, banniere } from "../lib/guides.js";
 
 // Illustration facultative d'une fonction, prise dans ses propres contenus.
 const illustrations = { guides: banniere(arborescence.find((s) => s.banniere) || {}) };
 ---
 <Base description="Guides de boss de Guild Wars 2 en français.">
-  <h1 class="invisible">{NOM_SITE}</h1>
-  {fonctions.map((f) =>
-    f.disponible ? (
+  <h1 class="invisible">{SITE_NAME}</h1>
+  {features.map((f) =>
+    f.available ? (
       <a class="affiche grande" href={f.route}>
         <Illustration image={illustrations[f.id]} tailles="(min-width: 920px) 880px, 100vw" prioritaire />
-        <span class="affiche-texte"><strong>{f.nom}</strong><span>{f.description}</span></span>
+        <span class="affiche-texte"><strong>{f.name}</strong><span>{f.description}</span></span>
       </a>
     ) : (
-      <section class="card a-venir"><h2>{f.nom}</h2><span class="chip">À venir</span></section>
+      <section class="card a-venir"><h2>{f.name}</h2><span class="chip">À venir</span></section>
     ),
   )}
 </Base>

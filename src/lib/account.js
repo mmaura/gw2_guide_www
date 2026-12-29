@@ -265,10 +265,10 @@ export function createAccount({ fetch, backend, storage = openStorage(backend), 
   return account;
 }
 
-// State of an achievement: "fait", "encours", "non", or "inconnu" without an id.
+// State of an achievement: "done", "in-progress", "no", or "inconnu" without an id.
 export function achievementState(achievements, id) {
   if (!id) return { state: "inconnu", text: "État inconnu" };
-  if (achievements.done.has(id)) return { state: "fait", text: "Obtenu" };
+  if (achievements.done.has(id)) return { state: "done", text: "Obtenu" };
   const p = achievements.inProgress[id];
-  return p ? { state: "encours", text: `En cours : ${p[0]} sur ${p[1]}` } : { state: "non", text: "Non obtenu" };
+  return p ? { state: "in-progress", text: `En cours : ${p[0]} sur ${p[1]}` } : { state: "no", text: "Non obtenu" };
 }

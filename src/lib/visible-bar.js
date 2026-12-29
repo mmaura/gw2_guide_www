@@ -33,7 +33,7 @@ export function keepVisible(bar, area) {
 
   // Invisible ticks, every 200 px, signal that an edge of the screen goes by: every 4 px.
   const ticks = document.createElement("div");
-  ticks.className = "jalons";
+  ticks.className = "milestones";
   ticks.setAttribute("aria-hidden", "true");
   area.append(ticks);
   const observer = new IntersectionObserver(track, { threshold: Array.from({ length: 51 }, (_, i) => i / 50) });

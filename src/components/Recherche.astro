@@ -1,24 +1,24 @@
 ---
 // Champ de recherche présent sur chaque page ; les résultats s'affichent par-dessus le contenu.
 ---
-<div class="recherche" role="search">
-  <svg class="loupe" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
+<div class="search" role="search">
+  <svg class="magnifier" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
   <input type="search" id="site-q" placeholder="Boss, mécanique, succès…" aria-label="Rechercher" autocomplete="off" spellcheck="false" enterkeyhint="go"
-    role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="site-liste">
-  <div class="recherche-panneau" id="site-panneau" hidden>
-    <p id="site-etat" class="recherche-etat" role="status"></p>
-    <div id="site-liste" role="listbox" aria-label="Résultats"></div>
+    role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="site-list">
+  <div class="search-panel" id="site-panel" hidden>
+    <p id="site-status" class="search-status" role="status"></p>
+    <div id="site-list" role="listbox" aria-label="Résultats"></div>
   </div>
-  <noscript><p class="recherche-etat">La recherche demande JavaScript.</p></noscript>
+  <noscript><p class="search-status">La recherche demande JavaScript.</p></noscript>
 </div>
 <script>
   import { adjustHeight } from "../lib/panels.js";
   import { highlight, search } from "../lib/search.js";
 
   const q = document.getElementById("site-q") as HTMLInputElement;
-  const panneau = document.getElementById("site-panneau")!;
-  const etat = document.getElementById("site-etat")!;
-  const liste = document.getElementById("site-liste")!;
+  const panneau = document.getElementById("site-panel")!;
+  const etat = document.getElementById("site-status")!;
+  const liste = document.getElementById("site-list")!;
   const zone = q.parentElement!;
   let index: Promise<any[]> | undefined;
   let choix: HTMLAnchorElement[] = [];
@@ -93,16 +93,16 @@
         : `${resultats.length} page${resultats.length > 1 ? "s" : ""}`;
     choix = vus.flatMap(({ page, sections }: any) => {
       const image = document.createElement(page.i ? "img" : "span");
-      image.className = "recherche-image";
+      image.className = "search-image";
       if (page.i) Object.assign(image, { src: page.i, alt: "", width: 44, height: 44 });
       const sous = [page.e, page.p].filter(Boolean).join(" · ");
       return [
-        option(page.u, "recherche-page", image, bloc("", bloc("recherche-titre", ...highlight(page.t, mots)), bloc("recherche-sous", ...highlight(sous, mots)))),
+        option(page.u, "search-page", image, bloc("", bloc("search-title", ...highlight(page.t, mots)), bloc("search-subtitle", ...highlight(sous, mots)))),
         ...sections
           .filter((s: any) => s.t)
           .slice(0, 2)
           .map((s: any) =>
-            option(`${page.u}#${encodeURIComponent(s.a)}`, "recherche-section", bloc("recherche-titre", ...highlight(s.t, mots)), bloc("recherche-sous", ...highlight(s.x, mots, 110)))),
+            option(`${page.u}#${encodeURIComponent(s.a)}`, "search-section", bloc("search-title", ...highlight(s.t, mots)), bloc("search-subtitle", ...highlight(s.x, mots, 110)))),
       ];
     });
     choix.forEach((a, i) => (a.id = `site-choix-${i}`));

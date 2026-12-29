@@ -33,11 +33,11 @@ export function placeTextBeside(tree) {
       while (d > start + 1 && (isBlank(e[d - 1]) || (/^(p|ul|ol)$/.test(e[d - 1].tagName) && !loneImages(e[d - 1])))) d--;
       const preceding = e.slice(d, i);
       if (preceding.every(isBlank)) continue;
-      e.splice(d, i - d + 1, createNode("div", { className: ["image-et-texte", "a-droite"] }, [createNode("div", {}, preceding), images[0]]));
+      e.splice(d, i - d + 1, createNode("div", { className: ["image-and-text", "align-right"] }, [createNode("div", {}, preceding), images[0]]));
       i = d;
       continue;
     }
-    e.splice(i, end - i, createNode("div", { className: ["image-et-texte"] }, [images[0], createNode("div", {}, following)]));
+    e.splice(i, end - i, createNode("div", { className: ["image-and-text"] }, [images[0], createNode("div", {}, following)]));
   }
 }
 
@@ -70,7 +70,7 @@ function markIn(n) {
     const m = c.type === "text" && c.value.match(/(?<=à jour (?:au|le) )\d{1,2}(?:er)?\s\p{L}+\s\d{4}/u);
     if (!m) continue;
     const t = (value) => ({ type: "text", value });
-    n.children.splice(i, 1, t(c.value.slice(0, m.index)), createNode("span", { className: ["date-maj"] }, [t(m[0])]), t(c.value.slice(m.index + m[0].length)));
+    n.children.splice(i, 1, t(c.value.slice(0, m.index)), createNode("span", { className: ["updated-on"] }, [t(m[0])]), t(c.value.slice(m.index + m[0].length)));
     return true;
   }
   return false;

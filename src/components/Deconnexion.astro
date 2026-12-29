@@ -2,14 +2,14 @@
 // Bouton « Se déconnecter » : ferme la session et vide le navigateur. La confirmation est dans la
 // page, car confirm() est bloqué dans certaines iframes.
 ---
-<div class="deconnexion">
-  <p class="compte-message" role="status"></p>
-  <button type="button" class="danger" data-deconnexion="demander" hidden>Se déconnecter</button>
+<div class="sign-out">
+  <p class="account-message" role="status"></p>
+  <button type="button" class="danger" data-sign-out="demander" hidden>Se déconnecter</button>
   <div class="confirmation" role="group" aria-label="Confirmer la déconnexion" hidden>
     <p tabindex="-1"></p>
-    <p class="compte-boutons">
-      <button type="button" class="danger" data-deconnexion="confirmer">Effacer et se déconnecter</button>
-      <button type="button" data-deconnexion="annuler">Annuler</button>
+    <p class="account-buttons">
+      <button type="button" class="danger" data-sign-out="confirmer">Effacer et se déconnecter</button>
+      <button type="button" data-sign-out="annuler">Annuler</button>
     </p>
   </div>
 </div>
@@ -17,9 +17,9 @@
   import { account, historyClient } from "../lib/browser-account.js";
   import { adjustHeight } from "../lib/panels.js";
 
-  for (const zone of document.querySelectorAll<HTMLElement>(".deconnexion")) {
+  for (const zone of document.querySelectorAll<HTMLElement>(".sign-out")) {
     const [message, texte] = zone.querySelectorAll("p");
-    const demander = zone.querySelector<HTMLButtonElement>('[data-deconnexion="demander"]')!;
+    const demander = zone.querySelector<HTMLButtonElement>('[data-sign-out="demander"]')!;
     const confirmation = zone.querySelector<HTMLElement>(".confirmation")!;
     const confirmer = (visible: boolean) => {
       confirmation.hidden = !visible;
@@ -41,7 +41,7 @@
       adjustHeight();
     }
     zone.addEventListener("click", async (e) => {
-      const action = (e.target as HTMLElement).closest<HTMLElement>("[data-deconnexion]")?.dataset.deconnexion;
+      const action = (e.target as HTMLElement).closest<HTMLElement>("[data-sign-out]")?.dataset.signOut;
       if (action === "annuler") { confirmer(false); demander.focus({ preventScroll: true }); }
       if (action === "confirmer") deconnecter();
       if (action !== "demander") return;

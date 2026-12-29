@@ -9,15 +9,15 @@ import { banner, tree } from "../lib/guides.js";
 const illustrations = { guides: banner(tree.find((s) => s.banner) || {}) };
 ---
 <Base description="Guides de boss de Guild Wars 2 en français.">
-  <h1 class="invisible">{SITE_NAME}</h1>
+  <h1 class="visually-hidden">{SITE_NAME}</h1>
   {features.map((f) =>
     f.available ? (
-      <a class="affiche grande" href={f.route}>
+      <a class="poster large" href={f.route}>
         <Illustration image={illustrations[f.id]} tailles="(min-width: 920px) 880px, 100vw" prioritaire />
-        <span class="affiche-texte"><strong>{f.name}</strong><span>{f.description}</span></span>
+        <span class="poster-text"><strong>{f.name}</strong><span>{f.description}</span></span>
       </a>
     ) : (
-      <section class="card a-venir"><h2>{f.name}</h2><span class="chip">À venir</span></section>
+      <section class="card upcoming"><h2>{f.name}</h2><span class="chip">À venir</span></section>
     ),
   )}
 </Base>

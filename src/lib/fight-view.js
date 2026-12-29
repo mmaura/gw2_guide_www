@@ -34,8 +34,8 @@ function createClock(duration) {
 // The only command bar of the page. "targets": choice of the targets, shared by all the sections.
 function createCommandBar(clock, targets) {
   let image = 0, previous = 0;
-  const button = el("button", { type: "button", class: "primary lire", onclick: () => (image ? stop() : play()) });
-  const show = (text) => { button.setAttribute("aria-label", text); button.title = text; button.dataset.lecture = String(text === "Pause"); };
+  const button = el("button", { type: "button", class: "primary play", onclick: () => (image ? stop() : play()) });
+  const show = (text) => { button.setAttribute("aria-label", text); button.title = text; button.dataset.playing = String(text === "Pause"); };
   const stop = () => { cancelAnimationFrame(image); image = 0; show("Lecture"); };
   const advance = (t) => {
     // A tab set aside does not make the playback jump.
@@ -54,7 +54,7 @@ function createCommandBar(clock, targets) {
   const skip = (s) => el("button", { type: "button", "aria-label": `${s < 0 ? "Reculer" : "Avancer"} de 10 secondes`, onclick: () => clock.choose(clock.instant + s * 1000) }, `${s < 0 ? "−" : "+"}10 s`);
   const speed = el("select", { "aria-label": "Vitesse de lecture", onchange: () => { clock.speed = Number(speed.value); } },
     ...[0.5, 1, 2, 4, 8, 16].map((v) => el("option", { value: v, selected: v === 1 }, `${v.toLocaleString("fr-FR")} ×`)));
-  const output = el("output", { class: "instant-temps" });
+  const output = el("output", { class: "instant-time" });
   const input = el("input", { type: "range", min: 0, max: clock.duration, step: 100, value: 0, "aria-label": "Instant du combat",
     oninput: () => clock.choose(Number(input.value)),
     // The 100 ms step is for the mouse; at the keyboard, an arrow moves by one second.
@@ -71,7 +71,7 @@ function createCommandBar(clock, targets) {
     output.textContent = text;
     input.setAttribute("aria-valuetext", `${formatTime(instant)} sur ${formatTime(clock.duration)}`);
   });
-  return { stop, element: el("div", { class: "commandes", role: "group", "aria-label": "Commandes du combat" }, button, skip(-10), skip(10), speed, targets, el("div", { class: "instant" }, input, output)) };
+  return { stop, element: el("div", { class: "controls", role: "group", "aria-label": "Commandes du combat" }, button, skip(-10), skip(10), speed, targets, el("div", { class: "instant" }, input, output)) };
 }
 
 const playerName = (j) => j.character_name || j.account_name;
@@ -82,18 +82,18 @@ const intervalLabel = (d, k) => stepBounds(d, k).map(formatTime).join("–");
 function drawMarker(j, i, markers) {
   const icon = markers.professions[j.specialization?.toLowerCase()];
   const image = (href, className) => svg("image", { class: className, href, x: -17, y: -17, width: 34, height: 34 });
-  return svg("g", { class: "repere-joueur" },
-    ...(icon ? [image(icon.solid, "plein"), image(icon.empty, "vide")] : [svg("circle", { class: "plein", r: 14 }), svg("circle", { class: "vide", r: 13 })]),
-    svg("path", { class: "croix-bord", d: "M-15 -15L15 15M15 -15L-15 15" }), svg("path", { class: "croix", d: "M-15 -15L15 15M15 -15L-15 15" }),
+  return svg("g", { class: "player-marker" },
+    ...(icon ? [image(icon.solid, "solid"), image(icon.empty, "empty")] : [svg("circle", { class: "solid", r: 14 }), svg("circle", { class: "empty", r: 13 })]),
+    svg("path", { class: "cross-outline", d: "M-15 -15L15 15M15 -15L-15 15" }), svg("path", { class: "cross", d: "M-15 -15L15 15M15 -15L-15 15" }),
     svg("text", { y: 5 }, String(i + 1)));
 }
-const standaloneMarker = (j, i, markers, state) => svg("svg", { class: "repere-ligne", viewBox: "-18 -18 36 36", "aria-hidden": "true", "data-etat": state }, drawMarker(j, i, markers));
-const identity = (j, i, markers) => [standaloneMarker(j, i, markers), el("span", { class: "nom", title: playerName(j) }, playerName(j))];
+const standaloneMarker = (j, i, markers, state) => svg("svg", { class: "marker-line", viewBox: "-18 -18 36 36", "aria-hidden": "true", "data-state": state }, drawMarker(j, i, markers));
+const identity = (j, i, markers) => [standaloneMarker(j, i, markers), el("span", { class: "name", title: playerName(j) }, playerName(j))];
 
 const GRID_TEXT = " Lignes tous les {minor}, plus visibles tous les {major}.";
 const RATE_TEXT = "DPS par tranche de {seconds} s, de 0 au maximum du joueur, écrit en haut à gauche. Échelle en racine carrée (la mi-hauteur vaut le quart du maximum), propre à chaque joueur : ne pas comparer les hauteurs entre joueurs.";
 const DEFIANCE_TEXT = "défiance brisée par tranche de {seconds} s, de 0 à {max}.";
-const AXIS_WIDTH = 40; // px, same as --axis-width in combats.css
+const AXIS_WIDTH = 40; // px, same as --axis-width in fights.css
 // A scale is { height, lines }: height(v) is a share of the chart height, lines are [{ value, major, label, top }].
 const linearScale = (max, lines, unit) => ({ height: (v) => Math.min(v / max, 1), lines: lines.map((l) => ({ ...l, label: l.major && writeTick(l.value, unit) })) });
 // Square root scale of one player, up to their own maximum, which is written at the top.
@@ -124,8 +124,8 @@ function drawHistogram(d, timeline, { height, lines }) {
 //   timeline: per server step, quantities (isSum) or averages.
 //   rates: shows quantities as rates per second, each player on their own square root scale.
 function createMetrics(d, clock, markers) {
-  const caption = el("p", { class: "discret mesures-legende" });
-  const list = el("ol", { class: "mesures" });
+  const caption = el("p", { class: "muted metrics-caption" });
+  const list = el("ol", { class: "metrics" });
   const element = el("div", null, caption, list);
   let m = null, shown = 0, active = [], lastStep = -1, groupBy = 0;
 
@@ -157,18 +157,18 @@ function createMetrics(d, clock, markers) {
     active = [];
     list.replaceChildren(...rows.map(({ i, value, total, values }) => {
       const j = d.players[i];
-      const bar = el("span", { class: "barre" }, el("span"));
+      const bar = el("span", { class: "bar" }, el("span"));
       bar.firstChild.style.width = `${Math.min(value / maxTotal, 1) * 100}%`;
-      const output = el("span", { class: "mesure-instant" });
-      let path = el("p", { class: "discret mesure-temps" }, "Évolution non disponible");
+      const output = el("span", { class: "metric-instant" });
+      let path = el("p", { class: "muted metric-time" }, "Évolution non disponible");
       if (values) {
         const peak = values.reduce((h, v, k) => (v > values[h] ? k : h), 0);
         const scale = m.rates ? ownScale(values[peak]) : shared;
-        const cursorLine = el("span", { class: "trait" });
-        const chart = el("div", { class: "histogramme", role: "img",
+        const cursorLine = el("span", { class: "stroke" });
+        const chart = el("div", { class: "histogram", role: "img",
           "aria-label": `${playerName(j)}, évolution : ${m.format(value)} sur le combat, au plus ${m.format(values[peak])} de ${intervalLabel(e, peak).replace("–", " à ")}` },
           drawHistogram(e, values, scale), cursorLine);
-        path = el("div", { class: "mesure-temps chart" }, drawAxis(scale), chart);
+        path = el("div", { class: "metric-time chart" }, drawAxis(scale), chart);
         const read = (x) => {
           const r = chart.getBoundingClientRect();
           return Math.min(Math.max((x.clientX - r.left) / r.width, 0), 1) * d.duration_ms;
@@ -179,8 +179,8 @@ function createMetrics(d, clock, markers) {
         active.push({ cursorLine, output, values });
       }
       return el("li", null,
-        el("div", { class: "mesure-joueur" }, ...identity(j, i, markers), el("span", { class: "discret" }, [j.specialization, j.account_name].filter(Boolean).join(" · "))),
-        el("div", { class: "mesure-total" }, el("strong", null, m.format(value)), total && el("span", { class: "discret" }, ` ${total}`), bar),
+        el("div", { class: "metric-player" }, ...identity(j, i, markers), el("span", { class: "muted" }, [j.specialization, j.account_name].filter(Boolean).join(" · "))),
+        el("div", { class: "metric-total" }, el("strong", null, m.format(value)), total && el("span", { class: "muted" }, ` ${total}`), bar),
         output, path);
     }));
     lastStep = -1;
@@ -200,7 +200,7 @@ function createMetrics(d, clock, markers) {
 
 function filterSelect(title, options, onChange) {
   const s = el("select", { onchange: () => onChange(s.value) }, ...options.map(([value, text]) => el("option", { value: value }, text)));
-  return el("label", { class: "filtre" }, el("span", null, title), s);
+  return el("label", { class: "filter" }, el("span", null, title), s);
 }
 
 // Popup list of checkboxes: bosses, then other enemies gathered by name.
@@ -215,17 +215,17 @@ function createTargetPicker(d, icons) {
   // Decorative: the name, and "boss" in the list, are always written.
   const icon = (k) => el("img", { class: "enemy-icon", src: icons[k], alt: "", width: 24, height: 24 });
   const chosenIcons = el("span", { class: "chosen-icons" });
-  const summary = el("span", { class: "nom" });
-  const id = "cibles-panneau";
-  const button = el("button", { type: "button", "aria-expanded": "false", "aria-controls": id, onclick: () => setOpen(panel.hidden) }, chosenIcons, summary, el("span", { class: "fleche", "aria-hidden": "true" }));
+  const summary = el("span", { class: "name" });
+  const id = "targets-panel";
+  const button = el("button", { type: "button", "aria-expanded": "false", "aria-controls": id, onclick: () => setOpen(panel.hidden) }, chosenIcons, summary, el("span", { class: "arrow", "aria-hidden": "true" }));
   const boxes = targets.map((c, i) => el("input", { type: "checkbox", onchange: (e) => { if (e.target.checked) checked.add(i); else checked.delete(i); notify(); } }));
   const shortcut = (text, keep) => el("button", { type: "button", onclick: () => { checked.clear(); targets.forEach((c, i) => keep(c) && checked.add(i)); notify(); } }, text);
-  const panel = el("div", { class: "cibles-panneau", id, role: "group", "aria-label": "Cibles à compter", hidden: true },
-    el("div", { class: "cibles-raccourcis" }, targets.some((c) => c.main) ? shortcut("Boss seul", (c) => c.main) : null, shortcut("Toutes", () => true)),
-    ...targets.map((c, i) => el("label", null, boxes[i], icon(kind(c)), el("span", { class: "target-name" }, targetLabel(c), c.main ? el("span", { class: "discret" }, " · boss") : null),
-      el("span", { class: "discret" }, formatShort(d.players.reduce((s, j) => s + (j.damage[i]?.total ?? 0), 0))))),
-    targets.some((c) => c.other) ? el("p", { class: "discret" }, "« Autres ennemis » : ce que le log compte dans le total sans nommer la cible.") : null);
-  const zone = el("div", { class: "cibles" }, el("span", { class: "cibles-titre" }, "Cibles"), button, panel);
+  const panel = el("div", { class: "targets-panel", id, role: "group", "aria-label": "Cibles à compter", hidden: true },
+    el("div", { class: "targets-shortcuts" }, targets.some((c) => c.main) ? shortcut("Boss seul", (c) => c.main) : null, shortcut("Toutes", () => true)),
+    ...targets.map((c, i) => el("label", null, boxes[i], icon(kind(c)), el("span", { class: "target-name" }, targetLabel(c), c.main ? el("span", { class: "muted" }, " · boss") : null),
+      el("span", { class: "muted" }, formatShort(d.players.reduce((s, j) => s + (j.damage[i]?.total ?? 0), 0))))),
+    targets.some((c) => c.other) ? el("p", { class: "muted" }, "« Autres ennemis » : ce que le log compte dans le total sans nommer la cible.") : null);
+  const zone = el("div", { class: "targets" }, el("span", { class: "targets-title" }, "Cibles"), button, panel);
   const onOutside = (e) => { if (!zone.contains(e.target)) setOpen(false); };
   function setOpen(open) {
     panel.hidden = !open;
@@ -278,8 +278,8 @@ function renderBoons(d, clock, markers, { read, explanation, scopes }) {
   const metrics = createMetrics(d, clock, markers);
   // The name is always written next to the icon.
   const boonLabel = (b) => [markers.boons[b.id] ? el("img", { src: markers.boons[b.id], alt: "", width: 24, height: 24 }) : null, b.name];
-  const title = el("h3", { class: "titre-boon" });
-  const table = el("div", { class: "tableau tableau-boons", tabindex: "0", role: "region", "aria-label": "Totaux par boon et par joueur" });
+  const title = el("h3", { class: "boon-title" });
+  const table = el("div", { class: "table boon-table", tabindex: "0", role: "region", "aria-label": "Totaux par boon et par joueur" });
   // Row heights depend on fonts and zoom, so the visible height is measured.
   const fitHeight = () => {
     const [head, ...rows] = table.querySelectorAll("tr");
@@ -302,10 +302,10 @@ function renderBoons(d, clock, markers, { read, explanation, scopes }) {
     const { scrollTop, scrollLeft } = table;
     table.replaceChildren(el("table", null,
       el("thead", null, el("tr", null, el("th", { scope: "col" }, "Boon"),
-        ...d.players.map((j, i) => el("th", { scope: "col" }, el("span", { class: "colonne" }, ...identity(j, i, markers)))))),
-      el("tbody", null, ...boons.map((b) => el("tr", { class: b.id === chosen && "choisi" },
+        ...d.players.map((j, i) => el("th", { scope: "col" }, el("span", { class: "column" }, ...identity(j, i, markers)))))),
+      el("tbody", null, ...boons.map((b) => el("tr", { class: b.id === chosen && "selected" },
         el("th", { scope: "row" }, el("button", { type: "button", title: b.name, "data-boon": b.id, "aria-pressed": String(b.id === chosen), onclick: () => choose(b.id) }, ...boonLabel(b).filter(Boolean))),
-        ...values(b).map((m) => el("td", { class: !m?.value && "rien" }, m?.value ? formatBoon(m.value, b.stackable) : "0")))))));
+        ...values(b).map((m) => el("td", { class: !m?.value && "none" }, m?.value ? formatBoon(m.value, b.stackable) : "0")))))));
     fitHeight();
     table.scrollTo(scrollLeft, scrollTop);
     const b = boons.find((x) => x.id === chosen);
@@ -324,22 +324,22 @@ function renderBoons(d, clock, markers, { read, explanation, scopes }) {
     table.querySelector(`[data-boon="${id}"]`).focus({ preventScroll: true });
   }
   show();
-  return { stop() { resize.disconnect(); metrics.stop(); }, content: [el("p", { class: "discret" }, explanation),
+  return { stop() { resize.disconnect(); metrics.stop(); }, content: [el("p", { class: "muted" }, explanation),
     scopes && filterSelect("Donnés", scopes, (v) => { scope = v; show(); }), table, title, metrics.element] };
 }
 
 const STATES = { "debout": "", "a_terre": "à terre", "mort": "mort", "absent": "absent" };
 // Drawn for this site: a warning sign. Bosses and adds use the official event icons, see marks.js.
 const PICTOGRAMS = {
-  "mecanique": () => [svg("path", { class: "corps", d: "M0 -10L11 9H-11Z" }), svg("path", { class: "creux", d: "M-1.500 -4H1.500L1 3H-1ZM-1.200 5H1.200V7H-1.200Z" })],
+  "mechanic": () => [svg("path", { class: "body", d: "M0 -10L11 9H-11Z" }), svg("path", { class: "hollow", d: "M-1.500 -4H1.500L1 3H-1ZM-1.200 5H1.200V7H-1.200Z" })],
 };
-const pictogram = (name) => svg("g", { class: `picto ${name}` }, ...PICTOGRAMS[name]());
+const pictogram = (name) => svg("g", { class: `icon ${name}` }, ...PICTOGRAMS[name]());
 const ENEMY_SIZES = { boss: 38, add: 28 };
 const enemyMark = (kind, { enemies }) => {
   const size = ENEMY_SIZES[kind];
   return svg("image", { href: enemies[kind], x: -size / 2, y: -size / 2, width: size, height: size });
 };
-const inlineIcon = (...children) => svg("svg", { class: "repere-ligne", viewBox: "-19 -19 38 38", "aria-hidden": "true" }, ...children);
+const inlineIcon = (...children) => svg("svg", { class: "marker-line", viewBox: "-19 -19 38 38", "aria-hidden": "true" }, ...children);
 
 function renderPositions(d, clock, markers) {
   const r = d.replay;
@@ -351,17 +351,17 @@ function renderPositions(d, clock, markers) {
   const pathData = (p) => p.reduce((s, v, i) => s + (i ? (i % 2 ? " " : "L") : "M") + v, "");
   const players = r.actors.filter((a) => a.player !== null).sort((a, b) => a.player - b.player);
   const boss = r.actors.filter((a) => a.main);
-  const trail = svg("path", { class: "trajet" });
-  const grid = svg("path", { class: "grille" });
+  const trail = svg("path", { class: "path" });
+  const grid = svg("path", { class: "grid" });
   const layer = svg("g");
-  const mapView = svg("svg", { class: "plan", tabindex: 0, role: "application",
+  const mapView = svg("svg", { class: "map", tabindex: 0, role: "application",
     "aria-label": "Carte vue de dessus. Flèches : déplacer. Plus et moins : zoomer. 0 : toute la carte. A : zoom automatique. La liste des joueurs, plus bas, donne leur état." },
     grid, svg("path", { class: "passages", d: players.map((a) => pathData(a.positions)).join("") }), trail, layer);
   // Enemies below, then bosses, then players.
   const marks = [...r.actors.filter((a) => a.player === null && !a.main), ...boss, ...players].map((a) => {
-    const g = svg("g", { class: `acteur ${a.player !== null ? "joueur" : a.main ? "boss" : "ennemi"}` }, svg("title", null, a.name));
-    if (a.player !== null) g.append(svg("circle", { class: "anneau", r: 19 }), drawMarker(d.players[a.player], a.player, markers));
-    else g.append(enemyMark(a.main ? "boss" : "add", markers), a.main ? svg("path", { class: "croix", d: "M-14 -14L14 14M14 -14L-14 14" }) : "");
+    const g = svg("g", { class: `actor ${a.player !== null ? "player" : a.main ? "boss" : "enemy"}` }, svg("title", null, a.name));
+    if (a.player !== null) g.append(svg("circle", { class: "ring", r: 19 }), drawMarker(d.players[a.player], a.player, markers));
+    else g.append(enemyMark(a.main ? "boss" : "add", markers), a.main ? svg("path", { class: "cross", d: "M-14 -14L14 14M14 -14L-14 14" }) : "");
     layer.append(g);
     return { a, g };
   });
@@ -370,7 +370,7 @@ function renderPositions(d, clock, markers) {
   const events = r.mechanics.flatMap((m) => m.events.map(([t, i]) => ({ t, a: r.actors[i], m }))).sort((p, q) => p.t - q.t);
   const signs = svg("g");
   layer.append(signs);
-  const announcement = el("p", { class: "discret mecaniques" });
+  const announcement = el("p", { class: "muted mechanics" });
   let shownKey = "";
   function notify(ms) {
     const active = events.filter(({ t }) => t <= ms && ms < t + 2000 * Math.max(1, clock.speed / 2));
@@ -384,7 +384,7 @@ function renderPositions(d, clock, markers) {
       signs.replaceChildren(...active.filter(({ m, a }) => { const l = byActor.get(a) ?? new Set(); const isNew = !l.has(m); byActor.set(a, l.add(m)); return isNew; }).map(({ a, m }) => {
         // The name is written only once when several players are hit.
         const rank = [...byActor.get(a)].indexOf(m);
-        const g = svg("g", { class: "signe" }, svg("g", { transform: `translate(0 ${-27 - rank * 20})` }, pictogram("mecanique"), named.has(m) ? "" : svg("text", { y: 5 }, m.name)));
+        const g = svg("g", { class: "sign" }, svg("g", { transform: `translate(0 ${-27 - rank * 20})` }, pictogram("mechanic"), named.has(m) ? "" : svg("text", { y: 5 }, m.name)));
         named.add(m);
         g.actor = a;
         return g;
@@ -393,7 +393,7 @@ function renderPositions(d, clock, markers) {
     for (const g of signs.children) {
       // Near the right edge, the name is written left of the sign.
       const x = place(g, g.actor, ms);
-      g.classList.toggle("inverse", x > view[0] + view[2] * 0.65);
+      g.classList.toggle("reversed", x > view[0] + view[2] * 0.65);
     }
   }
 
@@ -401,13 +401,13 @@ function renderPositions(d, clock, markers) {
   const follow = (a) => {
     followed = followed === a ? null : a;
     trail.setAttribute("d", followed ? pathData(followed.positions) : "");
-    for (const m of marks) m.g.classList.toggle("suivi", m.a === followed);
+    for (const m of marks) m.g.classList.toggle("tracked", m.a === followed);
     for (const e of playerStates) e.button.setAttribute("aria-pressed", String(e.a === followed));
   };
   const playerStates = players.map((a) => {
-    const text = el("span", { class: "discret" });
+    const text = el("span", { class: "muted" });
     const button = el("button", { type: "button", "aria-pressed": "false", onclick: () => follow(a) }, ...identity(d.players[a.player], a.player, markers), text);
-    return { a, button, text, marker: button.querySelector(".repere-ligne") };
+    return { a, button, text, marker: button.querySelector(".marker-line") };
   });
   const healthLines = boss.map((a) => ({ a, text: el("strong") }));
 
@@ -523,7 +523,7 @@ function renderPositions(d, clock, markers) {
       g.style.display = shown ? "" : "none";
       if (!shown) continue;
       place(g, a, ms);
-      g.dataset.etat = stateAt(a, ms);
+      g.dataset.state = stateAt(a, ms);
     }
     notify(ms);
     // Texts follow five times per second: enough to read them.
@@ -536,7 +536,7 @@ function renderPositions(d, clock, markers) {
     }
     const bossPositions = boss.filter((a) => visibleAt(a, ms)).map((a) => positionAt(a, ms, r.step_ms));
     for (const { a, text, marker } of playerStates) {
-      marker.dataset.etat = stateAt(a, ms);
+      marker.dataset.state = stateAt(a, ms);
       const [px, py] = positionAt(a, ms, r.step_ms);
       const distance = bossPositions.length ? Math.min(...bossPositions.map(([bx, by]) => Math.hypot(bx - px, by - py))) / u : null;
       text.textContent = STATES[stateAt(a, ms)] || (distance === null ? "" : `à ${formatNumber(Math.round(distance / 10) * 10)} du boss`);
@@ -569,21 +569,21 @@ function renderPositions(d, clock, markers) {
     // Folded, the map is no longer drawn; reopened, it catches up with the current instant.
     setOpen(open) { isOpen = open; writtenTick = -1; refresh(); },
     content: [
-      healthLines.length ? el("p", { class: "vies" }, ...healthLines.flatMap(({ a, text }, i) => [i ? " · " : "", `${a.name} : `, text])) : null,
+      healthLines.length ? el("p", { class: "health-bars" }, ...healthLines.flatMap(({ a, text }, i) => [i ? " · " : "", `${a.name} : `, text])) : null,
       el("div", { class: "zoom" }, autoButton, wholeButton, zoomSlider, viewWidth),
       mapView,
       announcement,
-      el("ul", { class: "plan-legende" },
+      el("ul", { class: "map-legend" },
         ...[["debout", "debout"], ["a_terre", "à terre"], ["mort", "mort"]].map(([state, text]) => el("li", null, standaloneMarker(d.players[sample], sample, markers, state), `Joueur ${text}`)),
         el("li", null, inlineIcon(enemyMark("boss", markers)), "Boss"), el("li", null, inlineIcon(enemyMark("add", markers)), "Trash et autres ennemis"),
-        events.length ? el("li", null, inlineIcon(pictogram("mecanique")), "Mécanique, sur qui la subit") : null),
-      el("p", { class: "discret" }, "Distances en unités du jeu. En fond, tous les passages du groupe. Zoom\u00a0: curseur, Ctrl et molette, ou deux doigts\u00a0; glisser déplace la carte."),
+        events.length ? el("li", null, inlineIcon(pictogram("mechanic")), "Mécanique, sur qui la subit") : null),
+      el("p", { class: "muted" }, "Distances en unités du jeu. En fond, tous les passages du groupe. Zoom\u00a0: curseur, Ctrl et molette, ou deux doigts\u00a0; glisser déplace la carte."),
       el("h3", null, "Joueurs"),
-      el("p", { class: "discret" }, "Choisir un joueur montre son trajet."),
-      el("ul", { class: "suivis" }, ...playerStates.map((e) => el("li", null, e.button))),
+      el("p", { class: "muted" }, "Choisir un joueur montre son trajet."),
+      el("ul", { class: "tracked-list" }, ...playerStates.map((e) => el("li", null, e.button))),
       el("h3", null, "Joueurs tombés"),
-      falls.length ? el("ul", { class: "suivis" }, ...falls.map(({ a, what, t }) => el("li", null,
-        el("button", { type: "button", onclick: () => clock.choose(t) }, formatTime(t), ...identity(d.players[a.player], a.player, markers), el("span", { class: "discret" }, what)))))
+      falls.length ? el("ul", { class: "tracked-list" }, ...falls.map(({ a, what, t }) => el("li", null,
+        el("button", { type: "button", onclick: () => clock.choose(t) }, formatTime(t), ...identity(d.players[a.player], a.player, markers), el("span", { class: "muted" }, what)))))
         : el("p", null, "Personne n'est tombé."),
     ],
   };
@@ -619,12 +619,12 @@ export function renderFight(zone, d, markers, storage) {
   const closed = new Set(Array.isArray(saved) ? saved : []);
   zone.replaceChildren(bar.element, ...parts.map(([id, title, { content, setOpen }]) => {
     setOpen?.(!closed.has(id));
-    const section = el("details", { class: "card combat-carte", id, open: !closed.has(id), ontoggle: () => {
+    const section = el("details", { class: "card fight-card", id, open: !closed.has(id), ontoggle: () => {
       if (closed.has(id) === !section.open) return;
       if (section.open) closed.delete(id); else closed.add(id);
       storage.write(SECTIONS, [...closed]);
       setOpen?.(section.open);
-    } }, el("summary", null, el("h2", null, title)), el("div", { class: "combat-contenu" }, ...content.filter(Boolean)));
+    } }, el("summary", null, el("h2", null, title)), el("div", { class: "fight-content" }, ...content.filter(Boolean)));
     return section;
   }));
   const release = keepVisible(bar.element, zone);

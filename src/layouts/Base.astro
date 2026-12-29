@@ -1,7 +1,7 @@
 ---
 import "../styles/theme.css";
 import "../styles/site.css";
-import "../styles/impression.css";
+import "../styles/print.css";
 import Compte from "../components/Compte.astro";
 import Droits from "../components/Droits.astro";
 import Recherche from "../components/Recherche.astro";
@@ -46,14 +46,14 @@ const { titre, description, motsCles, credits = true, noindex = false } = Astro.
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap">
   </head>
   <body>
-    <header class="site-entete">
-      <a class="site-nom" href="/">{SITE_NAME}</a>
+    <header class="site-header">
+      <a class="site-name" href="/">{SITE_NAME}</a>
       <nav aria-label="Principal">
-        {availableFeatures.map((f) => <a href={f.route} class:list={{ actif: Astro.url.pathname.startsWith(f.route) }}>{f.name}</a>)}
+        {availableFeatures.map((f) => <a href={f.route} class:list={{ active: Astro.url.pathname.startsWith(f.route) }}>{f.name}</a>)}
       </nav>
     </header>
     <main>
-      <div class="card outils">
+      <div class="card tools">
         <Recherche />
         <slot name="actions" />
         <Compte />

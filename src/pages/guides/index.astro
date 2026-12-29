@@ -8,12 +8,12 @@ const total = (n) => n.children.reduce((t, e) => t + total(e), n.page?.boss ? 1 
 const nombre = (n) => `${total(n)} boss`;
 ---
 <Base titre="Guides PVE" description="Guides de boss de Guild Wars 2 en français : raids, strikes et fractales en mode défi.">
-  <h1 class="invisible">Guides PVE</h1>
+  <h1 class="visually-hidden">Guides PVE</h1>
   <nav class="sections" aria-label="Sections">
     {tree.map((s, i) => (
-      <a class="affiche" href={`#${s.id}`}>
+      <a class="poster" href={`#${s.id}`}>
         <Illustration image={banner(s)} tailles="(min-width: 640px) 290px, 100vw" prioritaire />
-        <span class="affiche-texte"><strong>{s.title}</strong><span>{nombre(s)}</span></span>
+        <span class="poster-text"><strong>{s.title}</strong><span>{nombre(s)}</span></span>
       </a>
     ))}
   </nav>
@@ -21,20 +21,20 @@ const nombre = (n) => `${total(n)} boss`;
     <section class="card" id={s.id}>
       <h2>{s.title}</h2>
       {s.route && <p><a href={s.route}>{s.page.shortTitle} : présentation</a></p>}
-      <div class="ailes">
+      <div class="wings">
         {s.children.filter((g) => g.children.length > 0).map((g) => (
-          <article class="aile">
-            <div class:list={["affiche", { nue: !g.banner }]}>
+          <article class="wing">
+            <div class:list={["poster", { bare: !g.banner }]}>
               <Illustration image={banner(g)} tailles="(min-width: 760px) 410px, 100vw" />
-              <h3 class="affiche-texte">{g.route ? <a href={g.route}>{g.title}</a> : g.title}{g.page && <Avancement succes={g.page.achievements} mot="succès communs" />}</h3>
+              <h3 class="poster-text">{g.route ? <a href={g.route}>{g.title}</a> : g.title}{g.page && <Avancement succes={g.page.achievements} mot="succès communs" />}</h3>
             </div>
-            <ul class:list={["boss", { seul: g.children.length === 1, paires: g.children.length % 3 === 1 && g.children.length > 1 || g.children.length === 2 }]}>
+            <ul class:list={["boss", { single: g.children.length === 1, pairs: g.children.length % 3 === 1 && g.children.length > 1 || g.children.length === 2 }]}>
               {g.children.map((b) => (
                 <li>
                   <a href={b.route}>
                     {b.page?.cardImage
                       ? <Illustration image={cardImage(b.page)} tailles="(min-width: 760px) 125px, 33vw" />
-                      : <span class="sans-image" aria-hidden="true">{b.title.charAt(0)}</span>}
+                      : <span class="no-image" aria-hidden="true">{b.title.charAt(0)}</span>}
                     <span>{b.title}</span>
                     {b.page && <Avancement succes={b.page.achievements} />}
                   </a>
@@ -44,7 +44,7 @@ const nombre = (n) => `${total(n)} boss`;
           </article>
         ))}
       </div>
-      {s.children.filter((g) => !g.children.length).map((g) => <p class="annexe"><a href={g.route}>{g.title}</a></p>)}
+      {s.children.filter((g) => !g.children.length).map((g) => <p class="appendix"><a href={g.route}>{g.title}</a></p>)}
     </section>
   ))}
 </Base>

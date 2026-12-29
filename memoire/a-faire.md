@@ -133,7 +133,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 
 ## Lot 16. Code existant en anglais
 
-**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). 16a à 16l sont terminés. 16m à 16q se font par des tâches cloud planifiées, de jour comme de nuit ; 16r à 16t se font en local, avec le responsable.
+**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). 16a à 16m sont terminés. 16n à 16q se font par des tâches cloud planifiées, de jour comme de nuit ; 16r à 16t se font en local, avec le responsable.
 
 **Autorisation du responsable** (26 décembre 2026, inscrite dans `AGENTS.md`) : ces tâches cloud, et elles seules, peuvent faire des commits et les pousser sur la seule branche `lot-16-anglais`. Jamais sur `main` ni `dev`, sans fusion ni push forcé. Il relit avant toute fusion. Protection faite sur GitHub : suppression et push forcé interdits sur `main` et `dev`.
 
@@ -196,19 +196,10 @@ cargo test --locked
 
 **Contrôlable en local seulement** (lot 16t) : vrais logs et Elite Insights (`serveur/bout-en-bout.sh`), migration d'une copie de la vraie base, captures d'écran (Chrome refuse en principe de démarrer en `root` sans option que `scripts/captures.mjs` ne passe pas), programme Windows sous Wine, association d'un vrai PC, vraie clé API, vrais mails.
 
-### Lot 16m. Site : classes, identifiants et styles
-
-- **But** : classes CSS, variables CSS et identifiants HTML en anglais, partout à la fois ; commentaires des styles.
-- **Dépend de** : lot 16l (terminé).
-- **Fichiers** : `src/styles/`, et tout ce qui emploie ces noms dans `src/components/`, `src/layouts/`, `src/pages/` et `src/lib/` ; `THEME-GUILDE.md` seulement pour nos classes, pas pour ce qui engage le site hôte. Aucun autre renommage.
-- **Méthode** : remplacer par script d'après la table, puis relire les noms construits par morceaux.
-- **Attention** : les ancres publiques de `/compte/` (`#cle-api`, `#profil`…) restent, avec `src/pages/recherche.json.js`. Une classe oubliée ne fait échouer aucun test : comparer les classes utilisées et celles des styles, avant et après.
-- **Fini quand** : W et `N 16m` passent ; pas plus de classes sans style, ni de styles sans usage, qu'avant. Affichage à recontrôler en local (16t).
-
 ### Lot 16n. Site : pages et composants
 
 - **But** : composants, propriétés, scripts de page et leurs commentaires en anglais.
-- **Dépend de** : lot 16m.
+- **Dépend de** : lot 16m (terminé).
 - **Fichiers** (environ 1 600 lignes) : `src/components/`, `src/layouts/`, `src/pages/`, `astro.config.mjs`.
 - **Attention** : les noms des fichiers de `src/pages/` font les adresses françaises : ne pas les changer. Les champs de `/recherche.json` sont internes, mais à changer aussi dans le composant de recherche.
 - **Fini quand** : W et `N 16n` passent ; même nombre de pages et de liens qu'avant.

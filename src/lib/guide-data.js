@@ -73,7 +73,7 @@ export function linkAchievements(list, masteries, warnings) {
     const rows = p.achievementRows || [];
     for (const l of rows) {
       l.id = (find(l.nom, [p]) || find(l.nom, sameGroup))?.id || 0;
-      l.node.properties.dataSucces = String(l.id);
+      l.node.properties.dataAchievements = String(l.id);
     }
     p.achievements = (p.data.succes?.length ? p.data.succes : rows).map(describe);
     delete p.achievementRows;

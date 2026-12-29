@@ -185,7 +185,7 @@ function load() {
         const columns = rows[0]?.children.filter((c) => c.tagName).length || 0;
         const header = n.children.find((c) => c.tagName === "thead");
         if (header && !clean(textOf(header))) n.children.splice(n.children.indexOf(header), 1);
-        const large = columns > 2 ? ["tableau", "large"] : ["tableau"];
+        const large = columns > 2 ? ["table", "wide"] : ["table"];
         parent.children.splice(parent.children.indexOf(n), 1, el("div", { className: large, tabIndex: 0 }, [n]));
       }
     });
@@ -216,18 +216,18 @@ function load() {
   for (const page of pages.values()) {
     if (!page.boss) continue;
     const e = page.ast.children;
-    const i = e.findIndex((n) => n.tagName === "div" && n.properties.className?.[0] === "tableau");
+    const i = e.findIndex((n) => n.tagName === "div" && n.properties.className?.[0] === "table");
     let j = i - 1;
     while (j >= 0 && !e[j].tagName && !clean(textOf(e[j]))) j--;
     const block = e[j]?.tagName === "p" ? e[j].children : [e[j]];
     const photos = block.filter((n) => n && (n.tagName || clean(textOf(n))));
     const valid = photos.length && photos.every((n) => n.tagName === "img" && n.properties.width >= 100);
-    if (i < 0 || !valid || e[i].properties.className.includes("large")) {
+    if (i < 0 || !valid || e[i].properties.className.includes("wide")) {
       unpaired.push(page.source);
       continue;
     }
     page.photoVisible = true;
-    e.splice(j, i - j + 1, el("div", { className: ["photo-et-tableau"] }, [el("div", { className: ["photo"] }, photos), e[i]]));
+    e.splice(j, i - j + 1, el("div", { className: ["photo-and-table"] }, [el("div", { className: ["photo"] }, photos), e[i]]));
   }
   if (unpaired.length) console.warn(`Photo et tableau non mis côte à côte : ${unpaired.join(", ")}`);
 

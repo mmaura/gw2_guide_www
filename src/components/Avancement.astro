@@ -5,4 +5,4 @@ import { achievementIcon } from "../lib/guides.js";
 const { succes = [], mot = "succès" } = Astro.props;
 const ids = succes.map((s) => s.id).filter(Boolean);
 ---
-{ids.length > 0 && <span class="avancement" data-avancement={ids.join(",")} hidden><Illustration image={achievementIcon} /><span></span><span class="mot">{` ${mot}`}</span></span>}
+{ids.length > 0 && <span class="progress" data-progress={ids.join(",")} hidden><Illustration image={achievementIcon} /><span></span><span class="word">{` ${mot}`}</span></span>}

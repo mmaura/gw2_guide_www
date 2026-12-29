@@ -20,22 +20,22 @@ const anglais = d.nom_en && !titre.includes(d.nom_en) ? d.nom_en : null;
 const jour = (j) => new Date(`${j}T12:00:00Z`).toLocaleDateString("fr-FR", { dateStyle: "long", timeZone: "UTC" });
 ---
 <Base titre={page.title} description={[page.shortTitle, description].filter(Boolean).join(" : ")} motsCles={keywords} credits={!page.sourcesHtml}>
-  <button type="button" slot="actions" class="bouton-icone" id="site-imprimer" aria-label="Imprimer ou enregistrer en PDF" title="Imprimer ou enregistrer en PDF">
+  <button type="button" slot="actions" class="icon-button" id="site-print" aria-label="Imprimer ou enregistrer en PDF" title="Imprimer ou enregistrer en PDF">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3.5h10V8M7 17H4.5a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1H17" /><path d="M7 14h10v6.5H7z" /><path d="M17 11h.01" /></svg>
   </button>
-  <nav slot="ariane" class="ariane" aria-label="Fil d'Ariane">
+  <nav slot="ariane" class="breadcrumb" aria-label="Fil d'Ariane">
     <a href="/guides/">Guides PVE</a>
     {breadcrumb(page).map((a) => <> › {a.route ? <a href={a.route}>{a.title}</a> : a.title}</>)}
   </nav>
-  <header class:list={["card", "couverture", { nue: !image }]}>
-    {image && <div class="couverture-fond"><Illustration image={image} tailles="(min-width: 920px) 880px, 100vw" alt={page.bannerAlt} prioritaire /></div>}
-    <div class="couverture-texte">
+  <header class:list={["card", "cover", { bare: !image }]}>
+    {image && <div class="cover-background"><Illustration image={image} tailles="(min-width: 920px) 880px, 100vw" alt={page.bannerAlt} prioritaire /></div>}
+    <div class="cover-text">
       {portrait && <Illustration image={portrait} tailles="110px" prioritaire />}
       <div>
         <h1 id={page.titleAnchor}>{titre}</h1>
-        {anglais && <p class="nom-anglais" lang="en">{anglais}</p>}
+        {anglais && <p class="english-name" lang="en">{anglais}</p>}
         {(d.modes || d.verifie_le) && (
-          <p class="etiquettes">
+          <p class="tags">
             {d.modes && <span class="chip">{d.modes.includes("cm") ? "Mode normal et mode défi (CM) en jeu" : "Mode normal seulement en jeu"}</span>}
             {d.verifie_le && <span class="chip">Données vérifiées le {jour(d.verifie_le)}</span>}
           </p>
@@ -45,21 +45,21 @@ const jour = (j) => new Date(`${j}T12:00:00Z`).toLocaleDateString("fr-FR", { dat
   </header>
   <ResumeSucces succes={page.achievements} />
   {page.toc.length > 3 && (
-    <details class="card sommaire">
+    <details class="card toc">
       <summary>Sommaire</summary>
-      <ul>{page.toc.map((s) => <li class={`niveau${s.level}`}><a href={`#${s.id}`}>{s.title}</a></li>)}</ul>
+      <ul>{page.toc.map((s) => <li class={`level${s.level}`}><a href={`#${s.id}`}>{s.title}</a></li>)}</ul>
     </details>
   )}
-  <article class="contenu" set:html={page.html} />
+  <article class="content" set:html={page.html} />
   {page.sourcesHtml && (
-    <aside class="card credits fusion" aria-label="Sources et crédits">
+    <aside class="card credits merged" aria-label="Sources et crédits">
       <Fragment set:html={page.sourcesHtml} />
       <Droits reutilisation />
     </aside>
   )}
   <div class="signature">
     <p><strong>{page.title}</strong>, guide de mmaura</p>
-    <p>Adresse : <span id="site-adresse">{page.route}</span></p>
+    <p>Adresse : <span id="site-address">{page.route}</span></p>
     <p>Version des guides : {version}</p>
     {!page.sourcesHtml && <p>Textes et dessins des schémas : © mmaura, CC BY-NC-SA 4.0 (creativecommons.org/licenses/by-nc-sa/4.0/deed.fr). Réutilisation non commerciale, en citant l'auteur et sous la même licence.</p>
     <p>{arenaNetNotice}</p>
@@ -68,13 +68,13 @@ const jour = (j) => new Date(`${j}T12:00:00Z`).toLocaleDateString("fr-FR", { dat
 </Base>
 <script>
   // Sans paramètres ni fragment : ils pourraient contenir une donnée du joueur.
-  document.getElementById("site-adresse")!.textContent = location.origin + location.pathname;
+  document.getElementById("site-address")!.textContent = location.origin + location.pathname;
 
-  const images = () => [...document.querySelectorAll<HTMLImageElement>(".contenu img, .couverture img")];
+  const images = () => [...document.querySelectorAll<HTMLImageElement>(".content img, .cover img")];
   const charger = () => images().forEach((i) => (i.loading = "eager"));
   addEventListener("beforeprint", charger);
 
-  const bouton = document.getElementById("site-imprimer") as HTMLButtonElement;
+  const bouton = document.getElementById("site-print") as HTMLButtonElement;
   bouton.addEventListener("click", async () => {
     bouton.disabled = true;
     charger();

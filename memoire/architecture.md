@@ -47,6 +47,6 @@ Astro 7, site statique. Commandes :
 - **Panneaux en surimpression** : passer par `src/lib/panels.js`, qui agrandit une page courte en iframe.
 - **Illustrations** : `src/lib/illustrations.js` choisit les images d'après leur nom (`banniere-*`, `vignette-<boss>*`, puis `portrait-*`, `capture-*`) et `sharp` les réduit en WebP sous `/illustrations/`. Sans image, la page garde un titre simple et la carte affiche l'initiale du boss.
 - **Iframe** : hôtes autorisés dans `src/config.js`, à garder identiques à `IFRAME_HOSTS` de l'image du site. En iframe, l'en-tête du site est masqué ; restent le fil d'Ariane et les crédits.
-- **Styles** : `theme.css` reprend `THEME-GUILDE.md`, `site.css` le complète, `impression.css` sert au papier et au PDF.
+- **Styles** : `theme.css` reprend `THEME-GUILDE.md`, `site.css` le complète, `print.css` sert au papier et au PDF.
 - **Barre visible en iframe** : `position: sticky` n'y suit pas le défilement de l'hôte ; passer par `src/lib/visible-bar.js`.
 - **Hauteur d'iframe** : le code fourni à l'hôte plafonne à 10 000 px, trop peu. Le relever à 30 000 chez lui (maximum mesuré : environ 21 600 px à 320 px de large, 15 500 px à 880 px).

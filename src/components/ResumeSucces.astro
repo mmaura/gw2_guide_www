@@ -4,5 +4,5 @@ import { achievementIcon } from "../lib/guides.js";
 const { succes = [] } = Astro.props;
 ---
 {succes.length > 0 && (
-  <section class="card resume-succes" id="site-resume" aria-label="Vos succès" data-liste={JSON.stringify(succes)} data-icone={achievementIcon?.src} hidden></section>
+  <section class="card achievement-summary" id="site-summary" aria-label="Vos succès" data-list={JSON.stringify(succes)} data-icon={achievementIcon?.src} hidden></section>
 )}

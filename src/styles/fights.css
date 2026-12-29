@@ -1,0 +1,193 @@
+/* History page. A single data colour, gold; a player is told apart by their icon, number and name. */
+.filter { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 0 0 14px; font-weight: 600; }
+.filter select { width: auto; max-width: 100%; }
+.tags { align-items: center; }
+.result { padding: 4px 10px; border-radius: 99px; font-size: 12.5px; font-weight: 600; line-height: 1.4; }
+.result.down { color: var(--up-text); background: var(--up-bg); }
+.result.try { color: #f2a39c; background: var(--down-bg); }
+
+.day { font-size: 15px; margin: 22px 0 8px; }
+.day::first-letter { text-transform: uppercase; }
+.fights { list-style: none; margin: 0; padding: 0; }
+.fights li + li { margin-top: 8px; }
+.fights a { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 10px 14px; color: var(--text); text-decoration: none; background: var(--surface2); border: 1px solid var(--line2); border-radius: 9px; }
+.fights a:hover { background: var(--surface3); border-color: var(--gold); }
+.fights .tags { margin: 0 0 0 auto; }
+.pages { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-top: 16px; }
+.fight-links { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+
+.fight-card h3 { margin-top: 24px; }
+.marker-line { flex: none; width: 32px; height: 32px; }
+.player-marker text { font: 800 15px var(--sans); text-anchor: middle; fill: #fff; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; }
+.player-marker circle.solid { fill: var(--muted); }
+.player-marker circle.empty { fill: var(--bg); stroke: var(--muted); stroke-width: 2; }
+.player-marker :is(.empty, .cross, .cross-outline) { display: none; }
+[data-state="a_terre"] .player-marker .solid { display: none; }
+[data-state="a_terre"] .player-marker .empty { display: inline; }
+[data-state="mort"] .player-marker .solid { opacity: .55; }
+[data-state="mort"] .player-marker :is(.cross, .cross-outline) { display: inline; fill: none; stroke-linecap: round; }
+.player-marker .cross-outline { stroke: var(--bg); stroke-width: 7; }
+.player-marker .cross { stroke: var(--red); stroke-width: 3.5; }
+#h-details { --red: #ff5449; --grid-minor: var(--line2); --grid-major: var(--faint); --axis-width: 40px; }
+
+.targets { position: relative; display: flex; flex: 1 1 210px; gap: 8px; align-items: center; min-width: 0; max-width: 300px; font-size: 13px; }
+.targets-title { font-weight: 600; }
+.targets > button { min-width: 0; max-width: 240px; }
+.enemy-icon { flex: none; }
+.chosen-icons { flex: none; display: flex; gap: 4px; margin: -5px 0; }
+.chosen-icons:empty { display: none; }
+.arrow { flex: none; border: 5px solid transparent; border-top-color: currentColor; border-bottom: 0; }
+.targets-panel {
+  position: absolute; left: 0; top: calc(100% + 6px); z-index: 2; width: 420px; max-height: min(420px, calc(100vh - var(--bar) - 20px)); overflow-y: auto; overscroll-behavior: contain; color-scheme: dark;
+  padding: 12px; background: var(--surface); border: 1px solid var(--line2); border-radius: var(--radius); box-shadow: 0 16px 40px rgba(0, 0, 0, .6);
+}
+.targets-shortcuts { display: flex; gap: 8px; margin-bottom: 8px; }
+.targets-panel label { display: flex; gap: 10px; align-items: center; padding: 8px 4px; border-top: 1px solid var(--line); cursor: pointer; }
+.targets-panel .target-name { flex: 1 1 0; min-width: 0; }
+.targets-panel input { flex: none; width: 18px; height: 18px; accent-color: var(--gold); }
+.targets-panel p { margin: 8px 0 0; font-size: 12.5px; line-height: 1.4; }
+
+.name { min-width: 0; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.metrics-caption { margin: 0 0 6px; font-size: 13px; }
+.metrics { list-style: none; margin: 0; padding: 0; }
+.metrics li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 14px; align-items: start; padding: 10px 0; border-top: 1px solid var(--line); }
+.metrics .muted { font-size: 12.5px; line-height: 1.4; }
+.metric-player { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 0 8px; align-items: center; font-weight: 600; }
+.metric-player .marker-line { grid-row: 1 / 3; }
+.metric-player .muted { grid-column: 2; font-weight: 400; }
+.metric-total { line-height: 1.4; }
+.metric-total strong { font-size: 16px; font-variant-numeric: tabular-nums; }
+.bar { display: block; height: 8px; margin-top: 5px; background: var(--surface3); border-radius: 0 4px 4px 0; overflow: hidden; }
+.bar span { display: block; height: 100%; background: var(--gold); border-radius: 0 4px 4px 0; }
+.metric-time { grid-column: 1 / -1; min-width: 0; margin: 0; }
+.chart { display: grid; grid-template-columns: var(--axis-width) minmax(0, 1fr); padding-top: 4px; }
+.chart-axis { position: relative; color: var(--muted); font-size: 11px; line-height: 1; font-variant-numeric: tabular-nums; }
+.chart-axis span { position: absolute; right: 6px; transform: translateY(50%); white-space: nowrap; }
+.chart-axis .chart-max { color: var(--gold); font-weight: 700; }
+.histogram { position: relative; height: 80px; border-bottom: 1px solid var(--line2); cursor: crosshair; touch-action: pan-y; }
+.histogram svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.histogram .bars { fill: var(--gold); }
+/* Drawn before the bars, so under them. */
+.histogram :is(.grid-minor, .grid-major) { fill: none; stroke: var(--grid-minor); stroke-width: 1; vector-effect: non-scaling-stroke; shape-rendering: crispEdges; }
+.histogram .grid-major { stroke: var(--grid-major); }
+/* Line of the current instant, in the middle of the step and in front of the bars; its dark edge sets it off from the gold. */
+.stroke { position: absolute; z-index: 1; top: -3px; bottom: -3px; width: 4px; margin-left: -2px; background: var(--red); border: solid var(--bg); border-width: 0 1px; pointer-events: none; }
+.metric-instant { grid-column: 1 / -1; font-size: 13px; font-variant-numeric: tabular-nums; }
+@container (min-width: 620px) {
+  .metrics li { grid-template-columns: minmax(0, 5fr) minmax(0, 5fr) minmax(0, 4fr); }
+  .metric-instant { grid-column: auto; text-align: right; line-height: 24px; }
+}
+
+/* The only control bar: stuck to the top while scrolling. In an iframe, see visible-bar.js. */
+#h-details { position: relative; --bar: 68px; }
+.controls {
+  position: sticky; top: 0; z-index: 8; display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-bottom: 16px; padding: 8px 12px;
+  background: var(--surface); border: 1px solid var(--line2); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+}
+.controls :is(button, select) { height: 38px; padding: 0 10px; font-size: 13px; white-space: nowrap; }
+.controls select { width: auto; }
+.controls .play { width: 44px; justify-content: center; }
+.play::before { content: ""; width: 14px; height: 16px; background: currentColor; clip-path: polygon(8% 0, 100% 50%, 8% 100%); }
+.play[data-playing="true"]::before { clip-path: polygon(0 0, 36% 0, 36% 100%, 64% 100%, 64% 0, 100% 0, 100% 100%, 0 100%); }
+.instant { flex: 1 1 260px; display: flex; gap: 10px; align-items: center; min-width: 0; }
+:is(.instant, .zoom) input { flex: 1 1 0; min-width: 0; height: 28px; padding: 0; background: none; border-color: transparent; accent-color: var(--gold); cursor: pointer; }
+.instant-time { flex: none; font-size: 13px; font-variant-numeric: tabular-nums; }
+/* Nothing that receives focus stops under the bar. */
+#h-details :is(details, summary, button, input, select, a, .map, .table) { scroll-margin-top: calc(var(--bar) + 10px); }
+#h-details .controls :is(button, input, select) { scroll-margin-top: 0; }
+/* Two rows: the target choice takes the room left next to the buttons, and its list the whole width. */
+@media (max-width: 820px) {
+  #h-details { --bar: 110px; }
+  .controls { padding: 8px 10px; }
+  .controls .targets { position: static; flex: 1 1 56px; max-width: none; }
+  .targets-title { display: none; }
+  .targets > button { max-width: 100%; }
+  .targets-panel { width: min(100%, 420px); }
+  .instant { flex-basis: 100%; }
+}
+@media (max-width: 400px) {
+  .controls { column-gap: 4px; }
+  .controls :is(button, select) { padding: 0 4px; }
+  .controls .play { width: 34px; }
+  .controls .chosen-icons { gap: 0; }
+}
+.milestones { position: absolute; inset: 0 auto 0 0; width: 1px; overflow: hidden; pointer-events: none; visibility: hidden; }
+.milestones i { display: block; height: 200px; }
+
+.fight-card > summary { display: flex; gap: 12px; align-items: center; margin: -8px; padding: 8px; border-radius: 9px; cursor: pointer; list-style: none; }
+.fight-card > summary::-webkit-details-marker { display: none; }
+.fight-card > summary h2 { flex: 1 1 0; margin: 0; }
+.fight-card > summary::after { content: ""; flex: none; width: 9px; height: 9px; margin: 0 6px; border: solid var(--gold2); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.fight-card[open] > summary::after { transform: rotate(45deg); }
+.fight-card > summary:focus-visible { outline: 2px solid var(--gold); }
+.fight-card > summary:hover::after { border-color: var(--text); }
+.fight-content { container-type: inline-size; padding-top: 16px; }
+.fight-content > :last-child { margin-bottom: 0; }
+
+.boon-table :is(td, thead th) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* Three boons at a time: the height is set by fitHeight in fight-view.js. */
+.boon-table { color-scheme: dark; overflow: auto; scroll-snap-type: y proximity; scroll-padding-top: var(--head-height, 0); }
+.boon-table table { border-collapse: separate; border-spacing: 0; margin: 0; }
+.boon-table tbody tr { scroll-snap-align: start; }
+.boon-table thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+.boon-table thead th:first-child { z-index: 2; }
+#h-details .boon-table button { scroll-margin-top: 0; }
+/* Keeps the scrollbar in sight where the system would hide it. */
+.boon-table::-webkit-scrollbar { width: 12px; height: 12px; }
+.boon-table::-webkit-scrollbar-corner { background: var(--surface3); }
+.boon-table::-webkit-scrollbar-track { background: var(--surface3); border-radius: 6px; }
+.boon-table::-webkit-scrollbar-thumb { background: var(--muted); border: 2px solid var(--surface3); border-radius: 6px; }
+@supports not selector(::-webkit-scrollbar) { .boon-table { scrollbar-color: var(--muted) var(--surface3); } }
+@media print {
+  .boon-table { overflow: visible; max-height: none !important; }
+  .boon-table thead th { position: static; }
+  /* Ten players fit the width of an A4 page. */
+  .boon-table table { font-size: 8pt; }
+  .boon-table :is(td, th) { padding: 3px 2px; }
+  .boon-table button { padding: 2px 0; font-size: 8pt; }
+  .boon-table .column { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .boon-table .name { white-space: normal; overflow-wrap: anywhere; }
+}
+.boon-table :is(td, th) { padding: 4px 8px; vertical-align: middle; }
+.boon-table tr > :first-child { position: sticky; left: 0; padding-left: 0; background: var(--surface); }
+.boon-table .column { display: flex; gap: 6px; align-items: center; max-width: 130px; }
+:is(.boon-table, .boon-title) img { flex: none; border-radius: 4px; }
+.boon-title { display: flex; gap: 8px; align-items: center; }
+.boon-table td.none { color: var(--muted); }
+.boon-table button { width: 100%; padding: 7px 10px; font-size: 13px; background: none; border-color: transparent; }
+.boon-table button:hover { border-color: var(--gold); }
+.boon-table .selected td { background: var(--gold-bg); }
+:is(.boon-table, .tracked-list) button[aria-pressed="true"] { background: var(--gold-bg); color: var(--gold2); border-color: rgba(201, 162, 75, .55); }
+
+.zoom { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 10px; }
+.zoom button { padding: 9px 12px; font-size: 13px; }
+.zoom button[aria-pressed="true"] { background: var(--gold-bg); color: var(--gold2); border-color: rgba(201, 162, 75, .55); }
+.zoom input { flex: 1 1 140px; }
+.zoom output { flex: 0 1 270px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.map { display: block; width: 100%; max-width: 640px; aspect-ratio: 1; margin: 0 auto 10px; background: var(--bg); border: 1px solid var(--line2); border-radius: 9px; cursor: grab; touch-action: pan-x pan-y; user-select: none; }
+.map:active { cursor: grabbing; }
+.map:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.map path { vector-effect: non-scaling-stroke; }
+.map .grid { fill: none; stroke: var(--line); }
+.map .passages { fill: none; stroke: var(--line2); opacity: .6; }
+.map .path { fill: none; stroke: var(--gold); stroke-width: 1.5; }
+.actor .ring { fill: none; }
+.actor.tracked .ring { stroke: var(--gold2); stroke-width: 2; }
+.icon .body { stroke: var(--bg); stroke-width: 2; stroke-linejoin: round; paint-order: stroke; }
+.icon .hollow { fill: var(--bg); stroke: var(--bg); stroke-width: 1; }
+.icon.mechanic .body { fill: var(--text); }
+.actor.boss .cross { display: none; fill: none; }
+.actor.boss[data-state="mort"] .cross { display: inline; stroke: var(--red); stroke-width: 3; }
+.sign text { font: 600 13px var(--sans); fill: var(--text); stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; }
+.sign text { transform: translateX(14px); }
+.sign.reversed text { transform: translateX(-14px); text-anchor: end; }
+.mechanics { min-height: 1.6em; margin: 0 0 8px; font-size: 13px; }
+.map-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 8px; padding: 0; font-size: 13px; }
+.map-legend li { display: flex; gap: 6px; align-items: center; }
+.health-bars { margin: 0 0 10px; }
+.tracked-list { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; }
+.tracked-list li { max-width: 100%; }
+.tracked-list button { max-width: 100%; padding: 8px 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tracked-list .muted { flex: none; font-weight: 400; }

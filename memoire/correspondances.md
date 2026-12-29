@@ -685,6 +685,7 @@ Contrôle limité à `src/`. Les classes venues des guides (`niveau1`…) sont p
 | `inverse` | `reversed` | 16m |  |  |
 | `invisible` | `visually-hidden` | 16m |  |  |
 | `jalons` | `milestones` | 16m |  |  |
+| `joueur` | `player` | 16m |  | classe sans style, sur un acteur du plan |
 | `jour` | `day` | 16m |  |  |
 | `large` | `wide` | 16m |  |  |
 | `lire` | `play` | 16m |  |  |
@@ -780,6 +781,9 @@ Ancres publiques gardées : `#cle-api`, `#profil`, `#appareils`, `#import`, `#po
 | `page-cle` | `page-key` | 16m |  |  |
 | `page-cle-aide` | `page-key-help` | 16m |  |  |
 | `page-compte` | `page-account` | 16m |  |  |
+| `mdp-nouveau-aide` | `new-password-help` | 16m |  | composé : `identifiant-help` |
+| `coffre-mdp-aide` | `vault-password-help` | 16m |  | composé : `identifiant-help` |
+| `lien-mdp-aide` | `link-password-help` | 16m |  | composé : `identifiant-help` |
 | `profil-courriel` | `profile-email` | 16m |  |  |
 | `profil-courriel-aide` | `profile-email-help` | 16m |  |  |
 | `site-adresse` | `site-address` | 16m |  |  |
@@ -2098,9 +2102,10 @@ Lots séparés par des espaces.
 | `nom_en` | `src/lib/guide-data.js` `src/lib/guides.js` | 16l | champ de `donnees.json` (`gw2_guides`) |
 | `succes` | `src/lib/guide-data.js` `scripts/maitrises.mjs` | 16l | champ de `donnees.json` (`gw2_guides`) |
 | `verifie_le` | `src/lib/guide-data.js` | 16l | champ de `donnees.json` (`gw2_guides`) |
-| `dataSucces` | `src/lib/guide-data.js` | 16l | attribut `data-succes`, renommé au lot 16m |
-| `lecture` | `src/lib/fight-view.js` | 16l | attribut `data-lecture`, renommé au lot 16m |
-| `etat` | `src/lib/fight-view.js` | 16l | attribut `data-etat`, renommé au lot 16m |
+| `appareils` | `src/pages/compte/index.astro` | 16m | ancre publique `#appareils`, gardée |
+| `possibilites` | `src/pages/compte/index.astro` | 16m | ancre publique `#possibilites`, gardée |
+| `large` | `src/pages/index.astro` | 16m | nouveau nom de `grande`, pas l'ancien `large` |
+| `historique` | `src/features.js` | 16m | identifiant interne d'une fonction du site, comparé dans `recherche.json.js`, pas un identifiant HTML |
 | `touches` | `src/lib/fight-view.js` | 16l | événements tactiles du navigateur (`TouchEvent.touches`) |
 | `combat` | `tests/combats.test.mjs` | 16l | paramètre de l'adresse `/historique/`, qui reste en français |
 

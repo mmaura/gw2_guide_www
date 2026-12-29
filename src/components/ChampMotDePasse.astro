@@ -2,11 +2,11 @@
 // Champ de mot de passe avec bouton pour le montrer. « nouveau » : le gestionnaire en propose un.
 const { id, libelle = "Mot de passe", nouveau = false, aide } = Astro.props;
 ---
-<div class="champ">
+<div class="field">
   <label for={id}>{libelle}</label>
-  <div class="compte-saisie">
-    <input type="password" id={id} name={id} autocomplete={nouveau ? "new-password" : "current-password"} minlength={nouveau ? 12 : undefined} spellcheck="false" autocapitalize="off" aria-describedby={aide ? `${id}-aide` : undefined} required>
-    <button type="button" data-montrer={id} aria-pressed="false" aria-label={`Montrer : ${libelle.toLowerCase()}`}>Montrer</button>
+  <div class="account-form">
+    <input type="password" id={id} name={id} autocomplete={nouveau ? "new-password" : "current-password"} minlength={nouveau ? 12 : undefined} spellcheck="false" autocapitalize="off" aria-describedby={aide ? `${id}-help` : undefined} required>
+    <button type="button" data-reveal={id} aria-pressed="false" aria-label={`Montrer : ${libelle.toLowerCase()}`}>Montrer</button>
   </div>
-  {aide && <p class="discret" id={`${id}-aide`}>{aide}</p>}
+  {aide && <p class="muted" id={`${id}-help`}>{aide}</p>}
 </div>

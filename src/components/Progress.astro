@@ -1,0 +1,8 @@
+---
+import Illustration from "./Illustration.astro";
+import { achievementIcon } from "../lib/guides.js";
+// Number of completed achievements, filled in the browser when a key is saved.
+const { achievements = [], word = "succès" } = Astro.props;
+const ids = achievements.map((s) => s.id).filter(Boolean);
+---
+{ids.length > 0 && <span class="progress" data-progress={ids.join(",")} hidden><Illustration image={achievementIcon} /><span></span><span class="word">{` ${word}`}</span></span>}

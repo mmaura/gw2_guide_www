@@ -1,0 +1,8 @@
+---
+// Summary of the player's achievements, hidden without a saved key. Filled by Account.astro.
+import { achievementIcon } from "../lib/guides.js";
+const { achievements = [] } = Astro.props;
+---
+{achievements.length > 0 && (
+  <section class="card achievement-summary" id="site-summary" aria-label="Vos succès" data-list={JSON.stringify(achievements)} data-icon={achievementIcon?.src} hidden></section>
+)}

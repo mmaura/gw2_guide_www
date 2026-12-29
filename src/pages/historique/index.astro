@@ -4,10 +4,10 @@ import { HISTORY_API } from "../../config.js";
 import { encounter, markers, pages } from "../../lib/guides.js";
 import "../../styles/fights.css";
 
-// Boss des guides : nom français, instance et fiche, par identifiant de combat.
+// Bosses of the guides: French name, instance and guide page, by encounter id.
 const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.data.boss_ids ?? []).map((id: number) => [id, encounter(p)])));
 ---
-<Base titre="Historique" description="Historique des combats des joueurs, à partir des logs arcdps." noindex>
+<Base title="Historique" description="Historique des combats des joueurs, à partir des logs arcdps." noindex>
   <section class="card">
     <h1 id="h-title">Historique des combats</h1>
     {HISTORY_API ? (
@@ -41,110 +41,110 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
   import { describeAssignments, explain } from "../../lib/history.js";
   import { el, renderFight } from "../../lib/fight-view.js";
 
-  const racine = document.getElementById("history");
-  if (racine && historyClient) {
+  const root = document.getElementById("history");
+  if (root && historyClient) {
     const $ = (id: string) => document.getElementById(id)!;
-    const adresse = readUrl(location.search);
-    const guides = JSON.parse(racine.dataset.guides!);
-    let verifiee: number | null = null; // session dont le profil a été lu
-    let arreter = () => {};
-    const dire = (texte = "", erreur = false) => {
-      $("h-message").textContent = texte;
-      $("h-message").classList.toggle("error", erreur);
+    const address = readUrl(location.search);
+    const guides = JSON.parse(root.dataset.guides!);
+    let checkedSession: number | null = null; // session whose profile was read
+    let stop = () => {};
+    const say = (text = "", isError = false) => {
+      $("h-message").textContent = text;
+      $("h-message").classList.toggle("error", isError);
     };
 
-    function afficher() {
+    function show() {
       const s = historyClient!.session();
       $("h-signed-out").hidden = !!s;
       $("h-signed-in").hidden = !s;
       $("h-account").textContent = s?.accountName ?? "";
       $("h-end").textContent = s ? s.expiresAt.toLocaleDateString("fr-FR", { dateStyle: "long" }) : "";
-      if ((s?.id ?? null) === verifiee) return;
-      // Autre session, ou plus aucune : rien de ce que lisait la précédente ne reste affiché.
-      verifiee = s?.id ?? null;
-      arreter();
+      if ((s?.id ?? null) === checkedSession) return;
+      // Another session, or none any more: nothing the previous one was reading stays on screen.
+      checkedSession = s?.id ?? null;
+      stop();
       $("h-content").replaceChildren();
       $("h-details").replaceChildren();
       $("h-title").textContent = "Historique des combats";
       $("h-assign").hidden = true;
-      if (s) verifier(s.id);
+      if (s) check(s.id);
     }
     // Reading the profile proves the GW2 account again. An old proof does not prevent from reading the fights.
-    async function verifier(id: number) {
-      const perimee = () => id !== verifiee;
-      dire("Lecture de l'historique…");
+    async function check(id: number) {
+      const stale = () => id !== checkedSession;
+      say("Lecture de l'historique…");
       try {
         await historyClient!.profile();
-        if (perimee()) return;
-        await (adresse.fight ? montrerCombat(adresse.fight, perimee) : Promise.all([montrerListe(perimee), rappeler()]));
+        if (stale()) return;
+        await (address.fight ? showFight(address.fight, stale) : Promise.all([showList(stale), remind()]));
       } catch (e) {
-        if (!perimee() || !historyClient!.session()) dire(explain(e), true);
+        if (!stale() || !historyClient!.session()) say(explain(e), true);
       }
     }
-    async function rappeler() {
+    async function remind() {
       const { total } = await historyClient!.unassigned().catch(() => ({ total: 0 }));
       $("h-assign").querySelector("span")!.textContent = describeAssignments(total);
       $("h-assign").hidden = !total;
     }
 
-    const etiquettes = (c: any) => [
+    const labels = (c: any) => [
       el("span", { class: `result ${c.result}` }, c.result === "down" ? "Down" : c.health_left === null ? "Try" : `Try, ${formatNumber(c.health_left)} % restants`),
       c.cm || c.legendary_cm ? el("span", { class: "chip" }, c.legendary_cm ? "CM légendaire" : "CM") : null,
       c.fractal_scale ? el("span", { class: "chip" }, `Fractale ${c.fractal_scale}`) : null,
       el("span", { class: "chip" }, `Durée ${formatTime(c.duration_ms)}`),
     ];
 
-    async function montrerListe(perimee: () => boolean) {
-      const { total, per_page, fights } = await historyClient!.fights(adresse);
-      if (perimee()) return;
-      dire();
-      const filtre = el("select", { onchange: () => location.assign(writeUrl({ result: filtre.value })) },
+    async function showList(stale: () => boolean) {
+      const { total, per_page, fights } = await historyClient!.fights(address);
+      if (stale()) return;
+      say();
+      const filter = el("select", { onchange: () => location.assign(writeUrl({ result: filter.value })) },
         ...[["", "Tous"], ["down", "Down"], ["try", "Try"]].map(([v, t]) => el("option", { value: v }, t))) as HTMLSelectElement;
-      filtre.value = adresse.result;
-      const jours = new Map<string, any[]>();
+      filter.value = address.result;
+      const days = new Map<string, any[]>();
       for (const c of fights) {
-        const jour = new Date(c.started_at).toLocaleDateString("fr-FR", { dateStyle: "full" });
-        jours.set(jour, [...(jours.get(jour) ?? []), c]);
+        const day = new Date(c.started_at).toLocaleDateString("fr-FR", { dateStyle: "full" });
+        days.set(day, [...(days.get(day) ?? []), c]);
       }
-      const pagesTotal = Math.max(1, Math.ceil(total / per_page));
-      const lien = (page: number, texte: string) => (page >= 1 && page <= pagesTotal ? el("a", { class: "button", href: writeUrl({ ...adresse, page }) }, texte) : null);
+      const pageCount = Math.max(1, Math.ceil(total / per_page));
+      const pageLink = (page: number, text: string) => (page >= 1 && page <= pageCount ? el("a", { class: "button", href: writeUrl({ ...address, page }) }, text) : null);
       $("h-content").replaceChildren(
-        el("label", { class: "filter" }, el("span", null, "Résultat"), filtre),
-        ...(fights.length ? [...jours].flatMap(([jour, l]) => [
-          el("h2", { class: "day" }, jour),
+        el("label", { class: "filter" }, el("span", null, "Résultat"), filter),
+        ...(fights.length ? [...days].flatMap(([day, l]) => [
+          el("h2", { class: "day" }, day),
           el("ul", { class: "fights" }, ...l.map((c) => el("li", null, el("a", { href: writeUrl({ fight: c.id }) },
             el("strong", null, fightTitle(c, guides[c.boss_id]).boss),
             fightTitle(c, guides[c.boss_id]).instance ? el("span", { class: "muted" }, fightTitle(c, guides[c.boss_id]).instance) : null,
             el("span", { class: "muted" }, new Date(c.started_at).toLocaleTimeString("fr-FR", { timeStyle: "short" })),
-            el("span", { class: "tags" }, ...etiquettes(c)))))),
+            el("span", { class: "tags" }, ...labels(c)))))),
         ]) : [el("p", null, total ? "Cette page de l'historique est vide." : "Aucun combat à montrer.")]),
-        ...(pagesTotal > 1 ? [el("nav", { class: "pages", "aria-label": "Pages de l'historique" },
-          lien(Math.min(adresse.page - 1, pagesTotal), "Plus récents"), el("span", null, `Page ${adresse.page} sur ${pagesTotal}`), lien(adresse.page + 1, "Plus anciens"))] : []),
+        ...(pageCount > 1 ? [el("nav", { class: "pages", "aria-label": "Pages de l'historique" },
+          pageLink(Math.min(address.page - 1, pageCount), "Plus récents"), el("span", null, `Page ${address.page} sur ${pageCount}`), pageLink(address.page + 1, "Plus anciens"))] : []),
       );
     }
 
-    async function montrerCombat(id: number, perimee: () => boolean) {
-      const retour = el("p", null, el("a", { href: "/historique/" }, "Tous les combats"));
+    async function showFight(id: number, stale: () => boolean) {
+      const back = el("p", null, el("a", { href: "/historique/" }, "Tous les combats"));
       $("h-session").hidden = true;
-      $("h-content").replaceChildren(retour);
+      $("h-content").replaceChildren(back);
       const c = await historyClient!.fight(id);
-      if (perimee()) return;
-      const titre = joinTitle(fightTitle(c, guides[c.boss_id]));
-      $("h-title").textContent = titre;
-      document.title = `${titre} · ${document.title.split(" · ").at(-1)}`;
+      if (stale()) return;
+      const title = joinTitle(fightTitle(c, guides[c.boss_id]));
+      $("h-title").textContent = title;
+      document.title = `${title} · ${document.title.split(" · ").at(-1)}`;
       const guide = guides[c.boss_id];
       $("h-content").replaceChildren(
         el("p", null, new Date(c.started_at).toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" })),
-        el("p", { class: "tags" }, ...etiquettes(c)),
-        el("p", { class: "fight-links" }, retour.firstChild!, guide ? el("a", { href: guide.route }, "Guide du boss") : null),
+        el("p", { class: "tags" }, ...labels(c)),
+        el("p", { class: "fight-links" }, back.firstChild!, guide ? el("a", { href: guide.route }, "Guide du boss") : null),
       );
       const d = await historyClient!.fightDetails(id);
-      if (perimee()) return;
-      dire();
-      arreter = renderFight($("h-details"), d, JSON.parse(racine!.dataset.markers!), storage);
+      if (stale()) return;
+      say();
+      stop = renderFight($("h-details"), d, JSON.parse(root!.dataset.markers!), storage);
     }
 
-    racine.hidden = false;
-    account.subscribe(afficher);
+    root.hidden = false;
+    account.subscribe(show);
   }
 </script>

@@ -32,7 +32,7 @@ test("valid key: account, achievements and cache", async () => {
   await b.account.save(` ${A} `);
   const e = b.account.state();
   assert.equal(e.accountName, "Un.1111");
-  assert.deepEqual([1, 2, 3, 4, 5, 0].map((id) => achievementState(e.achievements, id).state), ["done", "in-progress", "done", "no", "no", "inconnu"]);
+  assert.deepEqual([1, 2, 3, 4, 5, 0].map((id) => achievementState(e.achievements, id).state), ["done", "in-progress", "done", "no", "no", "unknown"]);
   assert.equal(achievementState(e.achievements, 2).text, "En cours : 3 sur 10");
   assert.equal(b.calls.length, 3);
   await b.account.refresh();

@@ -3,7 +3,7 @@ import { defineConfig } from "astro/config";
 export default defineConfig({
   output: "static",
   build: { format: "directory" },
-  // Les espaces entre éléments en ligne doivent rester tels qu'écrits.
+  // Whitespace between inline elements must stay as written.
   compressHTML: false,
   devToolbar: { enabled: false },
 });

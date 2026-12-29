@@ -1,19 +1,19 @@
 ---
 import Base from "../../layouts/Base.astro";
-import Avancement from "../../components/Avancement.astro";
+import Progress from "../../components/Progress.astro";
 import Illustration from "../../components/Illustration.astro";
 import { banner, cardImage, tree } from "../../lib/guides.js";
 
 const total = (n) => n.children.reduce((t, e) => t + total(e), n.page?.boss ? 1 : 0);
-const nombre = (n) => `${total(n)} boss`;
+const countLabel = (n) => `${total(n)} boss`;
 ---
-<Base titre="Guides PVE" description="Guides de boss de Guild Wars 2 en français : raids, strikes et fractales en mode défi.">
+<Base title="Guides PVE" description="Guides de boss de Guild Wars 2 en français : raids, strikes et fractales en mode défi.">
   <h1 class="visually-hidden">Guides PVE</h1>
   <nav class="sections" aria-label="Sections">
     {tree.map((s, i) => (
       <a class="poster" href={`#${s.id}`}>
-        <Illustration image={banner(s)} tailles="(min-width: 640px) 290px, 100vw" prioritaire />
-        <span class="poster-text"><strong>{s.title}</strong><span>{nombre(s)}</span></span>
+        <Illustration image={banner(s)} sizes="(min-width: 640px) 290px, 100vw" priority />
+        <span class="poster-text"><strong>{s.title}</strong><span>{countLabel(s)}</span></span>
       </a>
     ))}
   </nav>
@@ -25,18 +25,18 @@ const nombre = (n) => `${total(n)} boss`;
         {s.children.filter((g) => g.children.length > 0).map((g) => (
           <article class="wing">
             <div class:list={["poster", { bare: !g.banner }]}>
-              <Illustration image={banner(g)} tailles="(min-width: 760px) 410px, 100vw" />
-              <h3 class="poster-text">{g.route ? <a href={g.route}>{g.title}</a> : g.title}{g.page && <Avancement succes={g.page.achievements} mot="succès communs" />}</h3>
+              <Illustration image={banner(g)} sizes="(min-width: 760px) 410px, 100vw" />
+              <h3 class="poster-text">{g.route ? <a href={g.route}>{g.title}</a> : g.title}{g.page && <Progress achievements={g.page.achievements} word="succès communs" />}</h3>
             </div>
             <ul class:list={["boss", { single: g.children.length === 1, pairs: g.children.length % 3 === 1 && g.children.length > 1 || g.children.length === 2 }]}>
               {g.children.map((b) => (
                 <li>
                   <a href={b.route}>
                     {b.page?.cardImage
-                      ? <Illustration image={cardImage(b.page)} tailles="(min-width: 760px) 125px, 33vw" />
+                      ? <Illustration image={cardImage(b.page)} sizes="(min-width: 760px) 125px, 33vw" />
                       : <span class="no-image" aria-hidden="true">{b.title.charAt(0)}</span>}
                     <span>{b.title}</span>
-                    {b.page && <Avancement succes={b.page.achievements} />}
+                    {b.page && <Progress achievements={b.page.achievements} />}
                   </a>
                 </li>
               ))}

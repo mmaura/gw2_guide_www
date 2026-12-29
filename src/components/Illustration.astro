@@ -1,6 +1,6 @@
 ---
-// Image réduite de la source. Décorative (alt vide) sauf indication contraire.
-const { image, tailles, alt = "", prioritaire = false } = Astro.props;
+// Downscaled image of the source. Decorative (empty alt) unless stated otherwise.
+const { image, sizes, alt = "", priority = false } = Astro.props;
 ---
-{image && <img src={image.src} srcset={image.srcset} sizes={tailles} width={image.width} height={image.height} alt={alt}
-  loading={prioritaire ? "eager" : "lazy"} fetchpriority={prioritaire ? "high" : undefined} decoding="async">}
+{image && <img src={image.src} srcset={image.srcset} sizes={sizes} width={image.width} height={image.height} alt={alt}
+  loading={priority ? "eager" : "lazy"} fetchpriority={priority ? "high" : undefined} decoding="async">}

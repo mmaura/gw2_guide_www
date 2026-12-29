@@ -2,43 +2,43 @@
 import "../styles/theme.css";
 import "../styles/site.css";
 import "../styles/print.css";
-import Compte from "../components/Compte.astro";
-import Droits from "../components/Droits.astro";
-import Recherche from "../components/Recherche.astro";
+import Account from "../components/Account.astro";
+import Copyright from "../components/Copyright.astro";
+import Search from "../components/Search.astro";
 import { IFRAME_HOSTS, SITE_NAME } from "../config.js";
 import { availableFeatures } from "../features.js";
 
-const { titre, description, motsCles, credits = true, noindex = false } = Astro.props;
+const { title, description, keywords, credits = true, noindex = false } = Astro.props;
 ---
 <!doctype html>
 <html lang="fr">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{titre ? `${titre} · ${SITE_NAME}` : SITE_NAME}</title>
+    <title>{title ? `${title} · ${SITE_NAME}` : SITE_NAME}</title>
     {description && <meta name="description" content={description}>}
-    {motsCles && <meta name="keywords" content={motsCles}>}
+    {keywords && <meta name="keywords" content={keywords}>}
     <meta name="author" content="mmaura">
     {noindex && <meta name="robots" content="noindex">}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <script is:inline>
-      // Avant tout le reste : une clé (« #cle=… ») ou un lien reçu par mail (« #lien=… ») quitte
-      // l'adresse. Compte.astro et la page compte les reprennent.
+      // Before anything else: a key ("#cle=…") or a link received by email ("#lien=…") leaves
+      // the address. Account.astro and the account page pick them up.
       document.documentElement.classList.add("js");
       (() => {
-        const lire = () => {
-          const recus = [...location.hash.matchAll(/[#&](cle|lien)=([^&]*)/gi)];
-          if (!recus.length) return;
+        const read = () => {
+          const received = [...location.hash.matchAll(/[#&](cle|lien)=([^&]*)/gi)];
+          if (!received.length) return;
           history.replaceState(history.state, "", location.pathname + location.search);
-          for (let [, nom, valeur] of recus) {
-            try { valeur = decodeURIComponent(valeur); } catch {}
-            nom = nom.toLowerCase() === "cle" ? "cle-recue" : "lien-recu";
-            window[nom] = valeur;
-            dispatchEvent(new Event(nom));
+          for (let [, name, value] of received) {
+            try { value = decodeURIComponent(value); } catch {}
+            name = name.toLowerCase() === "cle" ? "key-received" : "link-received";
+            window[name] = value;
+            dispatchEvent(new Event(name));
           }
         };
-        lire();
-        addEventListener("hashchange", lire);
+        read();
+        addEventListener("hashchange", read);
       })();
     </script>
     <script is:inline>if (window.self !== window.top) document.documentElement.classList.add("embedded");</script>
@@ -54,27 +54,27 @@ const { titre, description, motsCles, credits = true, noindex = false } = Astro.
     </header>
     <main>
       <div class="card tools">
-        <Recherche />
+        <Search />
         <slot name="actions" />
-        <Compte />
-        <slot name="ariane" />
+        <Account />
+        <slot name="breadcrumb" />
       </div>
       <slot />
       {credits && <aside class="card credits" aria-label="Crédits">
-        <Droits />
+        <Copyright />
       </aside>}
     </main>
     <script is:inline define:vars={{ IFRAME_HOSTS }}>
       if (window.self !== window.top) {
-        // Seul le site hôte reçoit la hauteur ; document.referrer donne son origine.
-        let origine = "";
-        try { origine = new URL(document.referrer).origin; } catch {}
-        try { origine = sessionStorage.getItem("iframe-host") || origine; } catch {}
-        const hote = IFRAME_HOSTS.includes(origine) ? origine : IFRAME_HOSTS[0];
-        try { sessionStorage.setItem("iframe-host", hote); } catch {}
-        const envoyer = () => parent.postMessage(
-          { type: "guilde-embed-height", height: Math.ceil(document.body.getBoundingClientRect().height) }, hote);
-        new ResizeObserver(envoyer).observe(document.body);
+        // Only the host site receives the height; document.referrer gives its origin.
+        let origin = "";
+        try { origin = new URL(document.referrer).origin; } catch {}
+        try { origin = sessionStorage.getItem("iframe-host") || origin; } catch {}
+        const host = IFRAME_HOSTS.includes(origin) ? origin : IFRAME_HOSTS[0];
+        try { sessionStorage.setItem("iframe-host", host); } catch {}
+        const send = () => parent.postMessage(
+          { type: "guilde-embed-height", height: Math.ceil(document.body.getBoundingClientRect().height) }, host);
+        new ResizeObserver(send).observe(document.body);
       }
     </script>
   </body>

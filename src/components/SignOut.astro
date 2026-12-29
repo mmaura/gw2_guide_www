@@ -1,0 +1,61 @@
+---
+// "Sign out" button: closes the session and empties the browser. The confirmation is inside the
+// page, because confirm() is blocked in some iframes.
+---
+<div class="sign-out">
+  <p class="account-message" role="status"></p>
+  <button type="button" class="danger" data-sign-out="ask" hidden>Se déconnecter</button>
+  <div class="confirmation" role="group" aria-label="Confirmer la déconnexion" hidden>
+    <p tabindex="-1"></p>
+    <p class="account-buttons">
+      <button type="button" class="danger" data-sign-out="confirm">Effacer et se déconnecter</button>
+      <button type="button" data-sign-out="cancel">Annuler</button>
+    </p>
+  </div>
+</div>
+<script>
+  import { account, historyClient } from "../lib/browser-account.js";
+  import { adjustHeight } from "../lib/panels.js";
+
+  for (const zone of document.querySelectorAll<HTMLElement>(".sign-out")) {
+    const [message, text] = zone.querySelectorAll("p");
+    const askButton = zone.querySelector<HTMLButtonElement>('[data-sign-out="ask"]')!;
+    const confirmation = zone.querySelector<HTMLElement>(".confirmation")!;
+    const toggleConfirmation = (visible: boolean) => {
+      confirmation.hidden = !visible;
+      show();
+    };
+    function show() {
+      const isOpen = !!account.state().accountName || !!historyClient?.session();
+      if (!isOpen) confirmation.hidden = true;
+      else message.textContent = "";
+      askButton.hidden = !isOpen || !confirmation.hidden;
+      adjustHeight();
+    }
+    async function signOut() {
+      const closed = historyClient ? await historyClient.signout() : (account.erase(), true);
+      // Without an answer from the server, the browser is emptied anyway: say so, without implying that everything is closed.
+      message.textContent = closed
+        ? "Déconnecté. Toutes les données du site ont été effacées de ce navigateur."
+        : "Les données de ce navigateur sont effacées, mais le serveur n'a pas répondu : la session s'y fermera seule, 30 jours au plus après son ouverture.";
+      adjustHeight();
+    }
+    zone.addEventListener("click", async (e) => {
+      const action = (e.target as HTMLElement).closest<HTMLElement>("[data-sign-out]")?.dataset.signOut;
+      if (action === "cancel") { toggleConfirmation(false); askButton.focus({ preventScroll: true }); }
+      if (action === "confirm") signOut();
+      if (action !== "ask") return;
+      askButton.disabled = true;
+      const kept = !account.state().accountName || (await historyClient?.keyKept());
+      askButton.disabled = false;
+      if (kept) return signOut();
+      if (!account.state().accountName) return show();
+      text.textContent = account.state().vault
+        ? "Le serveur n'a pas confirmé qu'il garde votre clé API. Elle va être effacée de ce navigateur : il faudra peut-être la saisir de nouveau."
+        : "Votre clé API n'est gardée que dans ce navigateur. Elle va être effacée : il faudra la saisir de nouveau.";
+      toggleConfirmation(true);
+      text.focus({ preventScroll: true });
+    });
+    account.subscribe(show);
+  }
+</script>

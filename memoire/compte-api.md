@@ -19,10 +19,10 @@ Si l'utilisateur saisit sa clé API, ou si elle est passée dans l'URL (intégra
 
 Succès et points de maîtrise dans les guides. Tableau de bord : à faire.
 
-- `src/lib/account.js` (clé, appels, cache, erreurs ; testé par `npm test`, API simulée), `src/components/Compte.astro` (panneau et affichage), présents sur chaque page. Une autre fonction passe par `src/lib/compte-navigateur.js`, instances du compte et de la session communes à la page.
+- `src/lib/account.js` (clé, appels, cache, erreurs ; testé par `npm test`, API simulée), `src/components/Account.astro` (panneau et affichage), présents sur chaque page. Une autre fonction passe par `src/lib/compte-navigateur.js`, instances du compte et de la session communes à la page.
 - Page `/compte/` (`src/pages/compte/`) : connexion, clé, profil, appareils, notices. Sans serveur configuré, seulement la clé et les explications qui restent vraies. Sessions et coffre : `src/lib/history.js` ; chiffrement : `src/lib/encryption.js` ; serveur simulé pour les tests : `tests/serveur-simule.mjs`. Noms des guildes : `src/lib/guildes.js`, par l'API publique, sans clé.
 - Un navigateur ne contient qu'un compte GW2. Une session par mot de passe refuse la clé d'un autre compte, et une connexion ou un lien de mail est refusé si la clé présente est celle d'un autre : il faut se déconnecter.
-- « Se déconnecter » (`src/components/Deconnexion.astro`) demande confirmation si le serveur ne confirme pas garder la clé. Les autres onglets suivent par l'évènement `storage` sans nom.
+- « Se déconnecter » (`src/components/SignOut.astro`) demande confirmation si le serveur ne confirme pas garder la clé. Les autres onglets suivent par l'évènement `storage` sans nom.
 - Enregistrement : contrôle du format, `tokeninfo`, `account`, puis `account/achievements`. Permissions exigées : `account` et `progression`.
 - Succès gardés 30 minutes dans `localStorage`, partagés par toutes les pages, avec bouton « Actualiser ». Après un échec, pas de nouvel essai automatique pendant 2 minutes ; les anciens succès restent affichés.
 - Clé reçue par un lien : prise si aucune n'est enregistrée ou si c'est le même compte. Pour un autre compte, le joueur choisit : un lien piégé ne peut donc pas remplacer sa clé.

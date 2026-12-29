@@ -824,6 +824,7 @@ Ancres publiques gardées : `#cle-api`, `#profil`, `#appareils`, `#import`, `#po
 - `data-form` : `cle` → `key`, `connexion` → `sign-in`, `courriel` → `email`, `lien` → `link`, `lieu` → `place`, `mdp` → `password`, `oubli` → `forgotten`, `suppression` → `deletion`, `classer` → `assign`.
 - `data-text`, `data-link` : `compte` → `account`, `courriel` → `email`, `fin` → `end`, `guildes` → `guilds`, `lieu` → `place`, `nom` → `name`. `data-sign-out` : `annuler` → `cancel`, `confirmer` → `confirm`, `demander` → `ask`. `name="…"` des champs : `cle` → `key`, `courriel` → `email`, `lieu` → `place`.
 - Évènements de la page (16n) : `cle-recue` → `key-received`, `lien-recu` → `link-received`, dans `Base.astro`, `Compte.astro` et `compte/index.astro`. `#cle=` et `#lien=` restent.
+- Ajouts du 16n : état de succès `inconnu` → `unknown` (valeur et classe, `src/lib/account.js`) ; valeurs du choix « Où la garder ? » `navigateur` → `browser`, `serveur` → `server` ; `propose` → `proposed`, `actuel` → `current` (`data-name` du panneau) ; `guilde` → `guild` (champ de formulaire) ; identifiants composés `classer-guilde-N` → `assign-guild-N`, `site-choix-N` → `site-choice-N` ; emplacement Astro `ariane` → `breadcrumb` ; propriétés `nouveau` → `isNew` (`new` est réservé), `reutilisation` → `reuse`, `mot` → `word`, `succes` → `achievements`.
 - `/recherche.json` (16n) : clés d'une lettre `f t u e p i s a x`, gardées ; valeurs de `f`, noms des fonctions du site : gardées, ce sont des segments d'adresse.
 
 ## Noms internes
@@ -2108,6 +2109,19 @@ Lots séparés par des espaces.
 | `historique` | `src/features.js` | 16m | identifiant interne d'une fonction du site, comparé dans `recherche.json.js`, pas un identifiant HTML |
 | `touches` | `src/lib/fight-view.js` | 16l | événements tactiles du navigateur (`TouchEvent.touches`) |
 | `combat` | `tests/combats.test.mjs` | 16l | paramètre de l'adresse `/historique/`, qui reste en français |
+| `Montrer` | `src/components/ChampMotDePasse.astro` | 16n | texte affiché du bouton, pris pour du code |
+| `serveur` | `src/pages/compte/index.astro` | 16n | texte affiché autour de `{GUILDS_RECORDED}`, pris pour du code |
+| `compte` | `src/pages/compte/index.astro` | 16n | texte affiché autour de `{GUILDS_RECORDED}`, pris pour du code |
+| `pas` | `src/pages/compte/index.astro` | 16n | texte affiché autour de `{GUILDS_RECORDED}`, pris pour du code |
+| `permet` | `src/pages/compte/index.astro` | 16n | texte affiché autour de `{GUILDS_RECORDED}`, pris pour du code |
+| `lire` | `src/pages/compte/index.astro` | 16n | texte affiché autour de `{GUILDS_RECORDED}`, pris pour du code |
+| `garde` | `src/pages/compte/index.astro` | 16n | texte affiché autour de `{GUILDS_RECORDED}`, pris pour du code |
+| `identifiant` | `src/pages/compte/index.astro` | 16n | texte affiché autour de `{GUILDS_RECORDED}`, pris pour du code |
+| `nom` | `src/pages/compte/index.astro` | 16n | texte affiché autour de `{GUILDS_RECORDED}`, pris pour du code |
+| `guildes` | `src/pages/compte/index.astro` | 16n | texte affiché autour de `{GUILDS_RECORDED}`, pris pour du code |
+| `chemin` | `src/pages/fichiers/[...chemin].js` `src/pages/guides/[...chemin].astro` `src/pages/illustrations/[...chemin].js` | 16n | paramètre de route d'Astro, tiré du nom du fichier, gardé |
+| `nom_en` | `src/pages/guides/[...chemin].astro` `src/pages/recherche.json.js` | 16n | champ de `donnees.json` (`gw2_guides`) |
+| `verifie_le` | `src/pages/guides/[...chemin].astro` | 16n | champ de `donnees.json` (`gw2_guides`) |
 
 `fichier#fonction`, avec le nom `*`, cache au contrôle une fonction de test entière, pour tous les lots.
 

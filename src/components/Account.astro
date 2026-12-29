@@ -1,0 +1,190 @@
+---
+// The player's API key: button and panel on every page, plus the display of their achievements.
+// The rest of the account management is in src/pages/compte/.
+import SignOut from "./SignOut.astro";
+import { HISTORY_API } from "../config.js";
+---
+<div class="account">
+  <button type="button" class="icon-button" id="site-account" aria-expanded="false" aria-controls="site-account-panel" aria-label="Compte Guild Wars 2" title="Compte Guild Wars 2">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15.5" r="4.5" /><path d="m11.3 12.2 8.2-8.2M16 7.5l3 3M13.5 10l2 2" /></svg>
+  </button>
+  <div class="account-panel" id="site-account-panel" role="region" aria-label="Compte Guild Wars 2" hidden>
+    <p class="account-message" id="site-account-message" role="status"></p>
+    <div id="site-account-choices" hidden>
+      <p>Un lien propose la clé d'un autre compte : <strong data-name="proposed"></strong>. La clé enregistrée est celle de <strong data-name="current"></strong>.</p>
+      <p class="account-buttons">
+        <button type="button" data-action="keep">Garder la mienne</button>
+        <button type="button" data-action="replace">Utiliser l'autre</button>
+      </p>
+    </div>
+    <div id="site-account-signed-in" hidden>
+      <p>Compte : <strong data-name="current"></strong><br><span class="muted" id="site-account-date"></span></p>
+      <p class="account-buttons">
+        <button type="button" data-action="refresh">Actualiser les succès</button>
+      </p>
+    </div>
+    <p id="site-account-session" hidden>Connecté : <strong></strong>. Aucune clé API dans ce navigateur.</p>
+    <form id="site-account-form" autocomplete="off">
+      <label for="site-key">Clé API Guild Wars 2</label>
+      <div class="account-form">
+        <input type="password" id="site-key" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="site-key-help" required>
+        <button type="submit" class="primary">Enregistrer</button>
+      </div>
+      <p class="muted" id="site-key-help">
+        Elle affiche les succès obtenus dans les guides. Permissions nécessaires : <strong>account</strong> et <strong>progression</strong>.
+        <a href="https://account.arena.net/applications" target="_blank" rel="noopener noreferrer">Créer une clé chez ArenaNet</a>.
+        La clé reste dans ce navigateur jusqu'à la déconnexion et n'est envoyée qu'à l'API officielle.
+      </p>
+    </form>
+    <p class="account-link"><a href="/compte/">{HISTORY_API ? "Gérer mon compte, se connecter ou en créer un" : "Gérer ma clé et mes données"}</a></p>
+    <SignOut />
+  </div>
+</div>
+<script>
+  import { allAchievementsDone } from "../lib/achievements.js";
+  import { achievementState, MESSAGES } from "../lib/account.js";
+  import { account, historyClient } from "../lib/browser-account.js";
+  import { adjustHeight } from "../lib/panels.js";
+
+  const $ = (id: string) => document.getElementById(id)!;
+  const button = $("site-account") as HTMLButtonElement;
+  const panel = $("site-account-panel");
+  const zone = button.parentElement!;
+  const input = $("site-key") as HTMLInputElement;
+  const form = $("site-account-form") as HTMLFormElement;
+
+  const show = (visible: boolean) => {
+    panel.hidden = !visible;
+    button.setAttribute("aria-expanded", String(visible));
+    if (!visible) input.value = "";
+    adjustHeight(panel);
+  };
+  const el = (tag: string, className: string, ...content: (Node | string)[]) => {
+    const e = document.createElement(tag);
+    e.className = className;
+    e.append(...content);
+    return e;
+  };
+
+  const SIGNS: Record<string, string> = { done: "✓", "in-progress": "…", no: "○", unknown: "?" };
+  const REGIONS: Record<string, string> = { Tyria: "Tyrie centrale", Maguuma: "Heart of Thorns", Desert: "Path of Fire", Tundra: "L'Épopée du givre", Jade: "End of Dragons", Sky: "Secrets of the Obscure", Wild: "Janthir Wilds" };
+  const badge = ({ state, text }: { state: string; text: string }) => {
+    const sign = el("span", "", SIGNS[state]);
+    sign.setAttribute("aria-hidden", "true");
+    return el("span", `achievement-state ${state}`, sign, ` ${text}`);
+  };
+
+  function showAchievements(achievements: any) {
+    document.querySelectorAll(".achievement-state").forEach((e) => e.remove());
+    for (const c of document.querySelectorAll<HTMLElement>("[data-achievements]"))
+      if (achievements) c.append(badge(achievementState(achievements, Number(c.dataset.achievements))));
+
+    for (const e of document.querySelectorAll<HTMLElement>("[data-progress]")) {
+      const ids = e.dataset.progress!.split(",").map(Number);
+      const done = achievements ? ids.filter((id) => achievements.done.has(id)).length : 0;
+      e.hidden = !achievements;
+      e.classList.toggle("achievements-done", allAchievementsDone(ids, achievements?.done));
+      e.querySelector("span")!.textContent = achievements ? `${done}/${ids.length}` : "";
+    }
+
+    const summary = document.getElementById("site-summary");
+    if (!summary) return;
+    summary.hidden = !achievements;
+    if (!achievements) return summary.replaceChildren();
+    const open = summary.querySelector("details")?.open ?? false;
+    const list = JSON.parse(summary.dataset.list!).map((s: any) => ({ ...s, ...achievementState(achievements, s.id) }));
+    const count = (l: any[], state: string) => l.filter((s) => s.state === state).length;
+    const known = list.filter((s: any) => s.state !== "unknown");
+    const points = known.filter((s: any) => s.mastery);
+    const parts = [""];
+    if (count(list, "in-progress")) parts.push(`${count(list, "in-progress")} en cours`);
+    if (count(list, "unknown")) parts.push(`${count(list, "unknown")} à l'état inconnu`);
+    const complete = allAchievementsDone(known.map((s: any) => s.id), achievements.done);
+    const counter = el("span", complete ? "achievements-done" : "", el("strong", "", "Succès obtenus : "), `${count(list, "done")} sur ${known.length}`);
+    const text = el("p", "", counter, parts.join(", "));
+    if (summary.dataset.icon) {
+      const icon = Object.assign(new Image(16, 16), { src: summary.dataset.icon, alt: "", className: "achievement-icon" });
+      text.prepend(icon);
+    }
+    if (points.length) text.append(document.createElement("br"), el("strong", "", "Points de maîtrise : "), `${count(points, "done")} sur ${points.length}`);
+    const detail = document.createElement("details");
+    detail.open = open;
+    detail.append(el("summary", "", "Détail"), el("ul", "", ...list.map((s: any) =>
+      el("li", "", el("span", "", s.name, ...(s.mastery ? [el("span", "muted", ` · 1 point de maîtrise (${REGIONS[s.mastery] || s.mastery})`)] : [])), badge(s)))));
+    summary.replaceChildren(text, detail);
+  }
+
+  let last: string | undefined;
+  account.subscribe(() => {
+    const e = account.state();
+    const messages = [
+      e.busy && "Lecture de l'API en cours…",
+      e.fromLink && "La clé reçue par un lien est ignorée, celle enregistrée est gardée.",
+      e.error && (MESSAGES as any)[e.error],
+      e.error && !e.fromLink && e.achievements && "Les derniers succès lus restent affichés.",
+      e.blocked && "Ce navigateur bloque le stockage ici : la clé sera oubliée au changement de page.",
+    ].filter(Boolean);
+    $("site-account-message").textContent = messages.join(" ");
+    $("site-account-message").classList.toggle("error", !!e.error && !e.busy);
+    $("site-account-choices").hidden = !e.proposal;
+    $("site-account-signed-in").hidden = !e.accountName || !!e.proposal;
+    form.hidden = !!e.accountName;
+    const session = e.accountName ? null : historyClient?.session();
+    $("site-account-session").hidden = !session;
+    $("site-account-session").querySelector("strong")!.textContent = session?.accountName ?? "";
+    panel.querySelectorAll('[data-name="current"]').forEach((n) => (n.textContent = e.accountName));
+    panel.querySelectorAll('[data-name="proposed"]').forEach((n) => (n.textContent = e.proposal));
+    $("site-account-date").textContent = e.achievements
+      ? `Succès lus le ${new Date(e.achievements.date).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" })}`
+      : "Succès pas encore lus";
+    panel.querySelectorAll<HTMLButtonElement>('[type="submit"], [data-action="refresh"]').forEach((b) => (b.disabled = e.busy));
+    button.classList.toggle("active", !!e.accountName || !!session);
+    const label = e.error && !e.busy ? "Compte Guild Wars 2 : erreur" : e.accountName ? "Compte Guild Wars 2 : clé enregistrée" : session ? "Compte Guild Wars 2 : connecté" : "Compte Guild Wars 2";
+    button.classList.toggle("alert", !!e.error && !e.busy);
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    const key = `${e.accountName}|${e.achievements?.date}`;
+    if (key !== last) { last = key; showAchievements(e.achievements); }
+    if (e.proposal && panel.hidden) show(true);
+    adjustHeight(panel);
+  });
+
+  button.addEventListener("click", () => {
+    show(panel.hidden);
+    if (!panel.hidden && !form.hidden) input.focus({ preventScroll: true });
+  });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await account.save(input.value);
+    if (account.state().accountName) { input.value = ""; button.focus({ preventScroll: true }); }
+  });
+  panel.addEventListener("click", (e) => {
+    const action = (e.target as HTMLElement).closest<HTMLElement>("[data-action]")?.dataset.action;
+    if (action === "refresh") account.refresh(true);
+    if (action === "keep" || action === "replace") { account.respond(action === "replace"); button.focus({ preventScroll: true }); }
+  });
+  zone.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || panel.hidden) return;
+    show(false);
+    button.focus({ preventScroll: true });
+  });
+  document.addEventListener("pointerdown", (e) => { if (!panel.hidden && !zone.contains(e.target as Node)) show(false); });
+  addEventListener("resize", () => adjustHeight(panel));
+  addEventListener("storage", (e) => {
+    // Without a name, the whole storage was emptied: the user signed out in another tab.
+    if (e.key === null) account.erase(true);
+    else if (e.key.startsWith("gw2-")) account.notifyChange();
+  });
+
+  // Key removed from the address by the head script of Base.astro.
+  const resume = async () => {
+    const key = (window as any)["key-received"];
+    delete (window as any)["key-received"];
+    if (key === undefined) return;
+    await account.receive(key);
+    if (account.state().error) show(true);
+  };
+  addEventListener("key-received", resume);
+  if ((window as any)["key-received"] === undefined) account.refresh();
+  else resume();
+</script>

@@ -5,7 +5,7 @@ import { SITE_NAME } from "../config.js";
 import { features } from "../features.js";
 import { banner, tree } from "../lib/guides.js";
 
-// Illustration facultative d'une fonction, prise dans ses propres contenus.
+// Optional illustration of a feature, taken from its own content.
 const illustrations = { guides: banner(tree.find((s) => s.banner) || {}) };
 ---
 <Base description="Guides de boss de Guild Wars 2 en français.">
@@ -13,7 +13,7 @@ const illustrations = { guides: banner(tree.find((s) => s.banner) || {}) };
   {features.map((f) =>
     f.available ? (
       <a class="poster large" href={f.route}>
-        <Illustration image={illustrations[f.id]} tailles="(min-width: 920px) 880px, 100vw" prioritaire />
+        <Illustration image={illustrations[f.id]} sizes="(min-width: 920px) 880px, 100vw" priority />
         <span class="poster-text"><strong>{f.name}</strong><span>{f.description}</span></span>
       </a>
     ) : (

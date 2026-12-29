@@ -133,7 +133,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 
 ## Lot 16. Code existant en anglais
 
-**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). 16a à 16m sont terminés. 16n à 16q se font par des tâches cloud planifiées, de jour comme de nuit ; 16r à 16t se font en local, avec le responsable.
+**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). 16a à 16n sont terminés. 16o à 16q se font par des tâches cloud planifiées, de jour comme de nuit ; 16r à 16t se font en local, avec le responsable.
 
 **Autorisation du responsable** (26 décembre 2026, inscrite dans `AGENTS.md`) : ces tâches cloud, et elles seules, peuvent faire des commits et les pousser sur la seule branche `lot-16-anglais`. Jamais sur `main` ni `dev`, sans fusion ni push forcé. Il relit avant toute fusion. Protection faite sur GitHub : suppression et push forcé interdits sur `main` et `dev`.
 
@@ -196,18 +196,10 @@ cargo test --locked
 
 **Contrôlable en local seulement** (lot 16t) : vrais logs et Elite Insights (`serveur/bout-en-bout.sh`), migration d'une copie de la vraie base, captures d'écran (Chrome refuse en principe de démarrer en `root` sans option que `scripts/captures.mjs` ne passe pas), programme Windows sous Wine, association d'un vrai PC, vraie clé API, vrais mails.
 
-### Lot 16n. Site : pages et composants
-
-- **But** : composants, propriétés, scripts de page et leurs commentaires en anglais.
-- **Dépend de** : lot 16m (terminé).
-- **Fichiers** (environ 1 600 lignes) : `src/components/`, `src/layouts/`, `src/pages/`, `astro.config.mjs`.
-- **Attention** : les noms des fichiers de `src/pages/` font les adresses françaises : ne pas les changer. Les champs de `/recherche.json` sont internes, mais à changer aussi dans le composant de recherche.
-- **Fini quand** : W et `N 16n` passent ; même nombre de pages et de liens qu'avant.
-
 ### Lot 16o. Programme du PC : cœur
 
 - **But** : surveillance, envoi et réglages en anglais, commentaires et journal compris.
-- **Dépend de** : lot 16n.
+- **Dépend de** : lot 16n (terminé).
 - **Fichiers** (environ 1 500 lignes) : `gw2_arcdps_loader/src/archive.rs`, `client.rs`, `envoi.rs`, `etat.rs`, `journal.rs`, `veille.rs`, `tests.rs`.
 - **Attention** : anciens réglages selon la table (`#[serde(alias = "…")]` et anciens noms de fichiers lus, puis réécrits). Une reprise manquée renverrait les logs ou perdrait l'association. Garder l'en-tête `X-Gw2-Arcdps-Loader`. Un texte servant à la fois à la fenêtre et au journal est à séparer : français affiché, code ou cause en anglais dans le journal.
 - **Fini quand** : test d'un ancien dossier de réglages complet ; P et `N 16o` passent ; aucun message français dans un appel `journal!` de ces fichiers.
@@ -269,7 +261,7 @@ Règles communes : textes français inchangés, sauf une phrase assemblée par m
 
 - **But** : `/en/` et `/en/credits/`, avec le choix de langue sur toutes les pages.
 - **Dépend de** : lot 17a.
-- **Fichiers** : `src/layouts/Base.astro` (`lang`, `hreflang`, menu, `#key=` et `#link=`), `src/components/Droits.astro`, `Deconnexion.astro`, `Recherche.astro` (textes seulement), `src/pages/index.astro`, `credits.astro`, `404.astro`, nouvelles pages sous `src/pages/en/`, `src/styles/`, `scripts/captures.mjs` si besoin.
+- **Fichiers** : `src/layouts/Base.astro` (`lang`, `hreflang`, menu, `#key=` et `#link=`), `src/components/Copyright.astro`, `SignOut.astro`, `Search.astro` (textes seulement), `src/pages/index.astro`, `credits.astro`, `404.astro`, nouvelles pages sous `src/pages/en/`, `src/styles/`, `scripts/captures.mjs` si besoin.
 - **Méthode** : un composant par page, reçu par deux fichiers de route très courts, pour ne pas écrire deux fois la page.
 - **Attention** : tant qu'une page anglaise n'existe pas, son lien et le choix de langue mènent à `/en/`, sans lien cassé. Crédits : le texte vient de `COPYRIGHT.md`, en français. Recommandé : courte présentation anglaise au catalogue, puis l'original marqué `lang="fr"` ; mention ArenaNet reprise telle quelle. Une seule page 404, avec une phrase dans chaque langue : un serveur statique n'en sert en général qu'une.
 - **Fini quand** : choix de langue, choix gardé en ouvrant `/`, ligne proposée à un navigateur anglais et effacement à la déconnexion contrôlés, stockage bloqué compris ; captures de `/` et `/en/` à 320 et 880 px, seules et en iframe.
@@ -280,7 +272,7 @@ Règles communes : textes français inchangés, sauf une phrase assemblée par m
 - **Dépend de** : lot 17b. Choix validés dans [conventions.md](conventions.md).
 - **Lire aussi** : [guides.md](guides.md), « Source des guides ».
 - **Page** : guides pas encore disponibles en anglais, invitation à les écrire avec un lien vers <https://github.com/mmaura/gw2_guides>, puis en dessous un lien vers `/guides/`, annoncé en français (`hreflang="fr"` sur ce lien). Aucune copie ni liste de guides.
-- **Fichiers** : nouvelle page sous `src/pages/en/`, `src/pages/recherche.json.js` et son équivalent anglais, `src/components/Recherche.astro` (adresse de l'index et ligne « Search the French guides »), choix de langue sur `src/pages/guides/`, `scripts/verifier.mjs` (son compte de guides ne doit pas changer).
+- **Fichiers** : nouvelle page sous `src/pages/en/`, `src/pages/recherche.json.js` et son équivalent anglais, `src/components/Search.astro` (adresse de l'index et ligne « Search the French guides »), choix de langue sur `src/pages/guides/`, `scripts/verifier.mjs` (son compte de guides ne doit pas changer).
 - **Fini quand** : depuis une page de guide, « English » mène à `/en/guides/`, dont « Français » mène à `/guides/` ; une recherche anglaise sans résultat ouvre la même recherche dans les guides français ; aucune autre page sous `/en/guides/` ; captures des deux pages.
 
 ### Lot 17d. Site : historique et rendu des combats
@@ -296,8 +288,8 @@ Règles communes : textes français inchangés, sauf une phrase assemblée par m
 
 - **But** : clé API, succès, session et erreurs dans les deux langues.
 - **Dépend de** : lot 17d.
-- **Fichiers** : `src/components/Compte.astro`, `ChampMotDePasse.astro`, `src/lib/compte.js` (`MESSAGES`), reste de `src/lib/historique.js`, `guildes.js`, `tests/`.
-- **Attention** : les modules rendent un code, la page choisit le texte. Les composants présents seulement sur les guides (`Avancement.astro`, `ResumeSucces.astro`) restent français.
+- **Fichiers** : `src/components/Account.astro`, `PasswordField.astro`, `src/lib/compte.js` (`MESSAGES`), reste de `src/lib/historique.js`, `guildes.js`, `tests/`.
+- **Attention** : les modules rendent un code, la page choisit le texte. Les composants présents seulement sur les guides (`Progress.astro`, `AchievementSummary.astro`) restent français.
 - **Fini quand** : un test vérifie que chaque code d'erreur du serveur a un texte dans les deux langues, et qu'un code inconnu donne un texte général ; panneau contrôlé sur `/en/`.
 
 ### Lot 17f. Site : page du compte

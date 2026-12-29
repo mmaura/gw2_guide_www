@@ -1,12 +1,12 @@
 ---
-// Droits affichés en fin de page.
+// Rights shown at the bottom of a page.
 import { arenaNetNotice, fanNotice } from "../lib/guides.js";
-const { reutilisation = false } = Astro.props;
+const { reuse = false } = Astro.props;
 ---
 <p>
   Textes et dessins des schémas : © mmaura,
   <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.fr" target="_blank" rel="license noopener">CC BY-NC-SA 4.0</a>.
-  <a href="/credits/">Crédits et licences</a>{reutilisation && ". Réutilisation non commerciale, en citant l'auteur et sous la même licence."}
+  <a href="/credits/">Crédits et licences</a>{reuse && ". Réutilisation non commerciale, en citant l'auteur et sous la même licence."}
 </p>
 <p>{arenaNetNotice}</p>
 <p>{fanNotice}</p>

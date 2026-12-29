@@ -1,0 +1,151 @@
+---
+// Search field on every page; the results show on top of the content.
+---
+<div class="search" role="search">
+  <svg class="magnifier" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
+  <input type="search" id="site-q" placeholder="Boss, mécanique, succès…" aria-label="Rechercher" autocomplete="off" spellcheck="false" enterkeyhint="go"
+    role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="site-list">
+  <div class="search-panel" id="site-panel" hidden>
+    <p id="site-status" class="search-status" role="status"></p>
+    <div id="site-list" role="listbox" aria-label="Résultats"></div>
+  </div>
+  <noscript><p class="search-status">La recherche demande JavaScript.</p></noscript>
+</div>
+<script>
+  import { adjustHeight } from "../lib/panels.js";
+  import { highlight, search } from "../lib/search.js";
+
+  const q = document.getElementById("site-q") as HTMLInputElement;
+  const panel = document.getElementById("site-panel")!;
+  const statusLine = document.getElementById("site-status")!;
+  const list = document.getElementById("site-list")!;
+  const zone = q.parentElement!;
+  let index: Promise<any[]> | undefined;
+  let choices: HTMLAnchorElement[] = [];
+  let active = -1;
+
+  const load = () =>
+    (index ??= fetch("/recherche.json")
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .catch((e) => { index = undefined; throw e; }));
+
+  const adjust = () => adjustHeight(panel);
+  const show = (visible: boolean) => {
+    panel.hidden = !visible;
+    q.setAttribute("aria-expanded", String(visible && choices.length > 0));
+    if (!visible) activate(-1);
+    adjust();
+  };
+  const activate = (i: number) => {
+    choices[active]?.setAttribute("aria-selected", "false");
+    active = i;
+    const a = choices[i];
+    if (!a) return void q.removeAttribute("aria-activedescendant");
+    a.setAttribute("aria-selected", "true");
+    q.setAttribute("aria-activedescendant", a.id);
+    // Scrolls the panel only: scrollIntoView would also move the host page.
+    const p = panel.getBoundingClientRect();
+    const r = a.getBoundingClientRect();
+    if (r.top < p.top) panel.scrollTop -= p.top - r.top + 8;
+    else if (r.bottom > p.bottom) panel.scrollTop += r.bottom - p.bottom + 8;
+  };
+
+  const option = (href: string, className: string, ...content: (Node | string)[]) => {
+    const a = document.createElement("a");
+    a.href = href;
+    a.className = className;
+    a.tabIndex = -1;
+    a.setAttribute("role", "option");
+    a.setAttribute("aria-selected", "false");
+    a.append(...content);
+    return a;
+  };
+  const block = (className: string, ...content: (Node | string)[]) => {
+    const s = document.createElement("span");
+    s.className = className;
+    s.append(...content);
+    return s;
+  };
+
+  async function launch() {
+    const input = q.value.trim();
+    if (input.length < 2) {
+      choices = [];
+      list.replaceChildren();
+      return show(false);
+    }
+    let pages: any[];
+    try {
+      pages = await load();
+    } catch {
+      choices = [];
+      list.replaceChildren();
+      statusLine.textContent = "La recherche est indisponible. Modifier le texte pour réessayer.";
+      return show(true);
+    }
+    if (input !== q.value.trim()) return;
+    const { terms: words, results } = search(pages, input);
+    const shown = results.slice(0, 8);
+    statusLine.textContent = !results.length
+      ? `Aucun résultat pour « ${input} ».`
+      : results.length > shown.length
+        ? `${results.length} pages, les ${shown.length} plus proches`
+        : `${results.length} page${results.length > 1 ? "s" : ""}`;
+    choices = shown.flatMap(({ page, sections }: any) => {
+      const image = document.createElement(page.i ? "img" : "span");
+      image.className = "search-image";
+      if (page.i) Object.assign(image, { src: page.i, alt: "", width: 44, height: 44 });
+      const subtitle = [page.e, page.p].filter(Boolean).join(" · ");
+      return [
+        option(page.u, "search-page", image, block("", block("search-title", ...highlight(page.t, words)), block("search-subtitle", ...highlight(subtitle, words)))),
+        ...sections
+          .filter((s: any) => s.t)
+          .slice(0, 2)
+          .map((s: any) =>
+            option(`${page.u}#${encodeURIComponent(s.a)}`, "search-section", block("search-title", ...highlight(s.t, words)), block("search-subtitle", ...highlight(s.x, words, 110)))),
+      ];
+    });
+    choices.forEach((a, i) => (a.id = `site-choice-${i}`));
+    active = -1;
+    q.removeAttribute("aria-activedescendant");
+    list.replaceChildren(...choices);
+    panel.scrollTop = 0;
+    show(true);
+  }
+
+  let timer: ReturnType<typeof setTimeout>;
+  q.addEventListener("focus", () => {
+    load().catch(() => {});
+    if (q.value.trim().length >= 2 && panel.hidden) launch();
+  });
+  q.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(launch, 120); });
+  q.addEventListener("keydown", async (e) => {
+    if (e.isComposing) return;
+    if (e.key === "Escape" && !panel.hidden) {
+      e.preventDefault(); // the first press closes, the next one clears
+      clearTimeout(timer);
+      show(false);
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (panel.hidden) await launch();
+      if (!choices.length) return;
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      activate(active < 0 && step < 0 ? choices.length - 1 : (active + step + choices.length) % choices.length);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (active < 0) { clearTimeout(timer); await launch(); }
+      (choices[active] || choices[0])?.click();
+    }
+  });
+  list.addEventListener("click", () => show(false)); // anchor of the current page
+  zone.addEventListener("focusout", (e) => { if (!zone.contains(e.relatedTarget as Node)) show(false); });
+  panel.addEventListener("mousedown", (e) => e.preventDefault()); // keeps the cursor in the field
+  document.addEventListener("pointerdown", (e) => { if (!zone.contains(e.target as Node)) show(false); });
+  // Click outside the iframe, in the host page.
+  addEventListener("blur", () => show(false));
+  addEventListener("resize", adjust);
+
+  // ?q=… opens a page with the search already run.
+  const requested = new URLSearchParams(location.search).get("q");
+  if (requested) { q.value = requested; launch(); }
+</script>

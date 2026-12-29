@@ -1,5 +1,5 @@
-// Index de recherche. Une nouvelle fonction y ajoute ses pages :
-// t titre, e nom anglais, p rubrique, i image, u adresse, s extraits.
+// Search index. A new feature adds its pages here:
+// t title, e English name, p section, i image, u address, s excerpts.
 import { HISTORY_API } from "../config.js";
 import { availableFeatures } from "../features.js";
 import { breadcrumb, pages, thumbnail } from "../lib/guides.js";
@@ -9,7 +9,7 @@ export const GET = () =>
     ...availableFeatures.filter((f) => f.id === "historique").map((f) => ({
       f: f.id, t: f.name, u: f.route, s: [{ t: "", a: "", x: f.description }],
     })),
-    // Les ancres sont celles de src/pages/compte/index.astro.
+    // The anchors are those of src/pages/compte/index.astro.
     {
       f: "compte", t: "Mon compte", u: "/compte/", s: [
         { t: "", a: "", x: "Connexion, clé API Guild Wars 2, déconnexion." },

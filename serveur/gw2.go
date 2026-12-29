@@ -26,8 +26,8 @@ const gw2Schema = "2019-05-22T00:00:00.000Z"
 var subtokenFormat = regexp.MustCompile(`^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$`)
 
 var (
-	errSubtoken = errors.New("sous-clé refusée")
-	errGW2      = errors.New("API de Guild Wars 2 indisponible")
+	errSubtoken = errors.New("sub-key refused")
+	errGW2      = errors.New("Guild Wars 2 API unavailable")
 )
 
 // Tolerated gap between our clock and ArenaNet's.
@@ -59,7 +59,7 @@ func (g *gw2Client) read(ctx context.Context, path, subtoken string, v any) erro
 	r.Header.Set("Authorization", "Bearer "+subtoken)
 	recorder, err := g.http.Do(r)
 	if err != nil {
-		return fmt.Errorf("%w : %w", errGW2, err)
+		return fmt.Errorf("%w: %w", errGW2, err)
 	}
 	defer recorder.Body.Close()
 	switch recorder.StatusCode {
@@ -67,10 +67,10 @@ func (g *gw2Client) read(ctx context.Context, path, subtoken string, v any) erro
 	case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden:
 		return errSubtoken
 	default:
-		return fmt.Errorf("%w : code %d", errGW2, recorder.StatusCode)
+		return fmt.Errorf("%w: code %d", errGW2, recorder.StatusCode)
 	}
 	if err := json.NewDecoder(io.LimitReader(recorder.Body, 1<<20)).Decode(v); err != nil {
-		return fmt.Errorf("%w : réponse illisible", errGW2)
+		return fmt.Errorf("%w: unreadable response", errGW2)
 	}
 	return nil
 }
@@ -110,7 +110,7 @@ func (g *gw2Client) verify(ctx context.Context, subtoken string, urls []string, 
 	}
 	// An incomplete answer is not a proof of having left the guild.
 	if c.ID == "" || c.Name == "" || c.Guilds == nil {
-		return c, fmt.Errorf("%w : compte incomplet", errGW2)
+		return c, fmt.Errorf("%w: incomplete account", errGW2)
 	}
 	c.ID = strings.ToUpper(c.ID)
 	return

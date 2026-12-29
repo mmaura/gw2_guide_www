@@ -173,11 +173,11 @@ func (b *banc) vider() {
 	b.Helper()
 	for {
 		b.sql("DELETE FROM conversion_turns")
-		t, err := b.file.prendre(context.Background())
+		t, err := b.file.take(context.Background())
 		if err != nil {
 			return
 		}
-		b.file.traiter(context.Background(), t)
+		b.file.process(context.Background(), t)
 	}
 }
 
@@ -417,7 +417,7 @@ func TestReprise(t *testing.T) {
 	b := monter(t, nil)
 	ctx := context.Background()
 	id := b.envoyer(combatEI(7, true, "2026-01-02 20:00:00 +00:00", 1, "a.1"))
-	perdu, err := b.file.prendre(ctx)
+	perdu, err := b.file.take(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -425,13 +425,13 @@ func TestReprise(t *testing.T) {
 	b.vider()
 	b.attendu("bail en cours : log laissé", b.etat(id)["status"], statusProcessing)
 	b.sql("UPDATE logs SET lease_expires_at = now() - interval '1 second'")
-	repris, err := b.file.prendre(ctx)
+	repris, err := b.file.take(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.file.traiter(ctx, perdu) // l'ancien exemplaire se réveille : il ne touche à rien
+	b.file.process(ctx, perdu) // l'ancien exemplaire se réveille : il ne touche à rien
 	b.attendu("bail perdu", fmt.Sprint(b.etat(id)["status"], b.etat(id)["attempts"], b.etat(id)["fight_id"]), "processing2 <nil>")
-	b.file.traiter(ctx, repris)
+	b.file.process(ctx, repris)
 	b.attendu("repris", fmt.Sprint(b.etat(id)["status"], b.etat(id)["attempts"]), "done2")
 
 	// Un log interrompu à chaque essai n'est pas repris sans fin.
@@ -456,21 +456,21 @@ func TestBailRenouvele(t *testing.T) {
 		c.MaxAttempts = 1
 	})
 	id := b.envoyer("LENT")
-	p, _ := b.file.prendre(context.Background())
+	p, _ := b.file.take(context.Background())
 	fini := make(chan struct{})
-	go func() { b.file.traiter(context.Background(), p); close(fini) }()
+	go func() { b.file.process(context.Background(), p); close(fini) }()
 	time.Sleep(time.Second)
-	if _, err := b.file.prendre(context.Background()); err == nil {
+	if _, err := b.file.take(context.Background()); err == nil {
 		t.Error("log pris pendant sa conversion")
 	}
 	<-fini
 	b.attendu("délai dépassé", b.etat(id)["status"], statusFailed)
 
 	b.sql("UPDATE logs SET status = $1, attempts = 0", statusPending)
-	p, _ = b.file.prendre(context.Background())
+	p, _ = b.file.take(context.Background())
 	time.AfterFunc(300*time.Millisecond, func() { b.sql("UPDATE logs SET lease = 'autre', lease_expires_at = now() + interval '1 hour'") })
 	debut := time.Now()
-	b.file.traiter(context.Background(), p)
+	b.file.process(context.Background(), p)
 	if d := time.Since(debut); d > 1200*time.Millisecond {
 		t.Errorf("conversion non interrompue après la perte du bail : %s", d)
 	}
@@ -519,14 +519,14 @@ func TestDeuxExemplaires(t *testing.T) {
 	for _, f := range []*Converter{b.file, b.file, f2, f2} {
 		g.Go(func() {
 			for {
-				p, err := f.prendre(context.Background())
+				p, err := f.take(context.Background())
 				if err != nil {
 					return
 				}
 				if _, deja := pris.LoadOrStore(p.id, true); deja {
 					t.Errorf("log %d pris deux fois", p.id)
 				}
-				f.traiter(context.Background(), p)
+				f.process(context.Background(), p)
 			}
 		})
 	}

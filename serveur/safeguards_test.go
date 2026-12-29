@@ -171,12 +171,12 @@ func TestQueueLimits(t *testing.T) {
 	b.expectUpload("another account is not delayed", two, "4", "202")
 	b.attendu("retry", b.expectUpload("whole queue full", two, "5", "503 queue_full"), 300)
 	b.expectUpload("known log", two, "1", "200")
-	p, err := b.file.prendre(context.Background())
+	p, err := b.file.take(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
 	b.expectUpload("still counted while converted", two, "5", "503 queue_full")
-	b.file.traiter(context.Background(), p)
+	b.file.process(context.Background(), p)
 	b.expectUpload("one conversion later", two, "5", "202")
 }
 
@@ -197,7 +197,7 @@ func TestQueueTurns(t *testing.T) {
 	order, taken := []int64{}, 0
 	take := func(n int) {
 		for range n {
-			p, err := files[taken%2].prendre(context.Background())
+			p, err := files[taken%2].take(context.Background())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -209,7 +209,7 @@ func TestQueueTurns(t *testing.T) {
 	b.expectUpload("three", three, "three", "202") // 8, comes last but goes next
 	take(5)
 	b.attendu("order", order, []int64{1, 6, 2, 8, 7, 3, 4, 5})
-	if _, err := b.file.prendre(context.Background()); err == nil {
+	if _, err := b.file.take(context.Background()); err == nil {
 		t.Error("nothing should be left")
 	}
 }

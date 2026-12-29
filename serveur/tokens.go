@@ -42,7 +42,7 @@ type queryRower interface {
 // createToken returns the token in clear, only once.
 func createToken(ctx context.Context, e queryRower, kind string, account *int64, name string, duration time.Duration) (j Token, clear string, err error) {
 	if name == "" {
-		return j, "", errors.New("nom manquant")
+		return j, "", errors.New("missing token name")
 	}
 	clear = newSecret("gw2h_")
 	end := time.Now().Add(duration)

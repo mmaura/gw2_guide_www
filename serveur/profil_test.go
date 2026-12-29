@@ -1155,7 +1155,7 @@ func TestMigrationFromV7(t *testing.T) {
 		}
 	}
 	// Elite Insights file kept since an older version: the details are computed from it on each request.
-	if err := ecrireGzip(filepath.Join(dossier, "json", "old.json.gz"), []byte(jour(3, "Un.1111", "x.1"))); err != nil {
+	if err := writeGzip(filepath.Join(dossier, "json", "old.json.gz"), []byte(jour(3, "Un.1111", "x.1"))); err != nil {
 		t.Fatal(err)
 	}
 	requetes := append([]string{"CREATE TABLE migrations (version integer PRIMARY KEY, faite_le timestamptz NOT NULL DEFAULT now())"}, migrations[:7]...)

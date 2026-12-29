@@ -1,5 +1,5 @@
-// Package evtc contrôle qu'un fichier est un log arcdps complet. Il ne dépend
-// pas du serveur, et garde les mêmes règles que gw2_arcdps_loader/src/archive.rs.
+// Package evtc checks that a file is a complete arcdps log. It does not depend
+// on the server, and keeps the same rules as gw2_arcdps_loader/src/archive.rs.
 package evtc
 
 import (
@@ -11,60 +11,60 @@ import (
 	"os"
 )
 
-// ErrInvalid accompagne tout refus dû au contenu du fichier.
+// ErrInvalid comes with every refusal due to the content of the file.
 var ErrInvalid = errors.New("invalid log")
 
-func refus(format string, a ...any) error {
+func refusal(format string, a ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, a...))
 }
 
-// Check renvoie l'extension du log (".zevtc" ou ".evtc"), déduite de son
-// contenu. Une archive est décompressée pour de vrai, sans rien garder, et
-// s'arrête à tailleMax : la taille annoncée par une archive peut mentir.
-func Check(chemin string, tailleMax int64) (string, error) {
-	f, err := os.Open(chemin)
+// Check returns the extension of the log (".zevtc" or ".evtc"), deduced from its
+// content. An archive is really decompressed, keeping nothing, and stops at
+// maxSize: the size announced by an archive may lie.
+func Check(path string, maxSize int64) (string, error) {
+	f, err := os.Open(path)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
-	infos, err := f.Stat()
+	info, err := f.Stat()
 	if err != nil {
 		return "", err
 	}
-	debut := make([]byte, 4)
-	if _, err := io.ReadFull(f, debut); err != nil {
-		return "", refus("empty or too short file")
+	start := make([]byte, 4)
+	if _, err := io.ReadFull(f, start); err != nil {
+		return "", refusal("empty or too short file")
 	}
-	if bytes.Equal(debut, []byte("EVTC")) {
-		if infos.Size() > tailleMax {
-			return "", refus("content too large")
+	if bytes.Equal(start, []byte("EVTC")) {
+		if info.Size() > maxSize {
+			return "", refusal("content too large")
 		}
 		return ".evtc", nil
 	}
-	if !bytes.Equal(debut, []byte("PK\x03\x04")) {
-		return "", refus("neither .zevtc nor .evtc")
+	if !bytes.Equal(start, []byte("PK\x03\x04")) {
+		return "", refusal("neither .zevtc nor .evtc")
 	}
-	archive, err := zip.NewReader(f, infos.Size())
+	archive, err := zip.NewReader(f, info.Size())
 	if err != nil {
-		return "", refus("unreadable or incomplete archive")
+		return "", refusal("unreadable or incomplete archive")
 	}
 	if len(archive.File) != 1 {
-		return "", refus("the archive must contain a single file")
+		return "", refusal("the archive must contain a single file")
 	}
-	contenu, err := archive.File[0].Open()
+	content, err := archive.File[0].Open()
 	if err != nil {
-		return "", refus("unreadable archive")
+		return "", refusal("unreadable archive")
 	}
-	defer contenu.Close()
-	if _, err := io.ReadFull(contenu, debut); err != nil || !bytes.Equal(debut, []byte("EVTC")) {
-		return "", refus("the archive contains no arcdps log")
+	defer content.Close()
+	if _, err := io.ReadFull(content, start); err != nil || !bytes.Equal(start, []byte("EVTC")) {
+		return "", refusal("the archive contains no arcdps log")
 	}
-	lus, err := io.Copy(io.Discard, io.LimitReader(contenu, tailleMax-4+1))
+	read, err := io.Copy(io.Discard, io.LimitReader(content, maxSize-4+1))
 	if err != nil {
-		return "", refus("damaged archive")
+		return "", refusal("damaged archive")
 	}
-	if lus+4 > tailleMax {
-		return "", refus("decompressed content too large")
+	if read+4 > maxSize {
+		return "", refusal("decompressed content too large")
 	}
 	return ".zevtc", nil
 }

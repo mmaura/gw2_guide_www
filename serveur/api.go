@@ -329,7 +329,7 @@ func (a *API) receiveLog(w http.ResponseWriter, r *http.Request) {
 	})
 	if errors.Is(err, pgx.ErrNoRows) { // same log sent twice at the same time
 		if !a.alreadyReceived(w, r, sha) {
-			a.internalError(w, r, errors.New("log en double introuvable"))
+			a.internalError(w, r, errors.New("duplicate log not found"))
 		}
 		return
 	} else if err != nil {

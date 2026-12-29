@@ -1073,6 +1073,25 @@ Choisis au lot 16g, hors contrôle :
 | `Compte` | `Account` | dans `Token` ; `AccountName` dans `Player` |
 | `portees` | `scopes` | `kindScopes` pour la table des portées ; `represented` pour les guildes portées |
 
+Choisis au lot 16i, hors contrôle :
+
+| Ancien | Nouveau | Précision |
+|---|---|---|
+| `Combat`, `Cible` | `Fight`, `Target` | types Go |
+| `Comptes` | `AccountNames` | méthode de `Summary` |
+| `GroupeCibles`, `JoueurDetails` | `TargetGroup`, `PlayerDetails` |  |
+| `copier` | `copyFile` | `copy` est pris par Go |
+| `abandonner` | `giveUp` |  |
+| `attente` | `wait` | le délai avant le prochain essai |
+| `rendu` | `refunded` | essais rendus au log |
+| `nouveau` | `isNew` | `new` est pris par Go |
+| `entree` | `logCopy` | la copie du log donnée à Elite Insights |
+| `errLancement` | `errLaunch` |  |
+| `principale`, `tour` | `isMain`, `mainPass` |  |
+| `arrondi` | `roundTo` |  |
+| `possibles`, `seule` | `eligible`, `single` | alias SQL d'`assignments.go` |
+| `travail-`, `sortie` | `job-`, `output` | dossiers temporaires de la conversion |
+
 ### Mots des noms internes
 
 Un nom interne se traduit mot à mot, dans l'ordre anglais : `nouveauFacteur` → `newMailer`, `limiteConnexions` → `signInLimit`. Une fonction commence par un verbe. Un homonyme se choisit d'après le code (« Collisions et pièges »). `signin` et `signout` s'écrivent `signIn` et `signOut` en Go et JavaScript, `sign_in` et `sign_out` en Rust.

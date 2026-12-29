@@ -18,102 +18,102 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Détail d'un combat pour la page Historique : dégâts, boons et positions,
-// tirés du JSON d'Elite Insights gardé sur disque, en beaucoup plus léger.
-// Tout ce qui peut manquer dans ce JSON est nul ou vide, jamais une erreur.
+// Details of a fight for the History page: damage, boons and positions, taken
+// from the Elite Insights JSON kept on disk, much lighter.
+// Anything that may be missing in this JSON is null or empty, never an error.
 
-// tranchesMax borne les histogrammes : 2 s par tranche pour un combat de 10
-// minutes. Le site regroupe des tranches si l'écran est étroit.
-const tranchesMax = 300
+// maxSteps bounds the histograms: 2 s per step for a 10 minute fight. The site
+// groups steps if the screen is narrow.
+const maxSteps = 300
 
 type Details struct {
-	DureeMS  int64           `json:"duration_ms"`
-	PasMS    int64           `json:"step_ms"` // durée d'une tranche ; la dernière peut être plus courte
-	Cibles   []GroupeCibles  `json:"targets"`
-	Defiance bool            `json:"defiance"` // faux si Elite Insights n'en dit rien
-	Players  []JoueurDetails `json:"players"`
-	Boons    []Boon          `json:"boons"`
-	Replay   *Replay         `json:"replay"`
+	DurationMS int64           `json:"duration_ms"`
+	StepMS     int64           `json:"step_ms"` // duration of a step; the last one may be shorter
+	Targets    []TargetGroup   `json:"targets"`
+	Defiance   bool            `json:"defiance"` // false if Elite Insights says nothing about it
+	Players    []PlayerDetails `json:"players"`
+	Boons      []Boon          `json:"boons"`
+	Replay     *Replay         `json:"replay"`
 }
 
-// GroupeCibles réunit les ennemis de même nom, dans la langue du log.
-type GroupeCibles struct {
-	Nom       string `json:"name"`
-	Nombre    int    `json:"count"`
-	Principal bool   `json:"main"`
-	// Ce qu'Elite Insights compte dans le total sans dire sur quel ennemi.
-	Autres bool `json:"other"`
+// TargetGroup gathers the enemies of the same name, in the language of the log.
+type TargetGroup struct {
+	Name  string `json:"name"`
+	Count int    `json:"count"`
+	Main  bool   `json:"main"`
+	// What Elite Insights counts in the total without saying on which enemy.
+	Other bool `json:"other"`
 }
 
-type JoueurDetails struct {
+type PlayerDetails struct {
 	Player
-	Degats   []*Quantite `json:"damage"`   // dans l'ordre des cibles, nul si rien
-	Defiance []*Quantite `json:"defiance"` // de même
+	Damage   []*Quantity `json:"damage"`   // in the order of the targets, null if nothing
+	Defiance []*Quantity `json:"defiance"` // likewise
 }
 
-type Quantite struct {
-	Total     float64   `json:"total"`
-	Evolution []float64 `json:"timeline"` // quantité de chaque tranche ; nul si inconnue
+type Quantity struct {
+	Total    float64   `json:"total"`
+	Timeline []float64 `json:"timeline"` // quantity of each step; null if unknown
 }
 
-// Mesure d'un boon : cumuls moyens s'il est cumulable, sinon % du temps.
-type Mesure struct {
-	Valeur    float64   `json:"value"`
-	Presence  float64   `json:"presence,omitempty"` // cumulable : % du temps avec au moins un cumul
-	Evolution []float64 `json:"timeline"`
+// Metric of a boon: average stacks if it is stackable, otherwise % of the time.
+type Metric struct {
+	Value    float64   `json:"value"`
+	Presence float64   `json:"presence,omitempty"` // stackable: % of the time with at least one stack
+	Timeline []float64 `json:"timeline"`
 }
 
-// Dons d'un joueur. Groupe et escouade sont des moyennes par autre joueur, sans lui.
-type Dons struct {
-	Soi      *Mesure `json:"self"`
-	Subgroup *Mesure `json:"subgroup"`
-	Escouade *Mesure `json:"squad"`
+// Given by a player. Subgroup and squad are averages per other player, without them.
+type Given struct {
+	Self     *Metric `json:"self"`
+	Subgroup *Metric `json:"subgroup"`
+	Squad    *Metric `json:"squad"`
 }
 
 type Boon struct {
 	ID        int       `json:"id"`
-	Nom       string    `json:"name"` // en anglais
-	Cumulable bool      `json:"stackable"`
-	Recus     []*Mesure `json:"received"` // dans l'ordre des joueurs
-	Donnes    []Dons    `json:"given"`
+	Name      string    `json:"name"` // in English
+	Stackable bool      `json:"stackable"`
+	Received  []*Metric `json:"received"` // in the order of the players
+	Given     []Given   `json:"given"`
 }
 
-// Replay : positions en pixels du plan d'Elite Insights, y vers le bas.
+// Replay: positions in pixels of the Elite Insights map, y downwards.
 type Replay struct {
-	Largeur        float64     `json:"width"`
-	Hauteur        float64     `json:"height"`
-	PixelsParUnite float64     `json:"pixels_per_unit"` // unité de distance du jeu
-	PasMS          int64       `json:"step_ms"`
-	Acteurs        []Acteur    `json:"actors"`
-	Mecaniques     []Mecanique `json:"mechanics"`
+	Width         float64    `json:"width"`
+	Height        float64    `json:"height"`
+	PixelsPerUnit float64    `json:"pixels_per_unit"` // distance unit of the game
+	StepMS        int64      `json:"step_ms"`
+	Actors        []Actor    `json:"actors"`
+	Mechanics     []Mechanic `json:"mechanics"`
 }
 
-// Mecanique propre au combat. Elite Insights n'en donne pas le lieu, seulement
-// qui elle touche : elle se montre à la position de cet acteur.
-type Mecanique struct {
-	Nom         string     `json:"name"` // en anglais, comme la description
+// Mechanic specific to the fight. Elite Insights does not give its place, only
+// who it hits: it is shown at the position of that actor.
+type Mechanic struct {
+	Name        string     `json:"name"` // in English, like the description
 	Description string     `json:"description"`
-	Evenements  [][2]int64 `json:"events"` // instant, rang de l'acteur
+	Events      [][2]int64 `json:"events"` // instant, rank of the actor
 }
 
-// mecaniquesCommunes : premier octet de l'identifiant qu'Elite Insights donne
-// aux mécaniques de tous les combats (à terre, repoussé, boon peut-être manqué…).
-const mecaniquesCommunes = 0x01
+// commonMechanics: first byte of the identifier Elite Insights gives to the
+// mechanics of all fights (downed, knocked back, boon maybe missed…).
+const commonMechanics = 0x01
 
-type Acteur struct {
-	Player    *int         `json:"player"` // rang dans joueurs, nul pour un ennemi
-	Nom       string       `json:"name"`
-	Principal bool         `json:"main"`
-	DebutMS   int64        `json:"start_ms"` // instant de la première position
-	FinMS     int64        `json:"end_ms"`
+type Actor struct {
+	Player    *int         `json:"player"` // rank in players, null for an enemy
+	Name      string       `json:"name"`
+	Main      bool         `json:"main"`
+	StartMS   int64        `json:"start_ms"` // instant of the first position
+	EndMS     int64        `json:"end_ms"`
 	Positions []float64    `json:"positions"` // x, y, x, y…
-	ATerre    [][2]int64   `json:"downed"`
-	Mort      [][2]int64   `json:"dead"`
+	Downed    [][2]int64   `json:"downed"`
+	Dead      [][2]int64   `json:"dead"`
 	Absent    [][2]int64   `json:"absent"`
-	Vie       [][2]float64 `json:"health"` // instant, % ; cibles principales seulement
+	Health    [][2]float64 `json:"health"` // instant, %; main targets only
 }
 
-type etatsEI [][2]float64 // instant en ms, valeur tenue jusqu'au suivant
+type statesEI [][2]float64 // instant in ms, value held until the next one
 
 type buffsEI []struct {
 	ID       int `json:"id"`
@@ -122,8 +122,8 @@ type buffsEI []struct {
 		Presence   float64 `json:"presence"`
 		Generation float64 `json:"generation"`
 	} `json:"buffData"`
-	States    etatsEI            `json:"states"`
-	ParSource map[string]etatsEI `json:"statesPerSource"` // par nom de personnage
+	States   statesEI            `json:"states"`
+	BySource map[string]statesEI `json:"statesPerSource"` // by character name
 }
 
 type replayEI struct {
@@ -135,7 +135,7 @@ type replayEI struct {
 	DC        [][2]int64   `json:"dc"`
 }
 
-type degatsEI []struct {
+type damageEI []struct {
 	Damage   float64  `json:"damage"`
 	Defiance *float64 `json:"breakbarDamage"`
 }
@@ -169,7 +169,7 @@ type detailsEI struct {
 		ID     int          `json:"id"`
 		Name   string       `json:"name"`
 		IsFake bool         `json:"isFake"`
-		Vie    [][2]float64 `json:"healthPercents"`
+		Health [][2]float64 `json:"healthPercents"`
 		Replay *replayEI    `json:"combatReplayData"`
 	} `json:"targets"`
 	Players []struct {
@@ -179,21 +179,21 @@ type detailsEI struct {
 		Group            int           `json:"group"`
 		IsFake           bool          `json:"isFake"`
 		FriendlyNPC      bool          `json:"friendlyNPC"`
-		DpsAll           degatsEI      `json:"dpsAll"`         // par phase
-		DpsTargets       []degatsEI    `json:"dpsTargets"`     // par cible, puis par phase
-		Damage1S         [][]float64   `json:"damage1S"`       // par phase, cumul à chaque seconde
-		TargetDamage1S   [][][]float64 `json:"targetDamage1S"` // par cible, puis par phase
+		DpsAll           damageEI      `json:"dpsAll"`         // per phase
+		DpsTargets       []damageEI    `json:"dpsTargets"`     // per target, then per phase
+		Damage1S         [][]float64   `json:"damage1S"`       // per phase, running total at each second
+		TargetDamage1S   [][][]float64 `json:"targetDamage1S"` // per target, then per phase
 		Defiance1S       [][]float64   `json:"breakbarDamage1S"`
 		TargetDefiance1S [][][]float64 `json:"targetBreakbarDamage1S"`
-		Recus            buffsEI       `json:"buffUptimes"`      // la première entrée de buffData couvre tout le combat
-		Soi              buffsEI       `json:"selfBuffs"`        //
-		Subgroup         buffsEI       `json:"groupBuffs"`       // sans le joueur
-		Escouade         buffsEI       `json:"squadBuffs"`       // sans le joueur
+		Received         buffsEI       `json:"buffUptimes"`      // the first entry of buffData covers the whole fight
+		Self             buffsEI       `json:"selfBuffs"`        //
+		Subgroup         buffsEI       `json:"groupBuffs"`       // without the player
+		Squad            buffsEI       `json:"squadBuffs"`       // without the player
 		Replay           *replayEI     `json:"combatReplayData"` //
 	} `json:"players"`
 }
 
-func (b buffsEI) valeur(id int) (uptime, presence, generation float64, trouve bool) {
+func (b buffsEI) value(id int) (uptime, presence, generation float64, found bool) {
 	for _, x := range b {
 		if x.ID == id && len(x.BuffData) > 0 {
 			d := x.BuffData[0]
@@ -203,322 +203,322 @@ func (b buffsEI) valeur(id int) (uptime, presence, generation float64, trouve bo
 	return
 }
 
-func arrondi(v float64, decimales int) float64 {
-	p := math.Pow10(decimales)
+func roundTo(v float64, decimals int) float64 {
+	p := math.Pow10(decimals)
 	return math.Round(v*p) / p
 }
 
-// pasDeTranche est la plus petite durée « ronde » qui donne au plus tranchesMax tranches.
-func pasDeTranche(duree int64) int64 {
+// stepFor is the smallest "round" duration giving at most maxSteps steps.
+func stepFor(duration int64) int64 {
 	for _, s := range []int64{1, 2, 3, 5, 10, 15, 20, 30, 60} {
-		if duree <= s*1000*tranchesMax {
+		if duration <= s*1000*maxSteps {
 			return s * 1000
 		}
 	}
-	return (duree/(60000*tranchesMax) + 1) * 60000
+	return (duration/(60000*maxSteps) + 1) * 60000
 }
 
-// ajouterMoyennes ajoute à chaque tranche la valeur moyenne de l'état, fois poids.
-func ajouterMoyennes(tranches []float64, e etatsEI, pas, duree int64, poids float64) {
+// addAverages adds to each step the average value of the state, times weight.
+func addAverages(steps []float64, e statesEI, step, duration int64, weight float64) {
 	for i, x := range e {
-		debut, fin := max(0, x[0]), float64(duree)
+		start, end := max(0, x[0]), float64(duration)
 		if i+1 < len(e) {
-			fin = min(fin, e[i+1][0])
+			end = min(end, e[i+1][0])
 		}
-		for debut < fin && x[1] != 0 {
-			k := int(debut) / int(pas)
-			bord := min(float64(int64(k+1)*pas), float64(duree))
-			tranches[k] += x[1] * poids * (min(fin, bord) - debut) / (bord - float64(int64(k)*pas))
-			debut = bord
+		for start < end && x[1] != 0 {
+			k := int(start) / int(step)
+			edge := min(float64(int64(k+1)*step), float64(duration))
+			steps[k] += x[1] * weight * (min(end, edge) - start) / (edge - float64(int64(k)*step))
+			start = edge
 		}
 	}
 }
 
-// parTranche dérive un cumul, donné à chaque seconde puis à la fin du combat.
-func parTranche(cumul []float64, pas, duree int64, n int) []float64 {
-	if len(cumul) < 2 {
+// perStep differentiates a running total, given at each second then at the end of the fight.
+func perStep(cumulative []float64, step, duration int64, n int) []float64 {
+	if len(cumulative) < 2 {
 		return nil
 	}
 	t := make([]float64, n)
-	avant := 0.0 // et non cumul[0] : les premiers coups y sont déjà
+	before := 0.0 // and not cumulative[0]: the first hits are already in it
 	for i := range t {
-		fin := min(int64(i+1)*pas, duree)
-		c := cumul[min(int((fin+999)/1000), len(cumul)-1)]
-		t[i] = arrondi(c-avant, 1)
-		avant = c
+		end := min(int64(i+1)*step, duration)
+		c := cumulative[min(int((end+999)/1000), len(cumulative)-1)]
+		t[i] = roundTo(c-before, 1)
+		before = c
 	}
 	return t
 }
 
-func (q *Quantite) ajouter(x Quantite, signe float64) {
-	q.Total = arrondi(q.Total+signe*x.Total, 1)
-	if q.Evolution == nil || x.Evolution == nil {
-		q.Evolution = nil
+func (q *Quantity) add(x Quantity, sign float64) {
+	q.Total = roundTo(q.Total+sign*x.Total, 1)
+	if q.Timeline == nil || x.Timeline == nil {
+		q.Timeline = nil
 		return
 	}
-	for i := range q.Evolution {
-		q.Evolution[i] = arrondi(q.Evolution[i]+signe*x.Evolution[i], 1)
+	for i := range q.Timeline {
+		q.Timeline[i] = roundTo(q.Timeline[i]+sign*x.Timeline[i], 1)
 	}
 }
 
-// repartir somme les quantités par groupe de cibles. Le dernier groupe reçoit le
-// reste du total, sauf si les données d'Elite Insights se contredisent.
-func repartir(total Quantite, cibles []Quantite, groupe []int, nombre int) []*Quantite {
-	r := make([]*Quantite, nombre)
-	reste := Quantite{total.Total, slices.Clone(total.Evolution)}
-	for c, q := range cibles {
-		g := groupe[c]
+// distribute sums the quantities per target group. The last group receives the
+// rest of the total, unless the Elite Insights data contradict each other.
+func distribute(total Quantity, targets []Quantity, group []int, count int) []*Quantity {
+	r := make([]*Quantity, count)
+	rest := Quantity{total.Total, slices.Clone(total.Timeline)}
+	for c, q := range targets {
+		g := group[c]
 		if g < 0 || q.Total == 0 {
 			continue
 		}
 		if r[g] == nil {
-			r[g] = &Quantite{Evolution: make([]float64, len(q.Evolution))}
+			r[g] = &Quantity{Timeline: make([]float64, len(q.Timeline))}
 		}
-		r[g].ajouter(q, 1)
-		reste.ajouter(q, -1)
+		r[g].add(q, 1)
+		rest.add(q, -1)
 	}
-	if reste.Total > 0 && (reste.Evolution == nil || slices.Min(reste.Evolution) >= 0) {
-		r[nombre-1] = &reste
+	if rest.Total > 0 && (rest.Timeline == nil || slices.Min(rest.Timeline) >= 0) {
+		r[count-1] = &rest
 	}
 	return r
 }
 
-// Elite Insights ajoute aux ennemis de même nom leur place (« NW ») et leur rang.
-var rangEI = regexp.MustCompile(`( (N|S|E|W|NE|NW|SE|SW))?( \d+)?$`)
+// Elite Insights adds to enemies of the same name their place ("NW") and their rank.
+var rankEI = regexp.MustCompile(`( (N|S|E|W|NE|NW|SE|SW))?( \d+)?$`)
 
-// intervalles borne au combat ceux d'EI, dont certains commencent ou finissent « à l'infini ».
-func intervalles(l [][2]int64, duree int64) [][2]int64 {
+// intervals bounds to the fight those of EI, some of which start or end "at infinity".
+func intervals(l [][2]int64, duration int64) [][2]int64 {
 	r := [][2]int64{}
 	for _, x := range l {
-		if a, b := max(0, x[0]), min(duree, x[1]); b > a {
+		if a, b := max(0, x[0]), min(duration, x[1]); b > a {
 			r = append(r, [2]int64{a, b})
 		}
 	}
 	return r
 }
 
-func detailler(brut []byte) (*Details, error) {
+func buildDetails(raw []byte) (*Details, error) {
 	var e detailsEI
-	if err := json.Unmarshal(brut, &e); err != nil {
+	if err := json.Unmarshal(raw, &e); err != nil {
 		return nil, err
 	}
-	duree := e.DurationMS
-	if duree <= 0 {
-		return nil, errors.New("durée du combat absente")
+	duration := e.DurationMS
+	if duration <= 0 {
+		return nil, errors.New("fight duration missing")
 	}
-	pas := pasDeTranche(duree)
-	n := int((duree + pas - 1) / pas)
-	d := &Details{DureeMS: duree, PasMS: pas, Cibles: []GroupeCibles{}, Players: []JoueurDetails{}, Boons: []Boon{}}
+	step := stepFor(duration)
+	n := int((duration + step - 1) / step)
+	d := &Details{DurationMS: duration, StepMS: step, Targets: []TargetGroup{}, Players: []PlayerDetails{}, Boons: []Boon{}}
 
 	ids := make([]int, len(e.Targets))
 	for i, t := range e.Targets {
 		ids[i] = t.ID
 	}
-	var priorites map[int]string
+	var priorities map[int]string
 	if len(e.Phases) > 0 {
-		priorites = e.Phases[0].TargetPriorities
+		priorities = e.Phases[0].TargetPriorities
 	}
-	principale := ciblesPrincipales(e.TriggerID, ids, priorites)
+	isMain := mainTargets(e.TriggerID, ids, priorities)
 
-	joueurs := e.Players[:0]
+	players := e.Players[:0]
 	for _, j := range e.Players {
 		if !j.IsFake && !j.FriendlyNPC {
-			joueurs = append(joueurs, j)
+			players = append(players, j)
 		}
 	}
-	groupe := make([]int, len(e.Targets))      // -1 : cible fictive, comptée avec le reste
-	for _, tour := range []bool{true, false} { // les boss d'abord
+	group := make([]int, len(e.Targets))           // -1: fake target, counted with the rest
+	for _, mainPass := range []bool{true, false} { // bosses first
 		for i, t := range e.Targets {
 			if t.IsFake {
-				groupe[i] = -1
-			} else if principale(i) == tour {
-				nom := t.Name
-				if court := rangEI.ReplaceAllString(nom, ""); court != "" {
-					nom = court
+				group[i] = -1
+			} else if isMain(i) == mainPass {
+				name := t.Name
+				if short := rankEI.ReplaceAllString(name, ""); short != "" {
+					name = short
 				}
-				g := slices.IndexFunc(d.Cibles, func(c GroupeCibles) bool { return c.Nom == nom && c.Principal == tour })
+				g := slices.IndexFunc(d.Targets, func(c TargetGroup) bool { return c.Name == name && c.Main == mainPass })
 				if g < 0 {
-					g = len(d.Cibles)
-					d.Cibles = append(d.Cibles, GroupeCibles{Nom: nom, Principal: tour})
+					g = len(d.Targets)
+					d.Targets = append(d.Targets, TargetGroup{Name: name, Main: mainPass})
 				}
-				d.Cibles[g].Nombre++
-				groupe[i] = g
+				d.Targets[g].Count++
+				group[i] = g
 			}
 		}
 	}
-	d.Cibles = append(d.Cibles, GroupeCibles{Autres: true})
-	for _, j := range joueurs {
-		var degats, defiance Quantite
+	d.Targets = append(d.Targets, TargetGroup{Other: true})
+	for _, j := range players {
+		var damage, defiance Quantity
 		if len(j.DpsAll) > 0 {
-			degats.Total = j.DpsAll[0].Damage
+			damage.Total = j.DpsAll[0].Damage
 			if v := j.DpsAll[0].Defiance; v != nil {
 				defiance.Total, d.Defiance = *v, true
 			}
 		}
 		if len(j.Damage1S) > 0 {
-			degats.Evolution = parTranche(j.Damage1S[0], pas, duree, n)
+			damage.Timeline = perStep(j.Damage1S[0], step, duration, n)
 		}
 		if len(j.Defiance1S) > 0 {
-			defiance.Evolution = parTranche(j.Defiance1S[0], pas, duree, n)
+			defiance.Timeline = perStep(j.Defiance1S[0], step, duration, n)
 		}
-		degatsPar, defiancePar := make([]Quantite, len(e.Targets)), make([]Quantite, len(e.Targets))
+		damageBy, defianceBy := make([]Quantity, len(e.Targets)), make([]Quantity, len(e.Targets))
 		for c := range e.Targets {
 			if c < len(j.DpsTargets) && len(j.DpsTargets[c]) > 0 {
-				degatsPar[c].Total = j.DpsTargets[c][0].Damage
+				damageBy[c].Total = j.DpsTargets[c][0].Damage
 				if v := j.DpsTargets[c][0].Defiance; v != nil {
-					defiancePar[c].Total = *v
+					defianceBy[c].Total = *v
 				}
 			}
 			if c < len(j.TargetDamage1S) && len(j.TargetDamage1S[c]) > 0 {
-				degatsPar[c].Evolution = parTranche(j.TargetDamage1S[c][0], pas, duree, n)
+				damageBy[c].Timeline = perStep(j.TargetDamage1S[c][0], step, duration, n)
 			}
 			if c < len(j.TargetDefiance1S) && len(j.TargetDefiance1S[c]) > 0 {
-				defiancePar[c].Evolution = parTranche(j.TargetDefiance1S[c][0], pas, duree, n)
+				defianceBy[c].Timeline = perStep(j.TargetDefiance1S[c][0], step, duration, n)
 			}
 		}
-		d.Players = append(d.Players, JoueurDetails{
+		d.Players = append(d.Players, PlayerDetails{
 			Player:   Player{j.Account, j.Name, j.Profession, j.Group},
-			Degats:   repartir(degats, degatsPar, groupe, len(d.Cibles)),
-			Defiance: repartir(defiance, defiancePar, groupe, len(d.Cibles)),
+			Damage:   distribute(damage, damageBy, group, len(d.Targets)),
+			Defiance: distribute(defiance, defianceBy, group, len(d.Targets)),
 		})
 	}
-	// Sans reste, pas d'entrée « autres ».
-	if dernier := len(d.Cibles) - 1; !slices.ContainsFunc(d.Players, func(j JoueurDetails) bool {
-		return j.Degats[dernier] != nil || j.Defiance[dernier] != nil
+	// Without a rest, no "others" entry.
+	if last := len(d.Targets) - 1; !slices.ContainsFunc(d.Players, func(j PlayerDetails) bool {
+		return j.Damage[last] != nil || j.Defiance[last] != nil
 	}) {
-		d.Cibles = d.Cibles[:dernier]
+		d.Targets = d.Targets[:last]
 		for i := range d.Players {
-			d.Players[i].Degats, d.Players[i].Defiance = d.Players[i].Degats[:dernier], d.Players[i].Defiance[:dernier]
+			d.Players[i].Damage, d.Players[i].Defiance = d.Players[i].Damage[:last], d.Players[i].Defiance[:last]
 		}
 	}
 
-	// Une carte par joueur évite de reparcourir ses buffs pour chaque don.
-	etats := make([]map[int]int, len(joueurs))
-	vus := map[int]bool{}
-	for i, j := range joueurs {
-		etats[i] = map[int]int{}
-		for k, b := range j.Recus {
-			etats[i][b.ID] = k
-			vus[b.ID] = true
+	// One map per player avoids going through their buffs again for each given boon.
+	states := make([]map[int]int, len(players))
+	seen := map[int]bool{}
+	for i, j := range players {
+		states[i] = map[int]int{}
+		for k, b := range j.Received {
+			states[i][b.ID] = k
+			seen[b.ID] = true
 		}
 	}
-	for cle, infos := range e.BuffMap {
-		id, err := strconv.Atoi(strings.TrimPrefix(cle, "b"))
-		if err != nil || infos.Classification != "Boon" || !vus[id] {
+	for key, info := range e.BuffMap {
+		id, err := strconv.Atoi(strings.TrimPrefix(key, "b"))
+		if err != nil || info.Classification != "Boon" || !seen[id] {
 			continue
 		}
-		b := Boon{ID: id, Nom: infos.Name, Cumulable: infos.Stacking}
-		echelle, decimales := 100.0, 1
-		if b.Cumulable {
-			echelle, decimales = 1, 2
+		b := Boon{ID: id, Name: info.Name, Stackable: info.Stacking}
+		scale, decimals := 100.0, 1
+		if b.Stackable {
+			scale, decimals = 1, 2
 		}
-		mesure := func(valeur, presence float64, ajouter func([]float64) bool) *Mesure {
-			m := &Mesure{Valeur: valeur, Presence: presence}
+		metric := func(value, presence float64, add func([]float64) bool) *Metric {
+			m := &Metric{Value: value, Presence: presence}
 			t := make([]float64, n)
-			if ajouter(t) {
+			if add(t) {
 				for i := range t {
-					t[i] = arrondi(t[i], decimales)
+					t[i] = roundTo(t[i], decimals)
 				}
-				m.Evolution = t
+				m.Timeline = t
 			}
 			return m
 		}
-		for i, j := range joueurs {
-			// Reçus
-			if k, ok := etats[i][id]; ok {
-				uptime, presence, _, _ := j.Recus.valeur(id)
-				b.Recus = append(b.Recus, mesure(uptime, presence, func(t []float64) bool {
-					ajouterMoyennes(t, j.Recus[k].States, pas, duree, echelle)
-					return len(j.Recus[k].States) > 0
+		for i, j := range players {
+			// Received
+			if k, ok := states[i][id]; ok {
+				uptime, presence, _, _ := j.Received.value(id)
+				b.Received = append(b.Received, metric(uptime, presence, func(t []float64) bool {
+					addAverages(t, j.Received[k].States, step, duration, scale)
+					return len(j.Received[k].States) > 0
 				}))
 			} else {
-				b.Recus = append(b.Recus, nil)
+				b.Received = append(b.Received, nil)
 			}
-			// Donnés : ce que chaque receveur tient de ce joueur.
-			dons := func(total buffsEI, admis func(r int) bool) *Mesure {
-				_, _, generation, ok := total.valeur(id)
+			// Given: what each receiver holds from this player.
+			given := func(total buffsEI, allowed func(r int) bool) *Metric {
+				_, _, generation, ok := total.value(id)
 				if !ok {
 					return nil
 				}
-				return mesure(generation, 0, func(t []float64) (trouve bool) {
-					nombre := 0
-					for r := range joueurs {
-						if admis(r) {
-							nombre++
+				return metric(generation, 0, func(t []float64) (found bool) {
+					count := 0
+					for r := range players {
+						if allowed(r) {
+							count++
 						}
 					}
-					for r := range joueurs {
-						if k, ok := etats[r][id]; ok && admis(r) {
-							s := joueurs[r].Recus[k].ParSource
-							trouve = trouve || s != nil
-							ajouterMoyennes(t, s[j.Name], pas, duree, echelle/float64(nombre))
+					for r := range players {
+						if k, ok := states[r][id]; ok && allowed(r) {
+							s := players[r].Received[k].BySource
+							found = found || s != nil
+							addAverages(t, s[j.Name], step, duration, scale/float64(count))
 						}
 					}
 					return
 				})
 			}
-			b.Donnes = append(b.Donnes, Dons{
-				Soi:      dons(j.Soi, func(r int) bool { return r == i }),
-				Subgroup: dons(j.Subgroup, func(r int) bool { return r != i && joueurs[r].Group == j.Group }),
-				Escouade: dons(j.Escouade, func(r int) bool { return r != i }),
+			b.Given = append(b.Given, Given{
+				Self:     given(j.Self, func(r int) bool { return r == i }),
+				Subgroup: given(j.Subgroup, func(r int) bool { return r != i && players[r].Group == j.Group }),
+				Squad:    given(j.Squad, func(r int) bool { return r != i }),
 			})
 		}
 		d.Boons = append(d.Boons, b)
 	}
 
 	if m := e.Meta; m != nil && m.PollingRate > 0 && m.InchToPixel > 0 && len(m.Sizes) == 2 && m.Sizes[0] > 0 && m.Sizes[1] > 0 {
-		r := &Replay{Largeur: m.Sizes[0], Hauteur: m.Sizes[1], PixelsParUnite: m.InchToPixel, PasMS: m.PollingRate, Acteurs: []Acteur{}}
-		acteur := func(c *replayEI, nom string) {
+		r := &Replay{Width: m.Sizes[0], Height: m.Sizes[1], PixelsPerUnit: m.InchToPixel, StepMS: m.PollingRate, Actors: []Actor{}}
+		actor := func(c *replayEI, name string) {
 			if c == nil || len(c.Positions) == 0 {
 				return
 			}
-			a := Acteur{Nom: nom, FinMS: min(duree, c.End),
-				// EI relève les positions aux multiples du pas compris entre début et fin.
-				DebutMS: (max(0, c.Start) + r.PasMS - 1) / r.PasMS * r.PasMS,
-				ATerre:  intervalles(c.Down, duree), Mort: intervalles(c.Dead, duree), Absent: intervalles(c.DC, duree)}
+			a := Actor{Name: name, EndMS: min(duration, c.End),
+				// EI records positions at the multiples of the step between start and end.
+				StartMS: (max(0, c.Start) + r.StepMS - 1) / r.StepMS * r.StepMS,
+				Downed:  intervals(c.Down, duration), Dead: intervals(c.Dead, duration), Absent: intervals(c.DC, duration)}
 			for _, p := range c.Positions {
-				a.Positions = append(a.Positions, arrondi(p[0], 1), arrondi(p[1], 1))
+				a.Positions = append(a.Positions, roundTo(p[0], 1), roundTo(p[1], 1))
 			}
-			r.Acteurs = append(r.Acteurs, a)
+			r.Actors = append(r.Actors, a)
 		}
 		for i, t := range e.Targets {
-			avant := len(r.Acteurs)
+			before := len(r.Actors)
 			if !t.IsFake {
-				acteur(t.Replay, t.Name)
+				actor(t.Replay, t.Name)
 			}
-			if len(r.Acteurs) > avant && principale(i) {
-				r.Acteurs[avant].Principal, r.Acteurs[avant].Vie = true, t.Vie
+			if len(r.Actors) > before && isMain(i) {
+				r.Actors[before].Main, r.Actors[before].Health = true, t.Health
 			}
 		}
 		positions := false
-		for i, j := range joueurs {
-			avant := len(r.Acteurs)
-			acteur(j.Replay, j.Name)
-			if len(r.Acteurs) > avant {
-				r.Acteurs[avant].Player, positions = &i, true
+		for i, j := range players {
+			before := len(r.Actors)
+			actor(j.Replay, j.Name)
+			if len(r.Actors) > before {
+				r.Actors[before].Player, positions = &i, true
 			}
 		}
 		if positions {
-			r.Mecaniques = []Mecanique{}
+			r.Mechanics = []Mechanic{}
 			for _, m := range e.Mechanics {
-				if m.ID>>24 == mecaniquesCommunes {
+				if m.ID>>24 == commonMechanics {
 					continue
 				}
-				x := Mecanique{Nom: m.FullName, Description: m.Description}
+				x := Mechanic{Name: m.FullName, Description: m.Description}
 				for _, v := range m.Data {
-					// Le seul acteur de ce nom présent à cet instant ; sinon, le lieu est inconnu.
-					trouve, nombre := 0, 0
-					for i, a := range r.Acteurs {
-						if a.Nom == v.Actor && v.Time >= a.DebutMS && v.Time <= a.FinMS {
-							trouve, nombre = i, nombre+1
+					// The only actor of this name present at this instant; otherwise the place is unknown.
+					found, count := 0, 0
+					for i, a := range r.Actors {
+						if a.Name == v.Actor && v.Time >= a.StartMS && v.Time <= a.EndMS {
+							found, count = i, count+1
 						}
 					}
-					if nombre == 1 && v.Time <= duree {
-						x.Evenements = append(x.Evenements, [2]int64{v.Time, int64(trouve)})
+					if count == 1 && v.Time <= duration {
+						x.Events = append(x.Events, [2]int64{v.Time, int64(found)})
 					}
 				}
-				if len(x.Evenements) > 0 {
-					r.Mecaniques = append(r.Mecaniques, x)
+				if len(x.Events) > 0 {
+					r.Mechanics = append(r.Mechanics, x)
 				}
 			}
 			d.Replay = r
@@ -528,15 +528,15 @@ func detailler(brut []byte) (*Details, error) {
 }
 
 var (
-	errCombat  = refusal{http.StatusNotFound, "fight_not_found", "unknown fight"}
+	errFight   = refusal{http.StatusNotFound, "fight_not_found", "unknown fight"}
 	errDetails = refusal{http.StatusNotFound, "details_unavailable", "the details of this fight are not available"}
 )
 
-// combatLisible returns a fight. All of them are public, with or without a guild.
-func (a *API) readableFight(ctx context.Context, id int64) (Combat, error) {
+// readableFight returns a fight. All of them are public, with or without a guild.
+func (a *API) readableFight(ctx context.Context, id int64) (Fight, error) {
 	c, err := readFight(a.db.QueryRow(ctx, "SELECT "+fightColumns+" FROM fights WHERE id = $1", id))
 	if errors.Is(err, pgx.ErrNoRows) {
-		err = errCombat
+		err = errFight
 	}
 	return c, err
 }
@@ -548,17 +548,17 @@ func (a *API) details(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	var chemin *string
+	var path *string
 	if err := a.db.QueryRow(ctx, "SELECT l.json_path FROM fights c JOIN logs l ON l.id = c.log_id WHERE c.id = $1", c.ID).
-		Scan(&chemin); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		Scan(&path); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		a.internalError(w, r, err)
 		return
 	}
-	if chemin == nil || *chemin == "" {
+	if path == nil || *path == "" {
 		a.fail(w, r, errDetails)
 		return
 	}
-	d, err := a.lireDetails(ctx, *chemin)
+	d, err := a.readDetails(ctx, *path)
 	if errors.Is(err, fs.ErrNotExist) {
 		err = errDetails
 	}
@@ -581,23 +581,23 @@ func (a *API) details(w http.ResponseWriter, r *http.Request) {
 	z.Close()
 }
 
-// lireDetails : un JSON de raid décompressé prend beaucoup de mémoire, donc un à la fois.
-func (a *API) lireDetails(ctx context.Context, chemin string) (*Details, error) {
+// readDetails: a decompressed raid JSON takes a lot of memory, so one at a time.
+func (a *API) readDetails(ctx context.Context, path string) (*Details, error) {
 	select {
 	case a.readings <- struct{}{}:
 		defer func() { <-a.readings }()
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	brut, err := lireGzip(a.db.absolutePath(chemin))
+	raw, err := readGzip(a.db.absolutePath(path))
 	if err != nil {
 		return nil, err
 	}
-	return detailler(brut)
+	return buildDetails(raw)
 }
 
-func lireGzip(chemin string) ([]byte, error) {
-	f, err := os.Open(chemin)
+func readGzip(path string) ([]byte, error) {
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}

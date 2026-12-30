@@ -8,8 +8,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{DispatchMessageW, GetMessageW,
 
 use super::{Apparence, apparence};
 use crate::dessin::dessiner;
-use crate::etat::{App, Ordre};
-use crate::journal::journal;
+use crate::logger::log_line;
+use crate::state::{App, Command};
 
 /// L'icône vit dans son propre fil, avec sa boucle de messages.
 pub struct Icone;
@@ -18,9 +18,9 @@ impl Icone {
     pub fn poser(app: Arc<App>) -> Icone {
         std::thread::spawn(move || {
             if let Err(e) = tenir(&app) {
-                journal!("icône impossible : {e}");
+                log_line!("icône impossible : {e}");
             }
-            app.icone_visible.store(false, Ordering::Relaxed);
+            app.tray_visible.store(false, Ordering::Relaxed);
         });
         Icone
     }
@@ -48,10 +48,10 @@ fn tenir(app: &Arc<App>) -> Result<(), Box<dyn std::error::Error>> {
     ])?;
     let a = app.clone();
     MenuEvent::set_event_handler(Some(Arc::new(move |e: MenuEvent| match e.id.0.as_str() {
-        "ouvrir" => drop(a.ordres.send(Ordre::Ouvrir)),
-        "quitter" => drop(a.ordres.send(Ordre::Quitter)),
+        "ouvrir" => drop(a.commands.send(Command::Open)),
+        "quitter" => drop(a.commands.send(Command::Quit)),
         "pause" => {
-            let pause = a.verrou().etat.pause;
+            let pause = a.lock().settings.paused;
             a.regler_pause(!pause);
         }
         _ => {}
@@ -59,12 +59,12 @@ fn tenir(app: &Arc<App>) -> Result<(), Box<dyn std::error::Error>> {
     let a = app.clone();
     TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| {
         if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
-            let _ = a.ordres.send(Ordre::Ouvrir);
+            let _ = a.commands.send(Command::Open);
         }
     }));
     let bulle = |a: Apparence| format!("gw2_arcdps_loader : {}", a.resume);
     let icone: TrayIcon = TrayIconBuilder::new().with_menu(Box::new(menu)).with_menu_on_left_click(false).with_tooltip(bulle(derniere)).with_icon(image(derniere)?).build()?;
-    app.icone_visible.store(true, Ordering::Relaxed);
+    app.tray_visible.store(true, Ordering::Relaxed);
     // SAFETY : boucle de messages habituelle, sur le fil qui a créé l'icône.
     unsafe {
         SetTimer(ptr::null_mut(), 0, 1000, None);

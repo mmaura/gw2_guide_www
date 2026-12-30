@@ -6,8 +6,8 @@ use ksni::menu::{MenuItem, StandardItem};
 
 use super::{Apparence, apparence};
 use crate::dessin::dessiner;
-use crate::etat::{App, Ordre};
-use crate::journal::journal;
+use crate::logger::log_line;
+use crate::state::{App, Command};
 
 struct Objet {
     app: Arc<App>,
@@ -33,14 +33,14 @@ impl ksni::Tray for Objet {
         [22, 32, 48].map(image).into()
     }
     fn activate(&mut self, _x: i32, _y: i32, _token: Option<String>) {
-        let _ = self.app.ordres.send(Ordre::Ouvrir);
+        let _ = self.app.commands.send(Command::Open);
     }
     fn menu(&self) -> Vec<MenuItem<Self>> {
         let pause = self.apparence.pause;
         vec![
             StandardItem { label: self.apparence.resume.into(), enabled: false, ..Default::default() }.into(),
             MenuItem::Separator,
-            StandardItem { label: "Ouvrir".into(), activate: Box::new(|o: &mut Self, _| drop(o.app.ordres.send(Ordre::Ouvrir))), ..Default::default() }.into(),
+            StandardItem { label: "Ouvrir".into(), activate: Box::new(|o: &mut Self, _| drop(o.app.commands.send(Command::Open))), ..Default::default() }.into(),
             StandardItem {
                 label: if pause { "Reprendre" } else { "Mettre en pause" }.into(),
                 activate: Box::new(move |o: &mut Self, _| {
@@ -51,15 +51,15 @@ impl ksni::Tray for Objet {
             }
             .into(),
             MenuItem::Separator,
-            StandardItem { label: "Quitter".into(), activate: Box::new(|o: &mut Self, _| drop(o.app.ordres.send(Ordre::Quitter))), ..Default::default() }.into(),
+            StandardItem { label: "Quitter".into(), activate: Box::new(|o: &mut Self, _| drop(o.app.commands.send(Command::Quit))), ..Default::default() }.into(),
         ]
     }
     fn tray_available(&self) {
-        self.app.icone_visible.store(true, Ordering::Relaxed);
+        self.app.tray_visible.store(true, Ordering::Relaxed);
     }
     fn tray_unavailable(&self, raison: ksni::Error) -> bool {
-        journal!("pas de zone de notification : {raison}");
-        self.app.icone_visible.store(false, Ordering::Relaxed);
+        log_line!("pas de zone de notification : {raison}");
+        self.app.tray_visible.store(false, Ordering::Relaxed);
         true // reste à l'écoute : elle peut arriver plus tard
     }
 }
@@ -73,12 +73,12 @@ pub struct Icone {
 impl Icone {
     pub fn poser(app: Arc<App>) -> Icone {
         let derniere = apparence(&app);
-        app.icone_visible.store(true, Ordering::Relaxed);
+        app.tray_visible.store(true, Ordering::Relaxed);
         let prise = match (Objet { app: app.clone(), apparence: derniere }).assume_sni_available(true).spawn() {
             Ok(p) => Some(p),
             Err(e) => {
-                journal!("icône impossible : {e}");
-                app.icone_visible.store(false, Ordering::Relaxed);
+                log_line!("icône impossible : {e}");
+                app.tray_visible.store(false, Ordering::Relaxed);
                 None
             }
         };

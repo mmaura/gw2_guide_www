@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
-use crate::etat::ecrire_fichier;
+use crate::state::write_file;
 
 pub fn dossier_config() -> Option<PathBuf> {
     env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).or_else(|| Some(env::home_dir()?.join(".config")))
@@ -163,7 +163,7 @@ fn regler_auto(f: &Path, actif: bool) -> io::Result<()> {
         "[Desktop Entry]\nType=Application\nName=gw2_arcdps_loader\nComment=Envoie les logs arcdps au site d'historique des combats\nExec={}\nTerminal=false\n",
         exec(programme)
     );
-    ecrire_fichier(f, texte.as_bytes())
+    write_file(f, texte.as_bytes())
 }
 
 #[cfg(test)]

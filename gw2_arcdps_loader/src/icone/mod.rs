@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crate::dessin::Dessin;
-use crate::etat::{App, Statut};
+use crate::state::{App, Health};
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -24,11 +24,11 @@ struct Apparence {
 }
 
 fn apparence(app: &Arc<App>) -> Apparence {
-    let i = app.verrou();
-    let dessin = match i.statut() {
-        Statut::Actif => Dessin::Envoi,
-        Statut::Pause => Dessin::Pause,
-        Statut::Probleme => Dessin::Attention,
+    let i = app.lock();
+    let dessin = match i.health() {
+        Health::Active => Dessin::Envoi,
+        Health::Paused => Dessin::Pause,
+        Health::Problem => Dessin::Attention,
     };
-    Apparence { dessin, resume: i.resume(), pause: i.etat.pause }
+    Apparence { dessin, resume: i.summary(), pause: i.settings.paused }
 }

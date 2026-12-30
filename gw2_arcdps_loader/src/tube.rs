@@ -2,7 +2,7 @@
 //! `Vue` et ne rend que des `Action`, une par ligne, sur ses entrée et sortie.
 
 use std::io::{BufRead, BufReader, Write};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -11,10 +11,10 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::association::{self, Avancement};
-use crate::etat::{App, Etape, Log, Ordre, ServerWait, Statut, dire_erreur};
-use crate::journal::journal;
+use crate::logger::log_line;
+use crate::state::{App, Command, Health, Log, ServerWait, Step, describe_error};
 use crate::systeme;
-use crate::veille::nom_de;
+use crate::watcher::file_name;
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Default)]
 pub enum Voyant {
@@ -119,9 +119,9 @@ fn decrire(chemin: &str, l: &Log) -> Ligne {
     let dossier = std::path::Path::new(chemin).parent().and_then(|p| p.file_name()).and_then(|n| n.to_str()).unwrap_or("");
     // arcdps nomme le dossier « Boss (identifiant) ».
     let boss = dossier.rsplit_once(" (").filter(|(_, n)| n.trim_end_matches(')').bytes().all(|c| c.is_ascii_digit())).map_or(dossier, |(b, _)| b);
-    let (etat, voyant) = match (l.etat, l.suivi.as_str()) {
-        (Etape::Attente, _) => ("En attente d'envoi", Voyant::Neutre),
-        (Etape::Refuse, _) => ("Refusé", Voyant::Erreur),
+    let (etat, voyant) = match (l.step, l.status.as_str()) {
+        (Step::Waiting, _) => ("En attente d'envoi", Voyant::Neutre),
+        (Step::Rejected, _) => ("Refusé", Voyant::Erreur),
         (_, "done") => ("Converti", Voyant::Bon),
         (_, "failed") => ("Envoyé, conversion en échec", Voyant::Erreur),
         (_, "duplicate") => ("Déjà connu", Voyant::Bon),
@@ -130,55 +130,55 @@ fn decrire(chemin: &str, l: &Log) -> Ligne {
     };
     Ligne {
         boss: boss.into(),
-        nom: nom_de(chemin).into(),
-        heure: l.maj.to_zoned(jiff::tz::TimeZone::system()).strftime("%d/%m/%Y %H:%M").to_string(),
+        nom: file_name(chemin).into(),
+        heure: l.updated_at.to_zoned(jiff::tz::TimeZone::system()).strftime("%d/%m/%Y %H:%M").to_string(),
         etat: etat.into(),
         voyant,
-        detail: l.erreur.clone(),
+        detail: l.error.clone(),
     }
 }
 
 impl App {
     fn vue(&self, possibles: &[String], nom_pc: &str) -> Vue {
         let (auto, auto_ancien) = (systeme::demarrage_auto(), systeme::demarrage_auto_ancien());
-        let i = self.verrou();
-        let e = &i.etat;
-        let nombre = |etape| e.logs.values().filter(|l| l.etat == etape).count();
-        let mut logs: Vec<_> = e.logs.iter().filter(|(_, l)| l.etat != Etape::Ignore).collect();
-        logs.sort_by(|(cx, x), (cy, y)| y.maj.cmp(&x.maj).then_with(|| cy.cmp(cx)));
+        let i = self.lock();
+        let e = &i.settings;
+        let nombre = |etape| e.logs.values().filter(|l| l.step == etape).count();
+        let mut logs: Vec<_> = e.logs.iter().filter(|(_, l)| l.step != Step::Ignored).collect();
+        logs.sort_by(|(cx, x), (cy, y)| y.updated_at.cmp(&x.updated_at).then_with(|| cy.cmp(cx)));
         Vue {
-            voyant: match i.statut() {
-                Statut::Actif => Voyant::Bon,
-                Statut::Pause => Voyant::Neutre,
-                Statut::Probleme => Voyant::Erreur,
+            voyant: match i.health() {
+                Health::Active => Voyant::Bon,
+                Health::Paused => Voyant::Neutre,
+                Health::Problem => Voyant::Erreur,
             },
-            resume: i.resume().into(),
-            alerte: i.alerte.clone(),
-            lecture: i.lecture.clone(),
-            liaison: i.liaison.clone(),
+            resume: i.summary().into(),
+            alerte: i.alert.clone(),
+            lecture: i.read_error.clone(),
+            liaison: i.connection_error.clone(),
             server_wait: i.server_wait(Timestamp::now()).map(describe_wait).unwrap_or_default(),
             blocked: e.blocked,
-            associe: !i.jeton.is_empty(),
-            serveur: e.serveur.clone(),
-            compte: e.compte.clone(),
-            dossier: e.dossier.clone(),
-            pause: e.pause,
-            envoyes: nombre(Etape::Envoye),
-            attente: nombre(Etape::Attente),
-            refuses: nombre(Etape::Refuse),
-            en_ecriture: i.candidats.len(),
+            associe: !i.token.is_empty(),
+            serveur: e.server.clone(),
+            compte: e.account_name.clone(),
+            dossier: e.folder.clone(),
+            pause: e.paused,
+            envoyes: nombre(Step::Sent),
+            attente: nombre(Step::Waiting),
+            refuses: nombre(Step::Rejected),
+            en_ecriture: i.candidates.len(),
             logs: logs.into_iter().take(20).map(|(c, l)| decrire(c, l)).collect(),
             auto,
             auto_ancien,
             possibles: possibles.to_vec(),
-            choix: i.choix.as_ref().map(|c| VueChoix {
+            choix: i.folder_choice.as_ref().map(|c| VueChoix {
                 id: c.id,
-                chemin: c.chemin.clone(),
-                nombre: c.fichiers.len(),
-                mo: c.fichiers.values().map(|f| f.taille).sum::<u64>().div_ceil(1 << 20),
-                erreur: c.erreur.clone(),
+                chemin: c.path.clone(),
+                nombre: c.files.len(),
+                mo: c.files.values().map(|f| f.size).sum::<u64>().div_ceil(1 << 20),
+                erreur: c.error.clone(),
             }),
-            demande: i.demande.as_ref().map(|d| {
+            demande: i.pairing_request.as_ref().map(|d| {
                 let mut v = VueDemande { id: d.id, serveur: d.serveur.clone(), compte: String::new(), change: false, en_echange: false, erreur: String::new() };
                 match &d.avancement {
                     Avancement::Apercu => {}
@@ -194,53 +194,53 @@ impl App {
                 }
                 v
             }),
-            icone: self.icone_visible.load(Ordering::Relaxed),
-            fermeture_expliquee: e.fermeture_expliquee,
+            icone: self.tray_visible.load(Ordering::Relaxed),
+            fermeture_expliquee: e.close_explained,
             nom_pc: nom_pc.into(),
         }
     }
 
     pub fn regler_pause(&self, pause: bool) {
-        let mut i = self.verrou();
-        i.etat.pause = pause;
-        self.enregistrer(&mut i);
+        let mut i = self.lock();
+        i.settings.paused = pause;
+        self.save(&mut i);
         drop(i);
-        self.reveiller();
+        self.wake();
     }
 
     pub fn agir(&self, action: Action) {
         match action {
             Action::Pause(p) => self.regler_pause(p),
             Action::Reessayer => {
-                let mut i = self.verrou();
-                i.echecs = 0;
-                i.reprise = None;
-                for l in i.etat.logs.values_mut().filter(|l| l.etat == Etape::Attente) {
-                    l.reprise = None;
-                    l.essais = 0;
+                let mut i = self.lock();
+                i.failures = 0;
+                i.retry_at = None;
+                for l in i.settings.logs.values_mut().filter(|l| l.step == Step::Waiting) {
+                    l.retry_at = None;
+                    l.attempts = 0;
                 }
                 drop(i);
-                self.reveiller();
+                self.wake();
             }
             Action::Dissocier => self.dissocier(),
             Action::Auto(actif) => {
                 if let Err(e) = systeme::regler_demarrage_auto(actif) {
-                    self.verrou().alerte = format!("Réglage du démarrage automatique impossible : {}.", dire_erreur(&e));
+                    self.lock().alert = format!("Réglage du démarrage automatique impossible : {}.", describe_error(&e));
                 }
             }
-            Action::VerifierDossier(chemin) => self.proposer_dossier(&chemin),
-            Action::ConfirmerDossier { id, anciens } => self.confirmer_dossier(id, anciens),
-            Action::AnnulerDossier => self.verrou().choix = None,
+            Action::VerifierDossier(chemin) => self.suggest_folder(&chemin),
+            Action::ConfirmerDossier { id, anciens } => self.confirm_folder(id, anciens),
+            Action::AnnulerDossier => self.lock().folder_choice = None,
             Action::ConfirmerAssociation { id, appareil, compris } => self.confirmer_association(id, &association::nom_appareil(&appareil), compris),
             Action::AnnulerAssociation => self.annuler_association(),
-            Action::EffacerAlerte => self.verrou().alerte.clear(),
+            Action::EffacerAlerte => self.lock().alert.clear(),
             Action::FermetureExpliquee => {
-                let mut i = self.verrou();
-                i.etat.fermeture_expliquee = true;
-                self.enregistrer(&mut i);
+                let mut i = self.lock();
+                i.settings.close_explained = true;
+                self.save(&mut i);
             }
             Action::Quitter => {
-                let _ = self.ordres.send(Ordre::Quitter);
+                let _ = self.commands.send(Command::Quit);
             }
         }
     }
@@ -253,7 +253,7 @@ pub struct Fenetre {
 
 impl Fenetre {
     pub fn ouvrir(app: &Arc<App>, id: u64) -> std::io::Result<Fenetre> {
-        let mut processus = Command::new(std::env::current_exe()?).arg("--fenetre").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+        let mut processus = std::process::Command::new(std::env::current_exe()?).arg("--fenetre").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
         systeme::laisser_passer_devant(processus.id());
         let (entree, sortie) = (processus.stdin.take(), processus.stdout.take());
         if let Some(mut entree) = entree {
@@ -283,7 +283,7 @@ impl Fenetre {
                         app.agir(action);
                     }
                 }
-                let _ = app.ordres.send(Ordre::Fermee(id));
+                let _ = app.commands.send(Command::Closed(id));
             });
         }
         Ok(Fenetre { id, processus })
@@ -300,7 +300,7 @@ impl Fenetre {
         match self.processus.wait() {
             Ok(s) if s.success() => {}
             s => {
-                journal!("fenêtre : {s:?}");
+                log_line!("fenêtre : {s:?}");
                 systeme::notifier("La fenêtre du programme s'est fermée à cause d'un problème. La surveillance continue.");
             }
         }

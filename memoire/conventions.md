@@ -47,7 +47,7 @@ Réalisation : lots 17a à 17k de [a-faire.md](a-faire.md).
   `#cle=` et `#lien=` restent acceptés partout ; `#key=` et `#link=` s'y ajoutent. `/fichiers/` et `/illustrations/` sont communs aux deux langues. Liens `hreflang` réciproques dans chaque page, sauf `/guides/`, ses pages et `/en/guides/`, qui ne sont pas des traductions l'une de l'autre.
 - **Mails** : colonne `language` du compte (`fr` par défaut, ou `en`), prise de la page où le compte est créé, modifiable dans le profil. Mail « vous avez déjà un compte » et mot de passe oublié : langue du compte qui a cette adresse, pas celle de la demande. Le lien ouvre la page de la même langue.
 - **Ligne de commande** : première variable non vide parmi `LC_ALL`, `LC_MESSAGES` et `LANG` ; `en…` → anglais, tout le reste, `C` et absence compris → français. Un conteneur ne reçoit pas la locale du PC : `serveur/local.sh` doit la transmettre à `podman exec` ; sur K3S, l'écrire dans la commande (`env LANG=en_US.UTF-8 …`).
-- **Programme du PC** : langue du système, avec un réglage « Système, Français, English » dans la fenêtre. Fenêtre, icône, notifications et pages du port local dans la même langue. `etat.json` garde des codes, pas des phrases, pour suivre un changement de langue.
+- **Programme du PC** : langue du système, avec un réglage « Système, Français, English » dans la fenêtre. Fenêtre, icône, notifications et pages du port local dans la même langue. `state.json` garde des codes, pas des phrases, pour suivre un changement de langue.
 
 **Validé** (26 décembre 2026, suites de la décision sur les guides) :
 

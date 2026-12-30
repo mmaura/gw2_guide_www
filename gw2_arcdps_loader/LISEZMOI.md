@@ -37,10 +37,6 @@ Fermer la fenêtre n'arrête pas la surveillance. L'icône dit où en est le pro
 
 `--discret` lance sans fenêtre : c'est ce qu'utilise le démarrage automatique, désactivé par défaut.
 
-## Venir de gw2-surveillance
-
-Arrêter l'ancien programme, puis lancer celui-ci : il copie le dossier choisi, l'association et la liste des logs déjà envoyés. Les fichiers de l'ancien ne sont pas modifiés.
-
 ## Fonctionnement
 
 - Le dossier est relu toutes les 3 secondes, en lecture seule. Un `.zevtc` part quand il n'a pas bougé depuis 5 secondes et que son archive est entière ; un `.evtc`, s'il reste seul une minute.
@@ -56,8 +52,10 @@ Dans `~/.config/gw2_arcdps_loader/` (Linux) ou `%AppData%\gw2_arcdps_loader\` (W
 
 | Fichier | Contenu |
 |---|---|
-| `etat.json` | réglages et suivi des logs |
-| `jeton` | jeton d'envoi : lisible par le seul utilisateur (Linux), chiffré par Windows avec DPAPI |
-| `journal.txt` | journal, sans code ni jeton |
+| `state.json` | réglages et suivi des logs |
+| `token` | jeton d'envoi : lisible par le seul utilisateur (Linux), chiffré par Windows avec DPAPI |
+| `log.txt` | journal, en anglais, sans code ni jeton |
+
+Au premier lancement, les fichiers d'une version précédente (`etat.json`, `jeton`, `etat.abime.json`) sont repris sous ces noms : association et suivi des logs sont gardés. L'ancien `journal.txt` est effacé.
 
 Démarrage automatique : `~/.config/autostart/gw2_arcdps_loader.desktop`, ou la clé `Run` de l'utilisateur dans le registre. Sous Windows, le programme inscrit aussi son nom dans `HKCU\Software\Classes\AppUserModelId`, pour ses notifications.

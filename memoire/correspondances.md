@@ -1047,7 +1047,7 @@ Noms dont la traduction mot à mot tromperait ou se heurterait à une autre. Les
 | `verrou` | `lock` | 16o |  |  |
 | `garder_jeton` | `save_token` | 16o |  |  |
 | `oublier_jeton` | `forget_token` | 16o |  |  |
-| `reprendre_ancien` | `import_legacy` | 16o |  |  |
+| `reprendre_ancien` | `import_legacy` | 16o |  | retirée au 16o, avec la reprise de `gw2-surveillance` |
 | `Choix` | `FolderChoice` | 16o |  |  |
 | `Candidat` | `Candidate` | 16o |  |  |
 | `Erreur` | `Error` | 16o |  |  |
@@ -1056,6 +1056,25 @@ Noms dont la traduction mot à mot tromperait ou se heurterait à une autre. Les
 | `envoyer_un` | `upload_one` | 16o |  |  |
 | `lire_serveur` | `parse_server` | 16o |  |  |
 | `journal` | `log_line` | 16o |  |  |
+| `dire_erreur` | `describe_error` | 16o |  |  |
+| `parcourir` | `scan` | 16o |  |  |
+| `empreinte` | `hash_file` | 16o |  |  |
+| `nom_de` | `file_name` | 16o |  |  |
+| `lire` | `get` | 16o |  |  |
+| `poster_json` | `post_json` | 16o |  |  |
+| `envoyer_fichier` | `send_file` | 16o |  |  |
+| `envoyer_en_boucle` | `upload_loop` | 16o |  |  |
+| `Fichier` | `FileInfo` | 16o |  |  |
+| `proposer_dossier` | `suggest_folder` | 16o |  |  |
+| `actif` | `is_active` | 16o |  |  |
+| `en_conversion` | `is_converting` | 16o |  |  |
+| `lecture` | `read_error` | 16o |  |  |
+| `refus_a_dire` | `unreported_rejections` | 16o |  |  |
+| `a_notifier` | `pending_notices` | 16o |  |  |
+| `derniere_demande` | `last_request` | 16o |  |  |
+| `icone_visible` | `tray_visible` | 16o |  |  |
+| `reveiller` | `wake` | 16o |  |  |
+| `DUREE_SUIVI` | `TRACKING_DURATION` | 16o |  |  |
 | `Demande` | `PairingRequest` | 16p |  |  |
 | `Avancement` | `Progress` | 16p |  |  |
 | `Voyant` | `Indicator` | 16p |  |  |
@@ -2087,7 +2106,31 @@ Lots séparés par des espaces.
 | `duree_ms` | `serveur/file.go` | 16f | champ d'une ligne de journal, pas une colonne ; traduit avec les journaux (16i) |
 | `Sel` | `serveur/error_codes_test.go` | 16g | champ de `go/ast`, pas « sel » |
 | `*` | `serveur/profil_test.go#TestMigrationFromV1` `serveur/profil_test.go#TestMigrationFromV2` `serveur/profil_test.go#TestMigrationFromV4` `serveur/profil_test.go#TestMigrationFromV6` `serveur/profil_test.go#TestMigrationFromV7` `serveur/profil_test.go#TestMigrationFromV8` | 16c 16d 16e 16f | bases anciennes écrites avec les anciens noms ; ce que ces tests lisent **après** migration change, et seul le contrôle S le voit |
-| `*` | `gw2_arcdps_loader/src/tests.rs#reprise_de_gw2_surveillance` | 16o 16p 16q | ancien programme, jusqu'au retrait de sa reprise |
+| `*` | `gw2_arcdps_loader/src/tests.rs#old_settings_folder` | 16o 16p 16q | test de reprise d'un ancien dossier de réglages : noms français voulus |
+| `jeton` | `gw2_arcdps_loader/src/state.rs` | 16o | ancien fichier relu puis renommé |
+| `PlatformVerifier` | `gw2_arcdps_loader/src/client.rs` | 16o | type de la bibliothèque `ureq` |
+| `Demande` | `gw2_arcdps_loader/src/state.rs` | 16o | défini dans un fichier du lot 16p, renommé avec lui |
+| `systeme` | `gw2_arcdps_loader/src/state.rs` | 16o | défini dans un fichier du lot 16q, renommé avec lui |
+| `proteger` | `gw2_arcdps_loader/src/state.rs` | 16o | défini dans un fichier du lot 16q, renommé avec lui |
+| `devoiler` | `gw2_arcdps_loader/src/state.rs` | 16o | défini dans un fichier du lot 16q, renommé avec lui |
+| `Avancement` | `gw2_arcdps_loader/src/tests.rs` | 16o | défini dans un fichier du lot 16p, renommé avec lui |
+| `avancement` | `gw2_arcdps_loader/src/tests.rs` | 16o | défini dans un fichier du lot 16p, renommé avec lui |
+| `Apercu` | `gw2_arcdps_loader/src/tests.rs` | 16o | défini dans un fichier du lot 16p, renommé avec lui |
+| `Prete` | `gw2_arcdps_loader/src/tests.rs` | 16o | défini dans un fichier du lot 16p, renommé avec lui |
+| `Erreur` | `gw2_arcdps_loader/src/tests.rs` | 16o | défini dans un fichier du lot 16p, renommé avec lui |
+| `compte` | `gw2_arcdps_loader/src/tests.rs` | 16o | défini dans un fichier du lot 16p, renommé avec lui |
+| `serveur` | `gw2_arcdps_loader/src/tests.rs` | 16o | défini dans un fichier du lot 16p, renommé avec lui |
+| `nom_appareil` | `gw2_arcdps_loader/src/tests.rs` | 16o | défini dans un fichier du lot 16p, renommé avec lui |
+| `confirmer_association` | `gw2_arcdps_loader/src/tests.rs` | 16o | défini dans un fichier du lot 16p, renommé avec lui |
+| `annuler_association` | `gw2_arcdps_loader/src/tests.rs` | 16o | défini dans un fichier du lot 16p, renommé avec lui |
+| `dissocier` | `gw2_arcdps_loader/src/tests.rs` | 16o | défini dans un fichier du lot 16p, renommé avec lui |
+| `porte` | `gw2_arcdps_loader/src/tests.rs` | 16o | défini dans un fichier du lot 16p, renommé avec lui |
+| `repondre` | `gw2_arcdps_loader/src/tests.rs` | 16o | défini dans un fichier du lot 16p, renommé avec lui |
+| `tube` | `gw2_arcdps_loader/src/tests.rs` | 16o | défini dans un fichier du lot 16p, renommé avec lui |
+| `agir` | `gw2_arcdps_loader/src/tests.rs` | 16o | défini dans un fichier du lot 16p, renommé avec lui |
+| `Reessayer` | `gw2_arcdps_loader/src/tests.rs` | 16o | défini dans un fichier du lot 16p, renommé avec lui |
+| `systeme` | `gw2_arcdps_loader/src/tests.rs` | 16o | défini dans un fichier du lot 16q, renommé avec lui |
+| `proteger` | `gw2_arcdps_loader/src/tests.rs` | 16o | défini dans un fichier du lot 16q, renommé avec lui |
 | `cle` | `src/lib/compte.js` `tests/compte.test.mjs` | 16k | ancien champ ou ancienne section du stockage du navigateur, relu puis réécrit ; test de cette reprise |
 | `nom` | `src/lib/compte.js` `tests/compte.test.mjs` | 16k | ancien champ ou ancienne section du stockage du navigateur, relu puis réécrit ; test de cette reprise |
 | `coffre` | `src/lib/compte.js` `tests/compte.test.mjs` | 16k | ancien champ ou ancienne section du stockage du navigateur, relu puis réécrit ; test de cette reprise |

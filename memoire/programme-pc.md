@@ -45,9 +45,9 @@ Protections du programme, en place et testées :
 
 Codé et testé.
 
-- **429, ou 503 avec `Retry-After`** : plus aucun envoi avant l'heure donnée (24 h au plus), gardée dans `etat.json` (`server_wait`) et donc valable après un redémarrage. Le log reste en attente, sans essai compté ni échec. La fenêtre dit pourquoi et jusqu'à quand. À valider : « Réessayer maintenant » est masqué pendant cette attente. Le suivi des conversions continue.
+- **429, ou 503 avec `Retry-After`** : plus aucun envoi avant l'heure donnée (24 h au plus), gardée dans `state.json` (`server_wait`) et donc valable après un redémarrage. Le log reste en attente, sans essai compté ni échec. La fenêtre dit pourquoi et jusqu'à quand. À valider : « Réessayer maintenant » est masqué pendant cette attente. Le suivi des conversions continue.
 - **503 sans `Retry-After`, serveur muet** : nouvel essai de 5 secondes à 10 minutes plus tard, comme avant.
-- **403 `account_blocked`** : jeton effacé, `blocked` gardé dans `etat.json`, une notification, plus aucune demande. Les logs restent en attente. Reprise : débloquer le compte, puis associer de nouveau le PC.
+- **403 `account_blocked`** : jeton effacé, `blocked` gardé dans `state.json`, une notification, plus aucune demande. Les logs restent en attente. Reprise : débloquer le compte, puis associer de nouveau le PC.
 - **409 `device_limit_reached`** : la fenêtre dit de révoquer un PC dans « Mes appareils ».
 - **`Expect: 100-continue`** à chaque envoi : le serveur refuse avant de lire le corps (compte bloqué, jeton refusé, disque plein). Vérifié avec un serveur Go et un fichier de 20 Mo : sans cet en-tête, la liaison se coupe et le refus n'est jamais lu ; avec, il l'est à chaque fois. Sans réponse en 3 secondes, le log part quand même. À travers nginx, vérifié avec `curl` ([DEPLOIEMENT.md](../DEPLOIEMENT.md)). **À vérifier au déploiement** : le proxy de K3S.
 

@@ -27,7 +27,7 @@ pub fn avertir(message: &str) {
 
 pub fn notifier(message: &str) {
     if let Err(e) = notify_rust::Notification::new().app_id(IDENTITE).summary(IDENTITE).body(message).show() {
-        crate::journal::journal!("notification : {e}");
+        crate::logger::log_line!("notification : {e}");
     }
 }
 

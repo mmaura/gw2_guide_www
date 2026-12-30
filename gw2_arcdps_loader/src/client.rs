@@ -1,4 +1,4 @@
-//! Demandes au serveur d'historique.
+//! Requests to the history server.
 
 use std::fmt;
 use std::fs::File;
@@ -9,7 +9,7 @@ use std::time::Duration;
 use serde::de::DeserializeOwned;
 use ureq::tls::{RootCerts, TlsConfig};
 
-/// Aucune redirection suivie : le jeton et le code ne vont qu'au serveur confirmé.
+/// No redirect is followed: the token and the code only go to the confirmed server.
 static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
     let tls = TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider())).build();
     ureq::Agent::config_builder()
@@ -24,18 +24,14 @@ static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
 });
 
 #[derive(Debug)]
-pub enum Erreur {
+pub enum Error {
     /// Error answer: HTTP status, error code of the server, and its message in English,
-    /// for the journal only.
-    Refus {
-        code: u16,
-        nom: String,
-        message: String,
-        attente: Option<Duration>,
-    },
-    /// Le fichier à envoyer n'a pas pu être ouvert.
-    Fichier(std::io::Error),
-    Autre(String),
+    /// for the log only.
+    Refusal { status: u16, code: String, message: String, wait: Option<Duration> },
+    /// The file to send could not be opened.
+    File(std::io::Error),
+    /// `message` is shown to the user, `cause` is written to the log.
+    Other { message: String, cause: String },
 }
 
 /// Final: the server refuses everything from this account.
@@ -74,94 +70,112 @@ fn refusal_message(name: &str) -> &'static str {
     REFUSAL_MESSAGES.iter().find(|(code, _)| *code == name).map_or(UNKNOWN_REFUSAL, |(_, text)| text)
 }
 
-impl Erreur {
+impl Error {
     pub fn is_blocked(&self) -> bool {
-        matches!(self, Erreur::Refus { code: 403, nom, .. } if nom == ACCOUNT_BLOCKED)
+        matches!(self, Error::Refusal { status: 403, code, .. } if code == ACCOUNT_BLOCKED)
     }
-}
 
-impl fmt::Display for Erreur {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    pub fn unreadable_answer() -> Error {
+        Error::Other { message: "réponse illisible du serveur".into(), cause: "unreadable answer from the server".into() }
+    }
+
+    /// Cause in English, for the log.
+    pub fn cause(&self) -> String {
         match self {
-            Erreur::Refus { code, nom, .. } => write!(f, "{} ({code})", refusal_message(nom)),
-            Erreur::Fichier(e) => write!(f, "fichier illisible : {}", crate::etat::dire_erreur(e)),
-            Erreur::Autre(m) => f.write_str(m),
+            Error::Refusal { status, code, .. } => format!("{code} ({status})"),
+            Error::File(e) => format!("unreadable file: {e}"),
+            Error::Other { cause, .. } => cause.clone(),
         }
     }
 }
 
-fn liaison(e: ureq::Error) -> Erreur {
-    use ureq::Error as E;
-    Erreur::Autre(match e {
-        E::Io(_) | E::ConnectionFailed | E::HostNotFound | E::Timeout(_) => "le serveur ne répond pas".into(),
-        e => format!("liaison impossible : {e}"),
-    })
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Refusal { status, code, .. } => write!(f, "{} ({status})", refusal_message(code)),
+            Error::File(e) => write!(f, "fichier illisible : {}", crate::state::describe_error(e)),
+            Error::Other { message, .. } => f.write_str(message),
+        }
+    }
 }
 
-/// Contrôle une adresse de serveur reçue du navigateur.
-pub fn lire_serveur(brut: &str) -> Result<String, &'static str> {
-    const INVALIDE: &str = "adresse de serveur invalide";
-    // Pas de sosie en lettres étrangères, ni de caractère que l'analyse corrigerait.
-    if brut.len() > 300 || !brut.bytes().all(|c| c.is_ascii_graphic()) || brut.contains(['\\', '@', '?', '#']) {
-        return Err(INVALIDE);
+fn connection_error(e: ureq::Error) -> Error {
+    use ureq::Error as E;
+    let cause = e.to_string();
+    let message = match e {
+        E::Io(_) | E::ConnectionFailed | E::HostNotFound | E::Timeout(_) => "le serveur ne répond pas".into(),
+        e => format!("liaison impossible : {e}"),
+    };
+    Error::Other { message, cause }
+}
+
+/// Checks a server address received from the browser.
+pub fn parse_server(raw: &str) -> Result<String, &'static str> {
+    const INVALID: &str = "adresse de serveur invalide";
+    // No look-alike in foreign letters, nor any character the parser would correct.
+    if raw.len() > 300 || !raw.bytes().all(|c| c.is_ascii_graphic()) || raw.contains(['\\', '@', '?', '#']) {
+        return Err(INVALID);
     }
-    let u = url::Url::parse(brut).map_err(|_| INVALIDE)?;
-    let Some(hote) = u.host_str().filter(|h| !h.is_empty()) else { return Err(INVALIDE) };
-    let debut = format!("{}://", u.scheme());
-    if !brut.get(..debut.len()).is_some_and(|d| d.eq_ignore_ascii_case(&debut)) {
-        return Err(INVALIDE); // « https:exemple.fr », corrigé par l'analyse
+    let u = url::Url::parse(raw).map_err(|_| INVALID)?;
+    let Some(host) = u.host_str().filter(|h| !h.is_empty()) else { return Err(INVALID) };
+    let start = format!("{}://", u.scheme());
+    if !raw.get(..start.len()).is_some_and(|d| d.eq_ignore_ascii_case(&start)) {
+        return Err(INVALID); // "https:example.org", corrected by the parser
     }
     match u.scheme() {
         "https" => {}
-        "http" if hote == "127.0.0.1" || hote == "localhost" => {}
+        "http" if host == "127.0.0.1" || host == "localhost" => {}
         _ => return Err("le serveur doit être en https"),
     }
     Ok(u.as_str().trim_end_matches('/').to_owned())
 }
 
-fn lire_reponse<T: DeserializeOwned>(mut r: ureq::http::Response<ureq::Body>) -> Result<T, Erreur> {
-    let code = r.status().as_u16();
-    let attente = r.headers().get("Retry-After").and_then(|v| v.to_str().ok()?.trim().parse::<u64>().ok()).filter(|s| *s > 0);
-    let mut brut = Vec::new();
-    r.body_mut().as_reader().take(64 << 10).read_to_end(&mut brut).map_err(|_| Erreur::Autre("la réponse du serveur s'est interrompue".into()))?;
-    if (200..300).contains(&code) {
-        return serde_json::from_slice(&brut).map_err(|_| Erreur::Autre("réponse illisible du serveur".into()));
+fn read_response<T: DeserializeOwned>(mut r: ureq::http::Response<ureq::Body>) -> Result<T, Error> {
+    let status = r.status().as_u16();
+    let wait = r.headers().get("Retry-After").and_then(|v| v.to_str().ok()?.trim().parse::<u64>().ok()).filter(|s| *s > 0);
+    let mut raw = Vec::new();
+    r.body_mut()
+        .as_reader()
+        .take(64 << 10)
+        .read_to_end(&mut raw)
+        .map_err(|e| Error::Other { message: "la réponse du serveur s'est interrompue".into(), cause: format!("answer from the server cut off: {e}") })?;
+    if (200..300).contains(&status) {
+        return serde_json::from_slice(&raw).map_err(|_| Error::unreadable_answer());
     }
     #[derive(serde::Deserialize, Default)]
     #[serde(default)]
-    struct Refus {
+    struct Refusal {
         code: String,
         message: String,
     }
-    let v: Refus = serde_json::from_slice(&brut).unwrap_or_default();
+    let v: Refusal = serde_json::from_slice(&raw).unwrap_or_default();
     let clean = |s: String| s.chars().filter(|c| !c.is_control()).take(300).collect();
-    Err(Erreur::Refus { code, nom: clean(v.code), message: clean(v.message), attente: attente.map(|s| Duration::from_secs(s).min(MAX_WAIT)) })
+    Err(Error::Refusal { status, code: clean(v.code), message: clean(v.message), wait: wait.map(|s| Duration::from_secs(s).min(MAX_WAIT)) })
 }
 
-pub fn poster_json<T: DeserializeOwned>(serveur: &str, chemin: &str, corps: &serde_json::Value) -> Result<T, Erreur> {
-    let r =
-        AGENT.post(format!("{serveur}{chemin}")).config().timeout_global(Some(Duration::from_secs(15))).build().header("Content-Type", "application/json").send(corps.to_string());
-    lire_reponse(r.map_err(liaison)?)
+pub fn post_json<T: DeserializeOwned>(server: &str, path: &str, body: &serde_json::Value) -> Result<T, Error> {
+    let r = AGENT.post(format!("{server}{path}")).config().timeout_global(Some(Duration::from_secs(15))).build().header("Content-Type", "application/json").send(body.to_string());
+    read_response(r.map_err(connection_error)?)
 }
 
-pub fn lire<T: DeserializeOwned>(serveur: &str, chemin: &str, jeton: &str) -> Result<T, Erreur> {
-    let r = AGENT.get(format!("{serveur}{chemin}")).config().timeout_global(Some(Duration::from_secs(15))).build().header("Authorization", format!("Bearer {jeton}")).call();
-    lire_reponse(r.map_err(liaison)?)
+pub fn get<T: DeserializeOwned>(server: &str, path: &str, token: &str) -> Result<T, Error> {
+    let r = AGENT.get(format!("{server}{path}")).config().timeout_global(Some(Duration::from_secs(15))).build().header("Authorization", format!("Bearer {token}")).call();
+    read_response(r.map_err(connection_error)?)
 }
 
-pub fn envoyer_fichier<T: DeserializeOwned>(serveur: &str, chemin: &str, jeton: &str, fichier: &str) -> Result<T, Erreur> {
-    let f = File::open(fichier).map_err(Erreur::Fichier)?;
+pub fn send_file<T: DeserializeOwned>(server: &str, path: &str, token: &str, file: &str) -> Result<T, Error> {
+    let f = File::open(file).map_err(Error::File)?;
     let r = AGENT
-        .post(format!("{serveur}{chemin}"))
+        .post(format!("{server}{path}"))
         .config()
         .timeout_global(Some(Duration::from_secs(600)))
         .timeout_await_100(Some(ACCEPT_TIMEOUT))
         .build()
-        .header("Authorization", format!("Bearer {jeton}"))
+        .header("Authorization", format!("Bearer {token}"))
         .header("Content-Type", "application/octet-stream")
         // The server refuses before reading the body when the account is blocked or its disk is full. Without
         // this, the connection breaks while the log is being sent, and the refusal is never read.
         .header("Expect", "100-continue")
-        .send(f); // la taille du fichier donne Content-Length
-    lire_reponse(r.map_err(liaison)?)
+        .send(f); // the size of the file gives Content-Length
+    read_response(r.map_err(connection_error)?)
 }

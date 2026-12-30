@@ -94,7 +94,9 @@ test("a guide page leads to the single English page, and shared files do not mov
 
 test("a link to an English page not written yet leads to the English home page", () => {
   assert.equal(published("/en/history/?fight=42"), "/en/");
-  assert.equal(published("/en/guides/"), "/en/");
+  assert.equal(published("/en/account/"), "/en/");
+  assert.equal(published("/en/guides/"), "/en/guides/");
+  assert.equal(published("/en/search.json"), "/en/search.json");
   assert.equal(published("/en/credits/"), "/en/credits/");
   assert.equal(published("/historique/?combat=42"), "/historique/?combat=42");
 });

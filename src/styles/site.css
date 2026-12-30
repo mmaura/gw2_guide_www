@@ -50,6 +50,7 @@ html.embedded .site-header { display: none; }
 .search-panel a[aria-selected="true"] { background: var(--surface3); border-color: var(--gold); }
 .search-panel .search-page { display: flex; gap: 12px; align-items: center; }
 .search-panel .search-section { margin-left: 21px; padding-left: 34px; font-size: 13.5px; }
+.search-panel .search-french { margin-top: 4px; font-size: 13.5px; color: var(--gold2); }
 .search-image { flex: none; width: 44px; height: 44px; border-radius: 8px; background: var(--surface3); object-fit: cover; }
 .search-title, .search-subtitle { display: block; line-height: 1.4; }
 .search-page .search-title { font-weight: 600; color: var(--gold2); }

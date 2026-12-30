@@ -1,0 +1,17 @@
+---
+// The only English page of the guides, which exist in French only: no copy, no list (memoire/conventions.md).
+import Base from "../../../layouts/Base.astro";
+import { t } from "../../../i18n/index.js";
+import { path } from "../../../routes.js";
+
+const lang = "en";
+const link = `<a href="https://github.com/mmaura/gw2_guides">${t(lang, "guides.repository")}</a>`;
+---
+<Base lang={lang} title={t(lang, "features.guides.name")} description={t(lang, "guides.unavailable")}>
+  <section class="card">
+    <h1>{t(lang, "features.guides.name")}</h1>
+    <p>{t(lang, "guides.unavailable")}</p>
+    <p set:html={t(lang, "guides.contribute", { link })} />
+    <p><a href={path("guides", "fr")} hreflang="fr">{t(lang, "guides.readFrench")}</a></p>
+  </section>
+</Base>

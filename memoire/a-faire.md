@@ -224,19 +224,10 @@ Méthode validée : [conventions.md](conventions.md), « Méthode de traduction 
 
 Règles communes : textes français inchangés, sauf une phrase assemblée par morceaux, à réécrire entière ; aucune clé sans usage ; une page anglaise écrite sort de la liste `PENDING` de `src/routes.js` ; « Fini quand » comprend les contrôles communs de la partie touchée.
 
-### Lot 17c. Site : page anglaise des guides et recherche
-
-- **But** : `/en/guides/` et `/en/search.json`.
-- **Dépend de** : lot 17b (terminé). Choix validés dans [conventions.md](conventions.md).
-- **Lire aussi** : [guides.md](guides.md), « Source des guides ».
-- **Page** : guides pas encore disponibles en anglais, invitation à les écrire avec un lien vers <https://github.com/mmaura/gw2_guides>, puis en dessous un lien vers `/guides/`, annoncé en français (`hreflang="fr"` sur ce lien). Aucune copie ni liste de guides.
-- **Fichiers** : nouvelle page sous `src/pages/en/`, `src/pages/recherche.json.js` et son équivalent anglais, `src/components/Search.astro` (adresse de l'index et ligne « Search the French guides »), choix de langue sur `src/pages/guides/`, `scripts/verifier.mjs` (son compte de guides ne doit pas changer).
-- **Fini quand** : depuis une page de guide, « English » mène à `/en/guides/`, dont « Français » mène à `/guides/` ; une recherche anglaise sans résultat ouvre la même recherche dans les guides français ; aucune autre page sous `/en/guides/` ; captures des deux pages.
-
 ### Lot 17d. Site : historique et rendu des combats
 
 - **But** : `/en/history/`.
-- **Dépend de** : lot 17c.
+- **Dépend de** : lot 17c (terminé).
 - **Lire aussi** : [rendu-combats.md](rendu-combats.md).
 - **Fichiers** : `src/pages/historique/index.astro`, `src/lib/combats.js`, `rendu-combat.js`, `marques.js` (repères), partie combats de `MESSAGES_HISTORIQUE` dans `src/lib/historique.js`, `tests/combats.test.mjs`.
 - **Attention** : adresses et paramètres par la table (`?fight=`, `?result=`), le choix de langue garde le combat ouvert. Titre du combat en anglais selon la recommandation de [conventions.md](conventions.md) ; l'instance, connue seulement en français par les guides, n'est pas affichée. Un repère de carte sans nom anglais garde le sien, marqué `lang="fr"`. Les noms donnés par Elite Insights ne sont pas traduits.
@@ -394,6 +385,7 @@ Règles communes : fichiers désignés par leur nom actuel, le nouveau se lit da
 
 ## Autres tâches ouvertes
 
+- Lot 17c, contrôles en local (faits dans le cloud avec Chromium sans bac à sable) : dans un vrai navigateur, choix de langue depuis une page de guide puis retour, et « Search the French guides » sur une page anglaise, seule et dans l'iframe du vrai site hôte. À valider : textes anglais de `/en/guides/`, et la ligne de recherche placée comme dernier choix de la liste.
 - Lot 17b, contrôles en local (faits dans le cloud avec Chrome sans bac à sable et un site hôte imité) : regarder `/`, `/en/`, `/en/credits/` et une adresse inconnue dans un vrai navigateur ; le choix de langue dans l'iframe du vrai site hôte, avec un navigateur anglais. À valider : mention de projet de fans laissée en français sur les pages anglaises, textes anglais (`src/i18n/en.json`), liens `hreflang` relatifs (les moteurs de recherche demandent en principe une adresse complète).
 - Lot 17a, contrôle en local : construire l'image du site (`Containerfile`), non essayée dans le cloud. Aucune capture à faire : la génération française est identique à celle d'avant le lot.
 - Relancer `serveur/bout-en-bout.sh` avec un log de raid et un log CM, dès qu'il y en aura (testés le 27 décembre 2026 : une fractale et des strikes, réussites et échecs). La preuve d'un compte GW2 par une vraie clé n'est pas couverte par le script.

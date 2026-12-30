@@ -20,7 +20,7 @@ export function path(id, lang) {
 
 // English pages not written yet: their links lead to the English home page.
 // Each lot of the translation removes its own (memoire/a-faire.md).
-const PENDING = ["guides", "history", "account", "mentor", "searchIndex"].map((id) => routes[id].en);
+const PENDING = ["history", "account", "mentor"].map((id) => routes[id].en);
 
 // The address itself, or the English home page if it does not exist yet.
 export function published(address) {

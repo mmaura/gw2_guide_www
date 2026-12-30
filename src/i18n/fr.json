@@ -5,6 +5,10 @@
   "features.mentor.name": "Activity mentor",
   "features.history.name": "Historique et statistiques de raid",
   "features.history.description": "Les combats des joueurs, à partir des logs arcdps.",
+  "guides.unavailable": "Les guides ne sont pas encore disponibles en anglais.",
+  "guides.contribute": "Vous pouvez aider à écrire les versions anglaises dans {link}.",
+  "guides.repository": "le dépôt gw2_guides",
+  "guides.readFrench": "Lire les guides en français",
   "nav.label": "Principal",
   "languages.label": "Langue",
   "languages.offer": "Ce site existe aussi en anglais.",
@@ -22,6 +26,7 @@
   "search.label": "Rechercher",
   "search.results": "Résultats",
   "search.noScript": "La recherche demande JavaScript.",
+  "search.frenchGuides": "Chercher dans les guides en français",
   "search.unavailable": "La recherche est indisponible. Modifier le texte pour réessayer.",
   "search.none": "Aucun résultat pour « {input} ».",
   "search.pages": {

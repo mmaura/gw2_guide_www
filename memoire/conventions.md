@@ -68,12 +68,13 @@ Site : les catalogues existent (« État vérifié »). Serveur et programme du 
 ## État vérifié
 
 - Variables d'environnement et arguments d'image : tous en anglais, sans ancien nom accepté. Liste dans [serveur/LISEZMOI.md](../serveur/LISEZMOI.md). Les noms des secrets et du volume podman, et le dossier `/donnees` de l'image, restent : les changer couperait l'accès aux données existantes.
-- Site, mécanisme en place (lot 17a) ; traduits : accueil, crédits, 404, cadre commun (lot 17b) :
+- Site, mécanisme en place (lot 17a) ; traduits : accueil, crédits, 404, cadre commun (lot 17b), page anglaise des guides et recherche (lot 17c) :
   - `src/i18n/fr.json` et `en.json` ; `t(lang, clé, paramètres)` et `messagesFor(lang, préfixes)` dans `src/i18n/index.js`, pour la génération. Une clé, une langue ou un paramètre inconnu lève une erreur, donc la génération échoue. Les paramètres numériques sont mis en forme selon la langue : passer une année ou un identifiant en texte.
   - `src/lib/i18n.js` : pluriels, `formatDate`, `formatNumber` (`fr-FR`, `en-GB`). Script d'une page : poser `<PageMessages lang prefixes />` (`src/components/`), puis `pageTranslator()`.
   - `src/routes.js` : table des adresses et des paramètres, `path()` et `switchLanguage()`. `published()` renvoie vers `/en/` les pages anglaises pas encore écrites (liste `PENDING`). `src/lib/fights.js` garde ses paramètres français (lot 17d).
   - `tests/i18n.test.mjs` : une clé s'emploie comme `t(…, "clé")` ou dans une propriété finissant par `Key`, sinon elle passe pour inutilisée.
   - Une page traduite : un composant dans `src/components/pages/`, deux routes très courtes (`src/pages/` et `src/pages/en/`), `lang` passé à `Base`. Un seul `<PageMessages>`, posé par `Base` : un script de page ajoute ses préfixes par la propriété `messagePrefixes`.
+  - Recherche : `src/pages/recherche.json.js` (français) et `src/pages/en/search.json.js`, qui prend seul les fonctions dont la page anglaise est écrite. Sur une page anglaise, « Search the French guides » est le dernier choix de la liste (`Search.astro`).
   - Choix de langue : `src/components/LanguageSwitch.astro`, clé `gw2-language` de `localStorage`.
 - Restent en dur dans `src/` : le panneau et les messages du compte, les pages compte, historique et guides. Les textes restent aussi en dur dans `serveur/` et `gw2_arcdps_loader/src/`. Point de départ : `HISTORY_MESSAGES` (`src/lib/history.js`) et `REFUSAL_MESSAGES` (`gw2_arcdps_loader/src/client.rs`) associent un code d'erreur du serveur à un texte, avec un texte général pour un code inconnu.
 - Toute erreur de l'API a un code de la liste fermée `errorCodes` (`serveur/error_codes_test.go`), contrôlée par un test : un nouveau code s'ajoute là, dans [correspondances.md](correspondances.md) et dans les textes du site ou du programme du PC.

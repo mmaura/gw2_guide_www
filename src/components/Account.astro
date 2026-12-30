@@ -3,6 +3,9 @@
 // The rest of the account management is in src/pages/compte/.
 import SignOut from "./SignOut.astro";
 import { HISTORY_API } from "../config.js";
+import { path, published } from "../routes.js";
+
+const { lang = "fr" } = Astro.props;
 ---
 <div class="account">
   <button type="button" class="icon-button" id="site-account" aria-expanded="false" aria-controls="site-account-panel" aria-label="Compte Guild Wars 2" title="Compte Guild Wars 2">
@@ -36,8 +39,8 @@ import { HISTORY_API } from "../config.js";
         La clé reste dans ce navigateur jusqu'à la déconnexion et n'est envoyée qu'à l'API officielle.
       </p>
     </form>
-    <p class="account-link"><a href="/compte/">{HISTORY_API ? "Gérer mon compte, se connecter ou en créer un" : "Gérer ma clé et mes données"}</a></p>
-    <SignOut />
+    <p class="account-link"><a href={published(path("account", lang))}>{HISTORY_API ? "Gérer mon compte, se connecter ou en créer un" : "Gérer ma clé et mes données"}</a></p>
+    <SignOut lang={lang} />
   </div>
 </div>
 <script>

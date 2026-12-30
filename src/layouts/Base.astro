@@ -4,17 +4,29 @@ import "../styles/site.css";
 import "../styles/print.css";
 import Account from "../components/Account.astro";
 import Copyright from "../components/Copyright.astro";
+import LanguageSwitch from "../components/LanguageSwitch.astro";
+import PageMessages from "../components/PageMessages.astro";
 import Search from "../components/Search.astro";
 import { IFRAME_HOSTS } from "../config.js";
 import { availableFeaturesFor } from "../features.js";
 import { t } from "../i18n/index.js";
+import { LANGUAGE_STORAGE_KEY } from "../lib/i18n.js";
+import { path, published, routes, switchLanguage } from "../routes.js";
 
-const { title, description, keywords, credits = true, noindex = false } = Astro.props;
-const siteName = t("fr", "site.name");
-const availableFeatures = availableFeaturesFor("fr");
+// "bilingual": one page for both languages (404), whose address says nothing.
+// "messagePrefixes": texts the scripts of this page need, besides those of every page.
+const { title, description, keywords, credits = true, noindex = false, lang = "fr", bilingual = false, messagePrefixes = [] } = Astro.props;
+const siteName = t(lang, "site.name");
+const availableFeatures = availableFeaturesFor(lang);
+const address = Astro.url.pathname;
+// Only real translations of each other are announced: the guides are not.
+const french = lang === "fr" ? address : switchLanguage(address, "fr");
+const english = lang === "en" ? address : switchLanguage(address, "en");
+const translated = !bilingual && french !== english && published(english) === english && !french.startsWith(routes.guides.fr)
+  && Object.values(routes).some((route) => route.fr === french);
 ---
 <!doctype html>
-<html lang="fr">
+<html lang={lang}>
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -23,19 +35,34 @@ const availableFeatures = availableFeaturesFor("fr");
     {keywords && <meta name="keywords" content={keywords}>}
     <meta name="author" content="mmaura">
     {noindex && <meta name="robots" content="noindex">}
+    {translated && <link rel="alternate" hreflang="fr" href={french}>}
+    {translated && <link rel="alternate" hreflang="en" href={english}>}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    {address === routes.home.fr && <script is:inline define:vars={{ LANGUAGE_STORAGE_KEY, english: routes.home.en }}>
+      // Opening "/" after choosing English. First of all, so that a key or a link in the address goes along.
+      (() => {
+        try {
+          if (localStorage.getItem(LANGUAGE_STORAGE_KEY) !== "en") return;
+        } catch { return; }
+        // The next page would take this one for the host site of the iframe.
+        if (window.self !== window.top) {
+          try { sessionStorage.setItem("iframe-host", sessionStorage.getItem("iframe-host") || new URL(document.referrer).origin); } catch {}
+        }
+        location.replace(english + location.search + location.hash);
+      })();
+    </script>}
     <script is:inline>
-      // Before anything else: a key ("#cle=…") or a link received by email ("#lien=…") leaves
-      // the address. Account.astro and the account page pick them up.
+      // Before anything else: a key ("#key=…" or "#cle=…") or a link received by email ("#link=…"
+      // or "#lien=…") leaves the address. Account.astro and the account page pick them up.
       document.documentElement.classList.add("js");
       (() => {
         const read = () => {
-          const received = [...location.hash.matchAll(/[#&](cle|lien)=([^&]*)/gi)];
+          const received = [...location.hash.matchAll(/[#&](cle|key|lien|link)=([^&]*)/gi)];
           if (!received.length) return;
           history.replaceState(history.state, "", location.pathname + location.search);
           for (let [, name, value] of received) {
             try { value = decodeURIComponent(value); } catch {}
-            name = name.toLowerCase() === "cle" ? "key-received" : "link-received";
+            name = ["cle", "key"].includes(name.toLowerCase()) ? "key-received" : "link-received";
             window[name] = value;
             dispatchEvent(new Event(name));
           }
@@ -50,23 +77,25 @@ const availableFeatures = availableFeaturesFor("fr");
   </head>
   <body>
     <header class="site-header">
-      <a class="site-name" href="/">{siteName}</a>
-      <nav aria-label="Principal">
-        {availableFeatures.map((f) => <a href={f.route} class:list={{ active: Astro.url.pathname.startsWith(f.route) }}>{f.name}</a>)}
+      <a class="site-name" href={path("home", lang)}>{siteName}</a>
+      <nav aria-label={t(lang, "nav.label")}>
+        {availableFeatures.map((f) => <a href={f.route} class:list={{ active: address.startsWith(f.section) }}>{f.name}</a>)}
       </nav>
     </header>
     <main>
       <div class="card tools">
-        <Search />
+        <Search lang={lang} />
         <slot name="actions" />
-        <Account />
+        <Account lang={lang} />
+        <LanguageSwitch lang={lang} bilingual={bilingual} />
         <slot name="breadcrumb" />
       </div>
       <slot />
-      {credits && <aside class="card credits" aria-label="Crédits">
-        <Copyright />
+      {credits && <aside class="card credits" aria-label={t(lang, "rights.label")}>
+        <Copyright lang={lang} />
       </aside>}
     </main>
+    <PageMessages lang={lang} prefixes={["search.", "signOut.", ...messagePrefixes]} />
     <script is:inline define:vars={{ IFRAME_HOSTS }}>
       if (window.self !== window.top) {
         // Only the host site receives the height; document.referrer gives its origin.

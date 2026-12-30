@@ -28,6 +28,14 @@ html.embedded .site-header { display: none; }
 .icon-button { width: 44px; height: 44px; padding: 0; justify-content: center; flex: none; }
 .icon-button svg, .magnifier { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
+/* Language choice, shown alone and in an iframe. */
+.languages { display: flex; flex: none; font-size: 13px; }
+.languages a { padding: 6px 8px; color: var(--muted); text-decoration: none; }
+.languages a + a { border-left: 1px solid var(--muted); }
+.languages a:hover { color: var(--text); text-decoration: underline; }
+.languages a[aria-current] { color: var(--gold2); font-weight: 600; }
+.english-offer { flex: 1 0 100%; margin: 0; font-size: 13px; text-align: right; }
+
 .search { position: relative; flex: 1 1 0; min-width: 0; }
 .search input { height: 44px; padding-left: 40px; }
 .search input::placeholder { color: var(--muted); }
@@ -135,6 +143,7 @@ a.poster:hover, .wing:hover { border-color: var(--gold); }
 @media (max-width: 640px) {
   .card { padding: 16px 14px; }
   .tools { padding: 10px; }
+  .languages { flex: 1 0 100%; justify-content: flex-end; }
   .wings { grid-template-columns: minmax(0, 1fr); }
   .sections { gap: 8px; }
   .sections .poster { aspect-ratio: .95; }

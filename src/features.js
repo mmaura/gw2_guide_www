@@ -1,6 +1,6 @@
 import { HISTORY_API } from "./config.js";
 import { t } from "./i18n/index.js";
-import { path } from "./routes.js";
+import { path, published } from "./routes.js";
 
 // Registry of the main features. The home page, the menu and the search depend on it:
 // to add a feature, add an entry here, its texts in src/i18n/, its addresses in
@@ -32,7 +32,9 @@ const registry = [
 export const featuresFor = (lang) => registry.map(({ id, route, nameKey, descriptionKey, available }) => ({
   id,
   name: t(lang, nameKey),
-  route: path(route, lang),
+  route: published(path(route, lang)),
+  // Where the feature lives, even if its page is not written in this language yet.
+  section: path(route, lang),
   description: descriptionKey ? t(lang, descriptionKey) : "",
   available,
 }));

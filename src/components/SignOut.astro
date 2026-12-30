@@ -1,21 +1,27 @@
 ---
 // "Sign out" button: closes the session and empties the browser. The confirmation is inside the
 // page, because confirm() is blocked in some iframes.
+import { t } from "../i18n/index.js";
+
+const { lang = "fr" } = Astro.props;
 ---
 <div class="sign-out">
   <p class="account-message" role="status"></p>
-  <button type="button" class="danger" data-sign-out="ask" hidden>Se déconnecter</button>
-  <div class="confirmation" role="group" aria-label="Confirmer la déconnexion" hidden>
+  <button type="button" class="danger" data-sign-out="ask" hidden>{t(lang, "signOut.ask")}</button>
+  <div class="confirmation" role="group" aria-label={t(lang, "signOut.confirmLabel")} hidden>
     <p tabindex="-1"></p>
     <p class="account-buttons">
-      <button type="button" class="danger" data-sign-out="confirm">Effacer et se déconnecter</button>
-      <button type="button" data-sign-out="cancel">Annuler</button>
+      <button type="button" class="danger" data-sign-out="confirm">{t(lang, "signOut.confirm")}</button>
+      <button type="button" data-sign-out="cancel">{t(lang, "signOut.cancel")}</button>
     </p>
   </div>
 </div>
 <script>
   import { account, historyClient } from "../lib/browser-account.js";
+  import { pageTranslator } from "../lib/i18n.js";
   import { adjustHeight } from "../lib/panels.js";
+
+  const t = pageTranslator();
 
   for (const zone of document.querySelectorAll<HTMLElement>(".sign-out")) {
     const [message, text] = zone.querySelectorAll("p");
@@ -35,9 +41,7 @@
     async function signOut() {
       const closed = historyClient ? await historyClient.signout() : (account.erase(), true);
       // Without an answer from the server, the browser is emptied anyway: say so, without implying that everything is closed.
-      message.textContent = closed
-        ? "Déconnecté. Toutes les données du site ont été effacées de ce navigateur."
-        : "Les données de ce navigateur sont effacées, mais le serveur n'a pas répondu : la session s'y fermera seule, 30 jours au plus après son ouverture.";
+      message.textContent = closed ? t("signOut.done") : t("signOut.doneLocally");
       adjustHeight();
     }
     zone.addEventListener("click", async (e) => {
@@ -50,9 +54,7 @@
       askButton.disabled = false;
       if (kept) return signOut();
       if (!account.state().accountName) return show();
-      text.textContent = account.state().vault
-        ? "Le serveur n'a pas confirmé qu'il garde votre clé API. Elle va être effacée de ce navigateur : il faudra peut-être la saisir de nouveau."
-        : "Votre clé API n'est gardée que dans ce navigateur. Elle va être effacée : il faudra la saisir de nouveau.";
+      text.textContent = account.state().vault ? t("signOut.keyNotConfirmed") : t("signOut.keyOnlyHere");
       toggleConfirmation(true);
       text.focus({ preventScroll: true });
     });

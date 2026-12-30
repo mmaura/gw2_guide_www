@@ -1,0 +1,16 @@
+---
+import Base from "../../layouts/Base.astro";
+import { t } from "../../i18n/index.js";
+import { credits } from "../../lib/guides.js";
+
+const { lang } = Astro.props;
+---
+<Base lang={lang} title={t(lang, "credits.title")}>
+  {lang !== "fr" && (
+    <section class="card">
+      <h1>{t(lang, "credits.title")}</h1>
+      <p>{t(lang, "credits.intro")}</p>
+    </section>
+  )}
+  <div class="content" lang={lang === "fr" ? undefined : "fr"} set:html={credits.html} />
+</Base>

@@ -222,21 +222,12 @@ cargo test --locked
 
 Méthode validée : [conventions.md](conventions.md), « Méthode de traduction », à lire pour chaque lot. Ils se suivent dans l'ordre, à partir du lot 16q, sans attendre la fusion du lot 16 (« Calendrier des tâches cloud »). **Fichiers désignés par leur nom actuel** : le nouveau se lit dans la table du lot 16a, `memoire/correspondances.md`.
 
-Règles communes : textes français inchangés, sauf une phrase assemblée par morceaux, à réécrire entière ; aucune clé sans usage ; « Fini quand » comprend les contrôles communs de la partie touchée.
-
-### Lot 17b. Site : cadre commun et pages simples
-
-- **But** : `/en/` et `/en/credits/`, avec le choix de langue sur toutes les pages.
-- **Dépend de** : lot 17a (terminé ; mécanisme décrit dans [conventions.md](conventions.md), « État vérifié »).
-- **Fichiers** : `src/layouts/Base.astro` (`lang`, `hreflang`, menu, `#key=` et `#link=`), `src/components/Copyright.astro`, `SignOut.astro`, `Search.astro` (textes seulement), `src/pages/index.astro`, `credits.astro`, `404.astro`, nouvelles pages sous `src/pages/en/`, `src/styles/`, `scripts/captures.mjs` si besoin.
-- **Méthode** : un composant par page, reçu par deux fichiers de route très courts, pour ne pas écrire deux fois la page.
-- **Attention** : tant qu'une page anglaise n'existe pas, son lien et le choix de langue mènent à `/en/`, sans lien cassé. Crédits : le texte vient de `COPYRIGHT.md`, en français. Recommandé : courte présentation anglaise au catalogue, puis l'original marqué `lang="fr"` ; mention ArenaNet reprise telle quelle. Une seule page 404, avec une phrase dans chaque langue : un serveur statique n'en sert en général qu'une.
-- **Fini quand** : choix de langue, choix gardé en ouvrant `/`, ligne proposée à un navigateur anglais et effacement à la déconnexion contrôlés, stockage bloqué compris ; captures de `/` et `/en/` à 320 et 880 px, seules et en iframe.
+Règles communes : textes français inchangés, sauf une phrase assemblée par morceaux, à réécrire entière ; aucune clé sans usage ; une page anglaise écrite sort de la liste `PENDING` de `src/routes.js` ; « Fini quand » comprend les contrôles communs de la partie touchée.
 
 ### Lot 17c. Site : page anglaise des guides et recherche
 
 - **But** : `/en/guides/` et `/en/search.json`.
-- **Dépend de** : lot 17b. Choix validés dans [conventions.md](conventions.md).
+- **Dépend de** : lot 17b (terminé). Choix validés dans [conventions.md](conventions.md).
 - **Lire aussi** : [guides.md](guides.md), « Source des guides ».
 - **Page** : guides pas encore disponibles en anglais, invitation à les écrire avec un lien vers <https://github.com/mmaura/gw2_guides>, puis en dessous un lien vers `/guides/`, annoncé en français (`hreflang="fr"` sur ce lien). Aucune copie ni liste de guides.
 - **Fichiers** : nouvelle page sous `src/pages/en/`, `src/pages/recherche.json.js` et son équivalent anglais, `src/components/Search.astro` (adresse de l'index et ligne « Search the French guides »), choix de langue sur `src/pages/guides/`, `scripts/verifier.mjs` (son compte de guides ne doit pas changer).
@@ -403,6 +394,7 @@ Règles communes : fichiers désignés par leur nom actuel, le nouveau se lit da
 
 ## Autres tâches ouvertes
 
+- Lot 17b, contrôles en local (faits dans le cloud avec Chrome sans bac à sable et un site hôte imité) : regarder `/`, `/en/`, `/en/credits/` et une adresse inconnue dans un vrai navigateur ; le choix de langue dans l'iframe du vrai site hôte, avec un navigateur anglais. À valider : mention de projet de fans laissée en français sur les pages anglaises, textes anglais (`src/i18n/en.json`), liens `hreflang` relatifs (les moteurs de recherche demandent en principe une adresse complète).
 - Lot 17a, contrôle en local : construire l'image du site (`Containerfile`), non essayée dans le cloud. Aucune capture à faire : la génération française est identique à celle d'avant le lot.
 - Relancer `serveur/bout-en-bout.sh` avec un log de raid et un log CM, dès qu'il y en aura (testés le 27 décembre 2026 : une fractale et des strikes, réussites et échecs). La preuve d'un compte GW2 par une vraie clé n'est pas couverte par le script.
 - Valider la page de rendu d'un combat et les points « à valider » de [historique.md](historique.md), [programme-pc.md](programme-pc.md) et [rendu-combats.md](rendu-combats.md).

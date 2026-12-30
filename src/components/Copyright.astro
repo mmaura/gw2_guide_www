@@ -1,12 +1,16 @@
 ---
-// Rights shown at the bottom of a page.
+// Rights shown at the bottom of a page. The two notices come from COPYRIGHT.md of the guides,
+// repeated as they are: the ArenaNet one is in English, the fan project one in French.
+import { t } from "../i18n/index.js";
 import { arenaNetNotice, fanNotice } from "../lib/guides.js";
-const { reuse = false } = Astro.props;
+import { path } from "../routes.js";
+
+const { reuse = false, lang = "fr" } = Astro.props;
 ---
 <p>
-  Textes et dessins des schémas : © mmaura,
-  <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.fr" target="_blank" rel="license noopener">CC BY-NC-SA 4.0</a>.
-  <a href="/credits/">Crédits et licences</a>{reuse && ". Réutilisation non commerciale, en citant l'auteur et sous la même licence."}
+  {t(lang, "rights.works")}
+  <a href={`https://creativecommons.org/licenses/by-nc-sa/4.0/deed.${lang}`} target="_blank" rel="license noopener">CC BY-NC-SA 4.0</a>.
+  <a href={path("credits", lang)}>{t(lang, "credits.title")}</a>{reuse && `. ${t(lang, "rights.reuse")}`}
 </p>
 <p>{arenaNetNotice}</p>
-<p>{fanNotice}</p>
+<p lang={lang === "fr" ? undefined : "fr"}>{fanNotice}</p>

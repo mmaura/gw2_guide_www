@@ -3,6 +3,10 @@
 
 export const LANGUAGES = ["fr", "en"];
 export const DEFAULT_LANGUAGE = "fr";
+// Each language under its own name: never translated.
+export const LANGUAGE_NAMES = { fr: "Français", en: "English" };
+// localStorage entry of the chosen language, only read when "/" is opened. Signing out erases it.
+export const LANGUAGE_STORAGE_KEY = "gw2-language";
 
 // British English: day before month, 24-hour clock.
 const LOCALES = { fr: "fr-FR", en: "en-GB" };

@@ -1,20 +1,25 @@
 ---
 // Search field on every page; the results show on top of the content.
+import { t } from "../i18n/index.js";
+
+const { lang = "fr" } = Astro.props;
 ---
 <div class="search" role="search">
   <svg class="magnifier" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
-  <input type="search" id="site-q" placeholder="Boss, mécanique, succès…" aria-label="Rechercher" autocomplete="off" spellcheck="false" enterkeyhint="go"
+  <input type="search" id="site-q" placeholder={t(lang, "search.placeholder")} aria-label={t(lang, "search.label")} autocomplete="off" spellcheck="false" enterkeyhint="go"
     role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="site-list">
   <div class="search-panel" id="site-panel" hidden>
     <p id="site-status" class="search-status" role="status"></p>
-    <div id="site-list" role="listbox" aria-label="Résultats"></div>
+    <div id="site-list" role="listbox" aria-label={t(lang, "search.results")}></div>
   </div>
-  <noscript><p class="search-status">La recherche demande JavaScript.</p></noscript>
+  <noscript><p class="search-status">{t(lang, "search.noScript")}</p></noscript>
 </div>
 <script>
+  import { pageTranslator } from "../lib/i18n.js";
   import { adjustHeight } from "../lib/panels.js";
   import { highlight, search } from "../lib/search.js";
 
+  const t = pageTranslator();
   const q = document.getElementById("site-q") as HTMLInputElement;
   const panel = document.getElementById("site-panel")!;
   const statusLine = document.getElementById("site-status")!;
@@ -80,17 +85,17 @@
     } catch {
       choices = [];
       list.replaceChildren();
-      statusLine.textContent = "La recherche est indisponible. Modifier le texte pour réessayer.";
+      statusLine.textContent = t("search.unavailable");
       return show(true);
     }
     if (input !== q.value.trim()) return;
     const { terms: words, results } = search(pages, input);
     const shown = results.slice(0, 8);
     statusLine.textContent = !results.length
-      ? `Aucun résultat pour « ${input} ».`
+      ? t("search.none", { input })
       : results.length > shown.length
-        ? `${results.length} pages, les ${shown.length} plus proches`
-        : `${results.length} page${results.length > 1 ? "s" : ""}`;
+        ? t("search.closest", { count: results.length, shown: shown.length })
+        : t("search.pages", { count: results.length });
     choices = shown.flatMap(({ page, sections }: any) => {
       const image = document.createElement(page.i ? "img" : "span");
       image.className = "search-image";

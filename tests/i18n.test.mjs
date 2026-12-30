@@ -4,7 +4,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { catalogues, messagesFor, t } from "../src/i18n/index.js";
 import { createTranslator, DEFAULT_LANGUAGE, formatDate, formatNumber, LANGUAGES, pageTranslator } from "../src/lib/i18n.js";
-import { path, routes, switchLanguage } from "../src/routes.js";
+import { path, published, routes, switchLanguage } from "../src/routes.js";
 
 const parameters = (text) => [...new Set([...JSON.stringify(text).matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort();
 
@@ -90,4 +90,11 @@ test("a guide page leads to the single English page, and shared files do not mov
   assert.equal(switchLanguage("/guides/raids/aile1/#phase-2", "fr"), "/guides/raids/aile1/#phase-2");
   assert.equal(switchLanguage("/en/guides/", "fr"), "/guides/");
   assert.equal(switchLanguage("/fichiers/a.png", "en"), "/fichiers/a.png");
+});
+
+test("a link to an English page not written yet leads to the English home page", () => {
+  assert.equal(published("/en/history/?fight=42"), "/en/");
+  assert.equal(published("/en/guides/"), "/en/");
+  assert.equal(published("/en/credits/"), "/en/credits/");
+  assert.equal(published("/historique/?combat=42"), "/historique/?combat=42");
 });

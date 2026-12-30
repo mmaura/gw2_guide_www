@@ -291,8 +291,8 @@ async function principal() {
   if (o.aide) return console.log(AIDE);
   if (o.iframe) {
     // Lu en texte : src/config.js dépend d'Astro et ne s'importe pas ici.
-    o.hote = readFileSync(path.join(RACINE, "src/config.js"), "utf8").match(/HOTES_IFRAME\s*=\s*\[\s*"([^"]+)"/)?.[1];
-    if (!o.hote) throw new Impossible("HOTES_IFRAME introuvable dans src/config.js.");
+    o.hote = readFileSync(path.join(RACINE, "src/config.js"), "utf8").match(/IFRAME_HOSTS\s*=\s*\[\s*"([^"]+)"/)?.[1];
+    if (!o.hote) throw new Impossible("IFRAME_HOSTS introuvable dans src/config.js.");
   }
   const binaire = trouverNavigateur();
   const racine = o.url ? o.url.replace(/\/*$/, "/") : await servirDist();

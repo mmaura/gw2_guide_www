@@ -1,9 +1,22 @@
 ---
+// A static server generally serves a single 404 page: both languages are on it.
 import Base from "../layouts/Base.astro";
+import { t } from "../i18n/index.js";
+import { LANGUAGES } from "../lib/i18n.js";
+import { path } from "../routes.js";
+
+// The guides only exist in French, so both links lead there.
+const sentence = (lang: string) => t(lang, "notFound.text", {
+  link: `<a href="${path("guides", "fr")}"${lang === "fr" ? "" : ' hreflang="fr"'}>${t(lang, "notFound.guides")}</a>`,
+});
 ---
-<Base title="Page introuvable">
+<Base title={LANGUAGES.map((lang) => t(lang, "notFound.title")).join(" · ")} bilingual>
   <section class="card">
-    <h1>Page introuvable</h1>
-    <p>Cette adresse n'existe pas ou plus. <a href="/guides/">Voir tous les guides</a>, ou chercher ci-dessus.</p>
+    {LANGUAGES.map((lang) => (
+      <div lang={lang}>
+        {lang === "fr" ? <h1>{t(lang, "notFound.title")}</h1> : <h2>{t(lang, "notFound.title")}</h2>}
+        <p set:html={sentence(lang)} />
+      </div>
+    ))}
   </section>
 </Base>

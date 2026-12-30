@@ -18,6 +18,15 @@ export function path(id, lang) {
   return routes[id][lang];
 }
 
+// English pages not written yet: their links lead to the English home page.
+// Each lot of the translation removes its own (memoire/a-faire.md).
+const PENDING = ["guides", "history", "account", "mentor", "searchIndex"].map((id) => routes[id].en);
+
+// The address itself, or the English home page if it does not exist yet.
+export function published(address) {
+  return PENDING.includes(new URL(address, "http://site.invalid").pathname) ? routes.home.en : address;
+}
+
 // The same address (path, query and fragment) in another language. An address
 // which is not in the table is shared by both languages and stays as it is.
 export function switchLanguage(address, lang) {

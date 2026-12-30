@@ -1,0 +1,26 @@
+---
+import Base from "../../layouts/Base.astro";
+import Illustration from "../Illustration.astro";
+import { featuresFor } from "../../features.js";
+import { t } from "../../i18n/index.js";
+import { banner, tree } from "../../lib/guides.js";
+
+const { lang } = Astro.props;
+const features = featuresFor(lang);
+
+// Optional illustration of a feature, taken from its own content.
+const illustrations = { guides: banner(tree.find((s) => s.banner) || {}) };
+---
+<Base lang={lang} description={t(lang, "home.description")}>
+  <h1 class="visually-hidden">{t(lang, "site.name")}</h1>
+  {features.map((f) =>
+    f.available ? (
+      <a class="poster large" href={f.route}>
+        <Illustration image={illustrations[f.id]} sizes="(min-width: 920px) 880px, 100vw" priority />
+        <span class="poster-text"><strong>{f.name}</strong><span>{f.description}</span></span>
+      </a>
+    ) : (
+      <section class="card upcoming"><h2>{f.name}</h2><span class="chip">{t(lang, "home.upcoming")}</span></section>
+    ),
+  )}
+</Base>

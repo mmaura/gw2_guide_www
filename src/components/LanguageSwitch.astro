@@ -1,0 +1,48 @@
+---
+// "Français | English", to the same page in the other language. On a French page, a discreet
+// line also proposes English to a browser which prefers it: nothing is ever redirected from that.
+import { t } from "../i18n/index.js";
+import { LANGUAGE_NAMES, LANGUAGE_STORAGE_KEY, LANGUAGES } from "../lib/i18n.js";
+import { path, published, switchLanguage } from "../routes.js";
+
+const { lang, bilingual = false } = Astro.props;
+const target = (to: string) => bilingual ? path("home", to) : published(switchLanguage(Astro.url.pathname, to));
+const offer = lang === "fr" && !bilingual;
+---
+<nav class="languages" aria-label={t(lang, "languages.label")} data-storage={LANGUAGE_STORAGE_KEY} data-fixed={bilingual ? "" : undefined}>
+  {LANGUAGES.map((to) => (
+    <a href={target(to)} lang={to} hreflang={to} data-language={to} aria-current={to === lang && !bilingual ? "true" : undefined}>{LANGUAGE_NAMES[to as "fr" | "en"]}</a>
+  ))}
+</nav>
+{offer && <p class="english-offer" lang="en" hidden><a href={target("en")} hreflang="en" data-language="en">{t("en", "languages.offer")}</a></p>}
+<script>
+  import { published, switchLanguage } from "../routes.js";
+  import { adjustHeight } from "../lib/panels.js";
+
+  const zone = document.querySelector<HTMLElement>(".languages")!;
+  const storageKey = zone.dataset.storage!;
+  const links = document.querySelectorAll<HTMLAnchorElement>("a[data-language]");
+
+  // The parameters and the anchor change while the page is used.
+  const update = () => {
+    if (zone.dataset.fixed !== undefined) return;
+    const address = location.pathname + location.search + location.hash;
+    for (const a of links) a.href = published(switchLanguage(address, a.dataset.language!));
+  };
+  update();
+  for (const a of links) {
+    for (const type of ["pointerdown", "focus", "contextmenu"]) a.addEventListener(type, update);
+    a.addEventListener("click", () => {
+      update();
+      try { localStorage.setItem(storageKey, a.dataset.language!); } catch {}
+    });
+  }
+
+  const offer = document.querySelector<HTMLElement>(".english-offer");
+  let chosen: string | null = null;
+  try { chosen = localStorage.getItem(storageKey); } catch {}
+  if (offer && chosen !== "fr" && /^en\b/i.test(navigator.languages?.[0] ?? navigator.language)) {
+    offer.hidden = false;
+    adjustHeight();
+  }
+</script>

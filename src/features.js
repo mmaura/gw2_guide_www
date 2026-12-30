@@ -1,29 +1,40 @@
 import { HISTORY_API } from "./config.js";
+import { t } from "./i18n/index.js";
+import { path } from "./routes.js";
 
 // Registry of the main features. The home page, the menu and the search depend on it:
-// to add a feature, add an entry here and its pages in src/pages/<id>/.
-export const features = [
+// to add a feature, add an entry here, its texts in src/i18n/, its addresses in
+// src/routes.js (under "route") and its pages in src/pages/<folder of the address>/.
+const registry = [
   {
     id: "guides",
-    name: "Guides PVE",
-    route: "/guides/",
-    description: "Les guides de boss : raids, strikes et fractales en mode défi.",
+    route: "guides",
+    nameKey: "features.guides.name",
+    descriptionKey: "features.guides.description",
     available: true,
   },
   {
     id: "mentor",
-    name: "Activity mentor",
-    route: "/mentor/",
-    description: "",
+    route: "mentor",
+    nameKey: "features.mentor.name",
     available: false,
   },
   {
     id: "historique",
-    name: "Historique et statistiques de raid",
-    route: "/historique/",
-    description: "Les combats des joueurs, à partir des logs arcdps.",
+    route: "history",
+    nameKey: "features.history.name",
+    descriptionKey: "features.history.description",
     available: !!HISTORY_API,
   },
 ];
 
-export const availableFeatures = features.filter((f) => f.available);
+// Every feature with its name, description and address in one language.
+export const featuresFor = (lang) => registry.map(({ id, route, nameKey, descriptionKey, available }) => ({
+  id,
+  name: t(lang, nameKey),
+  route: path(route, lang),
+  description: descriptionKey ? t(lang, descriptionKey) : "",
+  available,
+}));
+
+export const availableFeaturesFor = (lang) => featuresFor(lang).filter((f) => f.available);

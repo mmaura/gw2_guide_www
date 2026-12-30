@@ -1,15 +1,17 @@
 ---
 import Base from "../layouts/Base.astro";
 import Illustration from "../components/Illustration.astro";
-import { SITE_NAME } from "../config.js";
-import { features } from "../features.js";
+import { featuresFor } from "../features.js";
+import { t } from "../i18n/index.js";
 import { banner, tree } from "../lib/guides.js";
+
+const features = featuresFor("fr");
 
 // Optional illustration of a feature, taken from its own content.
 const illustrations = { guides: banner(tree.find((s) => s.banner) || {}) };
 ---
 <Base description="Guides de boss de Guild Wars 2 en français.">
-  <h1 class="visually-hidden">{SITE_NAME}</h1>
+  <h1 class="visually-hidden">{t("fr", "site.name")}</h1>
   {features.map((f) =>
     f.available ? (
       <a class="poster large" href={f.route}>

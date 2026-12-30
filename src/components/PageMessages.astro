@@ -1,0 +1,7 @@
+---
+// Gives the scripts of a page the texts of its language only: see pageTranslator (lib/i18n.js).
+import { messagesFor } from "../i18n/index.js";
+
+const { lang, prefixes } = Astro.props;
+---
+<script is:inline type="application/json" id="messages" data-lang={lang} set:html={JSON.stringify(messagesFor(lang, prefixes)).replaceAll("<", "\\u003c")} />

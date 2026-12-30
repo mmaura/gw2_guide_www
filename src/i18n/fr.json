@@ -1,0 +1,8 @@
+{
+  "site.name": "Portail Guild Wars 2",
+  "features.guides.name": "Guides PVE",
+  "features.guides.description": "Les guides de boss : raids, strikes et fractales en mode défi.",
+  "features.mentor.name": "Activity mentor",
+  "features.history.name": "Historique et statistiques de raid",
+  "features.history.description": "Les combats des joueurs, à partir des logs arcdps."
+}

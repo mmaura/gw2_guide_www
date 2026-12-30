@@ -5,17 +5,20 @@ import "../styles/print.css";
 import Account from "../components/Account.astro";
 import Copyright from "../components/Copyright.astro";
 import Search from "../components/Search.astro";
-import { IFRAME_HOSTS, SITE_NAME } from "../config.js";
-import { availableFeatures } from "../features.js";
+import { IFRAME_HOSTS } from "../config.js";
+import { availableFeaturesFor } from "../features.js";
+import { t } from "../i18n/index.js";
 
 const { title, description, keywords, credits = true, noindex = false } = Astro.props;
+const siteName = t("fr", "site.name");
+const availableFeatures = availableFeaturesFor("fr");
 ---
 <!doctype html>
 <html lang="fr">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{title ? `${title} · ${SITE_NAME}` : SITE_NAME}</title>
+    <title>{title ? `${title} · ${siteName}` : siteName}</title>
     {description && <meta name="description" content={description}>}
     {keywords && <meta name="keywords" content={keywords}>}
     <meta name="author" content="mmaura">
@@ -47,7 +50,7 @@ const { title, description, keywords, credits = true, noindex = false } = Astro.
   </head>
   <body>
     <header class="site-header">
-      <a class="site-name" href="/">{SITE_NAME}</a>
+      <a class="site-name" href="/">{siteName}</a>
       <nav aria-label="Principal">
         {availableFeatures.map((f) => <a href={f.route} class:list={{ active: Astro.url.pathname.startsWith(f.route) }}>{f.name}</a>)}
       </nav>

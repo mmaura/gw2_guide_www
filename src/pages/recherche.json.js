@@ -1,12 +1,12 @@
 // Search index. A new feature adds its pages here:
 // t title, e English name, p section, i image, u address, s excerpts.
 import { HISTORY_API } from "../config.js";
-import { availableFeatures } from "../features.js";
+import { availableFeaturesFor } from "../features.js";
 import { breadcrumb, pages, thumbnail } from "../lib/guides.js";
 
 export const GET = () =>
   Response.json([
-    ...availableFeatures.filter((f) => f.id === "historique").map((f) => ({
+    ...availableFeaturesFor("fr").filter((f) => f.id === "historique").map((f) => ({
       f: f.id, t: f.name, u: f.route, s: [{ t: "", a: "", x: f.description }],
     })),
     // The anchors are those of src/pages/compte/index.astro.

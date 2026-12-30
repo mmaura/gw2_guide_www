@@ -1,5 +1,3 @@
-export const SITE_NAME = "Portail Guild Wars 2";
-
 // Sites allowed to show the portal in an iframe: the server must send the same frame-ancestors header (memoire/architecture.md).
 export const IFRAME_HOSTS = ["https://vote-guilde.uberjoe01.workers.dev"];
 

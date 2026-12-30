@@ -18,7 +18,7 @@
 - Conventions habituelles de chaque langage (gofmt, rustfmt), UTF-8, dates ISO 8601 en UTC et codes de langue BCP 47 (`fr`, `en`) dans les échanges.
 - **Tout nouveau code est en anglais, commentaires compris.** Dans un fichier pas encore renommé, les noms déjà là restent, ainsi que les noms français cités par un lot ; pas de renommage au passage, le lot 16 s'en charge.
 
-## Méthode de traduction (validée le 26 décembre 2026, pas encore codée)
+## Méthode de traduction (validée le 26 décembre 2026, en cours)
 
 Réalisation : lots 17a à 17k de [a-faire.md](a-faire.md).
 
@@ -57,7 +57,7 @@ Réalisation : lots 17a à 17k de [a-faire.md](a-faire.md).
 
 ## Règles pour tout nouveau code
 
-Les catalogues n'existent pas avant les lots 17. D'ici là, un nouveau texte français va dans une table ou une constante, à part de la logique (exemple : `HISTORY_MESSAGES`).
+Site : les catalogues existent (« État vérifié »). Serveur et programme du PC : pas avant leurs lots 17 ; d'ici là, un nouveau texte français va dans une table ou une constante, à part de la logique.
 
 - Aucun texte affiché écrit en dur dans la logique : il va dans un catalogue par langue, sous une clé en anglais. Français par défaut, et langue de repli.
 - Phrases entières avec paramètres nommés, sans assemblage de morceaux ; pluriels par les règles de la langue (`Intl.PluralRules` côté site).
@@ -68,6 +68,11 @@ Les catalogues n'existent pas avant les lots 17. D'ici là, un nouveau texte fra
 ## État vérifié
 
 - Variables d'environnement et arguments d'image : tous en anglais, sans ancien nom accepté. Liste dans [serveur/LISEZMOI.md](../serveur/LISEZMOI.md). Les noms des secrets et du volume podman, et le dossier `/donnees` de l'image, restent : les changer couperait l'accès aux données existantes.
-- Aucun système de traduction. Textes en dur dans `src/`, `serveur/` et `gw2_arcdps_loader/src/`. Point de départ : `HISTORY_MESSAGES` (`src/lib/history.js`) et `REFUSAL_MESSAGES` (`gw2_arcdps_loader/src/client.rs`) associent un code d'erreur du serveur à un texte, avec un texte général pour un code inconnu.
+- Site, mécanisme en place (lot 17a), aucune page traduite :
+  - `src/i18n/fr.json` et `en.json` ; `t(lang, clé, paramètres)` et `messagesFor(lang, préfixes)` dans `src/i18n/index.js`, pour la génération. Une clé, une langue ou un paramètre inconnu lève une erreur, donc la génération échoue. Les paramètres numériques sont mis en forme selon la langue : passer une année ou un identifiant en texte.
+  - `src/lib/i18n.js` : pluriels, `formatDate`, `formatNumber` (`fr-FR`, `en-GB`). Script d'une page : poser `<PageMessages lang prefixes />` (`src/components/`), puis `pageTranslator()`.
+  - `src/routes.js` : table des adresses et des paramètres, `path()` et `switchLanguage()`. `#key=` et `#link=` ne sont pas encore lus (lot 17b) ; `src/lib/fights.js` garde ses paramètres français (lot 17d).
+  - `tests/i18n.test.mjs` : une clé s'emploie comme `t(…, "clé")` ou dans une propriété finissant par `Key`, sinon elle passe pour inutilisée.
+- Hors noms et descriptions des fonctions et nom du site, les textes restent en dur dans `src/`, comme dans `serveur/` et `gw2_arcdps_loader/src/`. Point de départ : `HISTORY_MESSAGES` (`src/lib/history.js`) et `REFUSAL_MESSAGES` (`gw2_arcdps_loader/src/client.rs`) associent un code d'erreur du serveur à un texte, avec un texte général pour un code inconnu.
 - Toute erreur de l'API a un code de la liste fermée `errorCodes` (`serveur/error_codes_test.go`), contrôlée par un test : un nouveau code s'ajoute là, dans [correspondances.md](correspondances.md) et dans les textes du site ou du programme du PC.
 - `fr-FR` en dur dans une dizaine d'endroits de `src/`, `lang="fr"` dans `src/layouts/Base.astro`.

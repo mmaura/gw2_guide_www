@@ -1,0 +1,8 @@
+{
+  "site.name": "Guild Wars 2 Portal",
+  "features.guides.name": "PvE guides",
+  "features.guides.description": "Boss guides: raids, strikes and challenge mode fractals.",
+  "features.mentor.name": "Activity mentor",
+  "features.history.name": "Raid history and statistics",
+  "features.history.description": "Players' fights, from arcdps logs."
+}

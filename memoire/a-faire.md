@@ -121,7 +121,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 
 - **Premier point, avant tout code** : établir si arcdps produit des logs sur Mac, et où. **Non vérifié à ce jour.** Sans réponse sûre, s'arrêter et le dire au responsable.
 - **Lire** : [programme-pc.md](programme-pc.md), dont « Reste à faire » qui détaille la version Mac.
-- **Fichiers** : `gw2_arcdps_loader/src/systeme/mod.rs:5`, `src/icone/mod.rs:8`, `construire.sh`, `deny.toml` ; notice `src/pages/compte/index.astro:240`.
+- **Fichiers** : `gw2_arcdps_loader/src/system/mod.rs:5`, `src/tray/mod.rs:8`, `construire.sh`, `deny.toml` ; notice `src/pages/compte/index.astro:240`.
 - **Fini quand** : `sh gw2_arcdps_loader/construire.sh tester` passe et le programme est essayé sur un vrai Mac.
 
 ## Lot 13. Image de la carte « Historique et statistiques de raid »
@@ -133,7 +133,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 
 ## Lot 16. Code existant en anglais
 
-**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). 16a à 16p sont terminés. 16q se fait par des tâches cloud planifiées, de jour comme de nuit ; 16r à 16t se font en local, avec le responsable.
+**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). 16a à 16q sont terminés ; 16r à 16t se font en local, avec le responsable.
 
 **Autorisation du responsable** (26 décembre 2026, inscrite dans `AGENTS.md`) : ces tâches cloud, et elles seules, peuvent faire des commits et les pousser sur la seule branche `lot-16-anglais`. Jamais sur `main` ni `dev`, sans fusion ni push forcé. Il relit avant toute fusion. Protection faite sur GitHub : suppression et push forcé interdits sur `main` et `dev`.
 
@@ -196,18 +196,10 @@ cargo test --locked
 
 **Contrôlable en local seulement** (lot 16t) : vrais logs et Elite Insights (`serveur/bout-en-bout.sh`), migration d'une copie de la vraie base, captures d'écran (Chrome refuse en principe de démarrer en `root` sans option que `scripts/captures.mjs` ne passe pas), programme Windows sous Wine, association d'un vrai PC, vraie clé API, vrais mails.
 
-### Lot 16q. Programme du PC : fenêtre, icône, système
-
-- **But** : reste du programme en anglais, commentaires et journal compris.
-- **Dépend de** : lot 16p (terminé).
-- **Fichiers** (environ 1 300 lignes) : `gw2_arcdps_loader/src/fenetre.rs`, `dessin.rs`, `icone/`, `systeme/`, `build.rs` (qui inclut `dessin.rs`), et leurs tests.
-- **Attention** : le code Windows n'est vu que par clippy sur la cible Windows. Finir le retrait de la reprise de `gw2-surveillance` : `demarrage_auto_ancien` (`systeme/`), le champ `auto_legacy` de `View` (`pipe.rs`) et son alerte dans `fenetre.rs`. Retirer les exceptions « renommé avec lui » de la table.
-- **Fini quand** : P et `N 16q` passent ; aucun message français dans un appel `journal!` du programme.
-
 ### Lot 16r. Scripts et dossiers, en local
 
 - **But** : finir les renommages, et traduire les commentaires des scripts et fichiers de configuration.
-- **Dépend de** : lot 16q, et relecture de la branche par le responsable.
+- **Dépend de** : lot 16q (terminé), et relecture de la branche par le responsable.
 - **Fichiers** : dossier `serveur/` et ses scripts, `gw2_arcdps_loader/` (`construire.sh`, `Containerfile`, `deny.toml`), `scripts/` et leurs options, `package.json`, `serveur/Containerfile`.
 - **Attention** : volumes, secrets et données de la base locale gardent leur nom ; `.gitignore` et `.containerignore` suivent le nouveau dossier (`serveur/donnees/` contient de vrais logs) : le vérifier avec `git status` avant tout commit.
 - **Fini quand** : S, W, P et N passent pour tous les lots, avec les nouvelles commandes.

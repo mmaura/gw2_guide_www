@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::logger::log_line;
 use crate::pairing::{self, Progress};
 use crate::state::{App, Command, Health, Log, ServerWait, Step, describe_error};
-use crate::systeme;
+use crate::system;
 use crate::watcher::file_name;
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Default)]
@@ -75,7 +75,6 @@ pub struct View {
     pub writing: usize,
     pub logs: Vec<LogRow>,
     pub auto: bool,
-    pub auto_legacy: bool,
     pub possible: Vec<String>,
     pub choice: Option<FolderChoiceView>,
     pub request: Option<PairingView>,
@@ -140,7 +139,7 @@ fn describe(path: &str, l: &Log) -> LogRow {
 
 impl App {
     fn view(&self, possible: &[String], pc_name: &str) -> View {
-        let (auto, auto_legacy) = (systeme::demarrage_auto(), systeme::demarrage_auto_ancien());
+        let auto = system::auto_startup();
         let i = self.lock();
         let e = &i.settings;
         let count = |step| e.logs.values().filter(|l| l.step == step).count();
@@ -169,7 +168,6 @@ impl App {
             writing: i.candidates.len(),
             logs: logs.into_iter().take(20).map(|(c, l)| describe(c, l)).collect(),
             auto,
-            auto_legacy,
             possible: possible.to_vec(),
             choice: i.folder_choice.as_ref().map(|c| FolderChoiceView {
                 id: c.id,
@@ -224,7 +222,7 @@ impl App {
             }
             Action::Unpair => self.unpair(),
             Action::Auto(active) => {
-                if let Err(e) = systeme::regler_demarrage_auto(active) {
+                if let Err(e) = system::set_auto_startup(active) {
                     self.lock().alert = format!("Réglage du démarrage automatique impossible : {}.", describe_error(&e));
                 }
             }
@@ -254,13 +252,13 @@ pub struct Window {
 impl Window {
     pub fn open(app: &Arc<App>, id: u64) -> std::io::Result<Window> {
         let mut process = std::process::Command::new(std::env::current_exe()?).arg("--window").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
-        systeme::laisser_passer_devant(process.id());
+        system::allow_foreground(process.id());
         let (input, output) = (process.stdin.take(), process.stdout.take());
         if let Some(mut input) = input {
             let app = app.clone();
             std::thread::spawn(move || {
-                let pc_name = pairing::device_name(&systeme::nom_du_pc());
-                let possible = systeme::dossiers_possibles();
+                let pc_name = pairing::device_name(&system::pc_name());
+                let possible = system::possible_folders();
                 let mut last = String::new();
                 loop {
                     let line = serde_json::to_string(&app.view(&possible, &pc_name)).unwrap_or_default();
@@ -301,7 +299,7 @@ impl Window {
             Ok(s) if s.success() => {}
             s => {
                 log_line!("window: {s:?}");
-                systeme::notifier("La fenêtre du programme s'est fermée à cause d'un problème. La surveillance continue.");
+                system::notify("La fenêtre du programme s'est fermée à cause d'un problème. La surveillance continue.");
             }
         }
     }

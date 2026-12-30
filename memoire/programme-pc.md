@@ -80,7 +80,7 @@ Une étiquette publiée ne se déplace pas : corriger, puis publier une nouvelle
 
 ## Reste à faire
 
-- Version Mac : un module `macos` dans `src/systeme/` (réglages, notification, jeton, dossier des logs, démarrage automatique) et dans `src/icone/`, une cible dans `construire.sh` et `deny.toml`, puis la notice de `/compte/`, qui dit qu'il n'en existe pas.
+- Version Mac : un module `macos` dans `src/system/` (réglages, notification, jeton, dossier des logs, démarrage automatique) et dans `src/tray/`, une cible dans `construire.sh` et `deny.toml`, puis la notice de `/compte/`, qui dit qu'il n'en existe pas.
 - Mise à disposition publique : page de téléchargement sur le site, signature Windows, mises à jour. Le programme ne peut pas révoquer lui-même son jeton : le joueur le fait sur le site.
 - Installation sous Linux, **demandée pour plus tard** (27 décembre 2026) : joindre à l'archive une icône, un fichier `.desktop` et un `install.sh` sans droits d'administrateur, qui copie le tout dans `~/.local` et sait aussi désinstaller (recommandé). Fichiers dans `packaging/`, ajoutés par `package.py`. À vérifier : entrée du menu, et démarrage automatique, qui inscrit le chemin du programme lancé : s'il était déjà activé depuis un autre dossier, il faut le mettre à jour. Textes affichés traduisibles.
 - **Pas d'AppImage** (décidé le 27 décembre 2026) : le programme est déjà un seul fichier presque sans dépendance, la glibc 2.35 resterait nécessaire, et le démarrage automatique inscrirait un chemin temporaire. À revoir avec une page de téléchargement publique.

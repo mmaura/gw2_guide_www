@@ -4,19 +4,19 @@
 
 mod archive;
 mod client;
-mod dessin;
-mod fenetre;
-mod icone;
+mod drawing;
 mod local_port;
 mod logger;
 mod pairing;
 mod pipe;
 mod state;
-mod systeme;
+mod system;
 #[cfg(test)]
 mod tests;
+mod tray;
 mod upload;
 mod watcher;
+mod window;
 
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -35,7 +35,7 @@ fn main() -> ExitCode {
     for a in std::env::args().skip(1) {
         match a.as_str() {
             "--background" | "--discret" => background = true, // automatic startup: no window
-            "--window" => return fenetre::lancer(),
+            "--window" => return window::launch(),
             "--version" => {
                 println!("{}", env!("CARGO_PKG_VERSION"));
                 return ExitCode::SUCCESS;
@@ -49,14 +49,14 @@ fn main() -> ExitCode {
     match launch(background) {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
-            systeme::avertir(&message);
+            system::show_error(&message);
             ExitCode::FAILURE
         }
     }
 }
 
 fn launch(background: bool) -> Result<(), String> {
-    let config = systeme::dossier_config().ok_or("Dossier de configuration introuvable.")?;
+    let config = system::config_folder().ok_or("Dossier de configuration introuvable.")?;
     let folder = config.join(NAME);
     let problem = |e: std::io::Error| format!("Dossier de réglages inutilisable ({}) : {}.", folder.display(), state::describe_error(&e));
     let mut builder = fs::DirBuilder::new();
@@ -75,7 +75,7 @@ fn launch(background: bool) -> Result<(), String> {
         },
     };
 
-    systeme::preparer();
+    system::prepare();
     logger::open(&folder.join("log.txt"));
     let _ = fs::remove_file(folder.join("open"));
     let (commands, received) = mpsc::channel();
@@ -139,10 +139,10 @@ fn run_loop(app: &Arc<App>, received: &mpsc::Receiver<Command>) {
 /// Every second: icon, notifications, request to open from another instance.
 fn tick(app: &Arc<App>) {
     const BETWEEN_REJECTIONS: Duration = Duration::from_secs(60);
-    let mut icon = icone::Icone::poser(app.clone());
+    let mut icon = tray::Tray::install(app.clone());
     let mut last_rejection: Option<Instant> = None;
     loop {
-        icon.actualiser();
+        icon.refresh();
         if fs::remove_file(app.file_path("open")).is_ok() {
             let _ = app.commands.send(Command::Open);
         }
@@ -160,7 +160,7 @@ fn tick(app: &Arc<App>) {
             }
         }
         for m in messages {
-            systeme::notifier(&m);
+            system::notify(&m);
         }
         thread::sleep(Duration::from_secs(1));
     }

@@ -1120,6 +1120,36 @@ Noms dont la traduction mot à mot tromperait ou se heurterait à une autre. Les
 | `OR` | `GOLD` | 16q |  |  |
 | `OR2` | `GOLD2` | 16q |  |  |
 
+Choisis au lot 16q, hors contrôle :
+
+| Ancien | Nouveau | Précision |
+|---|---|---|
+| `Attention` | `Warning` | variante de `Drawing` |
+| `contour` | `outline` |  |
+| `dans` | `inside` | `in` est réservé en Rust |
+| `DISCRET` | `MUTED` | couleur ; `discret` reste `background` pour l'option |
+| `envoi` | `sender` | émetteur d'un canal, dans `window.rs` |
+| `devant` | `in_front` |  |
+| `association` | `pairing` | méthode de `window.rs` |
+| `trait_` | `border` |  |
+| `coins` | `corners` |  |
+| `marge` | `margin` |  |
+| `compte` | `counts` | texte des compteurs, dans `window.rs` |
+| `resume` | `summary` | « résumé », champ de `Appearance` |
+| `prise` | `handle` | prise de l'icône Linux |
+| `fin` | `suffix` |  |
+| `large` | `wide` | chaîne UTF-16 pour Windows |
+| `laisser_passer_devant` | `allow_foreground` |  |
+| `nom_du_pc` | `pc_name` |  |
+| `dossier_config` | `config_folder` |  |
+| `dossiers_possibles` | `possible_folders` |  |
+| `demarrage_auto` | `auto_startup` |  |
+| `regler_demarrage_auto` | `set_auto_startup` |  |
+| `LOGS_ARCDPS` | `ARCDPS_LOGS` |  |
+| `motif` | `pattern` |  |
+| `ASSOCIER` | `PAIR_HELP` |  |
+| `REASSOCIER` | `REPAIR_HELP` |  |
+
 Choisis au lot 16g, hors contrôle :
 
 | Ancien | Nouveau | Précision |
@@ -2124,31 +2154,6 @@ Lots séparés par des espaces.
 | `*` | `gw2_arcdps_loader/src/tests.rs#old_settings_folder` | 16o 16p 16q | test de reprise d'un ancien dossier de réglages : noms français voulus |
 | `jeton` | `gw2_arcdps_loader/src/state.rs` | 16o | ancien fichier relu puis renommé |
 | `PlatformVerifier` | `gw2_arcdps_loader/src/client.rs` | 16o | type de la bibliothèque `ureq` |
-| `systeme` | `gw2_arcdps_loader/src/state.rs` | 16o | défini dans un fichier du lot 16q, renommé avec lui |
-| `proteger` | `gw2_arcdps_loader/src/state.rs` | 16o | défini dans un fichier du lot 16q, renommé avec lui |
-| `devoiler` | `gw2_arcdps_loader/src/state.rs` | 16o | défini dans un fichier du lot 16q, renommé avec lui |
-| `systeme` | `gw2_arcdps_loader/src/tests.rs` | 16o | défini dans un fichier du lot 16q, renommé avec lui |
-| `proteger` | `gw2_arcdps_loader/src/tests.rs` | 16o | défini dans un fichier du lot 16q, renommé avec lui |
-| `dessin` | `gw2_arcdps_loader/src/main.rs` | 16p | défini dans un fichier du lot 16q, renommé avec lui |
-| `fenetre` | `gw2_arcdps_loader/src/main.rs` | 16p | défini dans un fichier du lot 16q, renommé avec lui |
-| `icone` | `gw2_arcdps_loader/src/main.rs` | 16p | défini dans un fichier du lot 16q, renommé avec lui |
-| `systeme` | `gw2_arcdps_loader/src/main.rs` | 16p | défini dans un fichier du lot 16q, renommé avec lui |
-| `lancer` | `gw2_arcdps_loader/src/main.rs` | 16p | défini dans un fichier du lot 16q, renommé avec lui |
-| `avertir` | `gw2_arcdps_loader/src/main.rs` | 16p | défini dans un fichier du lot 16q, renommé avec lui |
-| `dossier_config` | `gw2_arcdps_loader/src/main.rs` | 16p | défini dans un fichier du lot 16q, renommé avec lui |
-| `preparer` | `gw2_arcdps_loader/src/main.rs` | 16p | défini dans un fichier du lot 16q, renommé avec lui |
-| `Icone` | `gw2_arcdps_loader/src/main.rs` | 16p | défini dans un fichier du lot 16q, renommé avec lui |
-| `poser` | `gw2_arcdps_loader/src/main.rs` | 16p | défini dans un fichier du lot 16q, renommé avec lui |
-| `actualiser` | `gw2_arcdps_loader/src/main.rs` | 16p | défini dans un fichier du lot 16q, renommé avec lui |
-| `notifier` | `gw2_arcdps_loader/src/main.rs` | 16p | défini dans un fichier du lot 16q, renommé avec lui |
-| `systeme` | `gw2_arcdps_loader/src/pipe.rs` | 16p | défini dans un fichier du lot 16q, renommé avec lui |
-| `demarrage_auto` | `gw2_arcdps_loader/src/pipe.rs` | 16p | défini dans un fichier du lot 16q, renommé avec lui |
-| `demarrage_auto_ancien` | `gw2_arcdps_loader/src/pipe.rs` | 16p | défini dans un fichier du lot 16q, renommé avec lui |
-| `regler_demarrage_auto` | `gw2_arcdps_loader/src/pipe.rs` | 16p | défini dans un fichier du lot 16q, renommé avec lui |
-| `laisser_passer_devant` | `gw2_arcdps_loader/src/pipe.rs` | 16p | défini dans un fichier du lot 16q, renommé avec lui |
-| `nom_du_pc` | `gw2_arcdps_loader/src/pipe.rs` | 16p | défini dans un fichier du lot 16q, renommé avec lui |
-| `dossiers_possibles` | `gw2_arcdps_loader/src/pipe.rs` | 16p | défini dans un fichier du lot 16q, renommé avec lui |
-| `notifier` | `gw2_arcdps_loader/src/pipe.rs` | 16p | défini dans un fichier du lot 16q, renommé avec lui |
 | `cle` | `src/lib/compte.js` `tests/compte.test.mjs` | 16k | ancien champ ou ancienne section du stockage du navigateur, relu puis réécrit ; test de cette reprise |
 | `nom` | `src/lib/compte.js` `tests/compte.test.mjs` | 16k | ancien champ ou ancienne section du stockage du navigateur, relu puis réécrit ; test de cette reprise |
 | `coffre` | `src/lib/compte.js` `tests/compte.test.mjs` | 16k | ancien champ ou ancienne section du stockage du navigateur, relu puis réécrit ; test de cette reprise |

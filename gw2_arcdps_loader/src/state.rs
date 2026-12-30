@@ -15,7 +15,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::client::MAX_WAIT;
 use crate::logger::log_line;
 use crate::pairing::PairingRequest;
-use crate::systeme;
+use crate::system;
 use crate::watcher::{Candidate, FolderChoice};
 
 pub type Date = Timestamp;
@@ -262,7 +262,7 @@ impl App {
     }
 
     pub fn save_token(&self, token: &str) -> io::Result<()> {
-        write_file(&self.file_path(TOKEN_FILE), &systeme::proteger(token.as_bytes())?)
+        write_file(&self.file_path(TOKEN_FILE), &system::protect(token.as_bytes())?)
     }
 
     pub fn forget_token(&self) -> io::Result<()> {
@@ -307,7 +307,7 @@ fn migrate_files(dir: &Path) -> io::Result<bool> {
 }
 
 fn read_token(path: &Path) -> io::Result<String> {
-    String::from_utf8(systeme::devoiler(&fs::read(path)?)?).map_err(|_| io::Error::other("unexpected content"))
+    String::from_utf8(system::unprotect(&fs::read(path)?)?).map_err(|_| io::Error::other("unexpected content"))
 }
 
 /// Replaces at once: a cut leaves either the old or the new content.

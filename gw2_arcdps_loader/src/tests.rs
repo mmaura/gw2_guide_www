@@ -816,7 +816,7 @@ fn old_settings_folder() {
         list.join(",")
     );
     fs::write(d.join("etat.json"), old).unwrap();
-    fs::write(d.join("jeton"), crate::systeme::proteger(b"secret-token").unwrap()).unwrap();
+    fs::write(d.join("jeton"), crate::system::protect(b"secret-token").unwrap()).unwrap();
     fs::write(d.join("etat.abime.json"), "{").unwrap();
     fs::write(d.join("journal.txt"), "old lines").unwrap();
 

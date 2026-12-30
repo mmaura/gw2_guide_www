@@ -44,7 +44,7 @@ impl ksni::Tray for Objet {
             StandardItem {
                 label: if pause { "Reprendre" } else { "Mettre en pause" }.into(),
                 activate: Box::new(move |o: &mut Self, _| {
-                    o.app.regler_pause(!pause);
+                    o.app.set_pause(!pause);
                     o.apparence = apparence(&o.app);
                 }),
                 ..Default::default()

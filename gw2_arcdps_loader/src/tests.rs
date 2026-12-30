@@ -12,11 +12,11 @@ use tempfile::TempDir;
 use zip::write::SimpleFileOptions;
 
 use crate::archive::{Error, check};
-use crate::association::{Avancement, nom_appareil};
 use crate::client::parse_server;
-use crate::porte::repondre;
+use crate::local_port::respond;
+use crate::pairing::{Progress, device_name};
+use crate::pipe::{Action, describe_wait};
 use crate::state::{App, Command, Date, Health, ServerWait, Settings, Shared, Step};
-use crate::tube::{Action, describe_wait};
 
 fn archive(files: &[(&str, &[u8])]) -> Vec<u8> {
     let mut z = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -367,7 +367,7 @@ fn temporary_refusals_wait_and_keep_the_log() {
         let (e, path) = ready(&server);
         e.app.save_token("secret-token").unwrap();
         assert!(e.app.upload_one() && !e.app.upload_one(), "{error}");
-        e.app.agir(Action::Reessayer);
+        e.app.apply(Action::Retry);
         assert!(!e.app.upload_one(), "{error}: the button must not shorten the wait of the server");
         {
             let i = e.app.lock();
@@ -434,7 +434,7 @@ fn pair(e: &Fixture, server: &str, code: &str) {
     forget_last_request(e);
     assert_eq!(request(&e.app, &pairing_link(server, code), HOST).0, 303);
     let id = wait_for_preview(e);
-    e.app.confirmer_association(id, "PC", true);
+    e.app.confirm_pairing(id, "PC", true);
 }
 
 #[test]
@@ -450,7 +450,7 @@ fn blocked_account_stops_everything_until_paired_again() {
         (f.status, f.error, f.early) = (403, "account_blocked".into(), true);
     }
     assert!(e.app.upload_one());
-    e.app.agir(Action::Reessayer);
+    e.app.apply(Action::Retry);
     assert!(!e.app.upload_one() && !e.app.track_one());
     assert!(!e.app.file_path("token").exists());
     {
@@ -501,7 +501,7 @@ fn too_many_devices() {
     let e = fixture();
     fake.lock().unwrap().pairing_error = "device_limit_reached".into();
     pair(&e, &server, "code");
-    let Some(Avancement::Erreur(text)) = progress(&e) else { panic!("{:?}", progress(&e)) };
+    let Some(Progress::Error(text)) = progress(&e) else { panic!("{:?}", progress(&e)) };
     assert!(text.contains("nombre maximal de PC") && text.contains("révoquer"), "{text}");
     assert!(e.app.lock().token.is_empty());
     // A device was revoked: the same code still works.
@@ -539,15 +539,15 @@ fn refusal_messages() {
 fn missing_server_and_pause() {
     let free = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
     let (e, c) = ready(&format!("http://{free}"));
-    e.app.agir(Action::Pause(true));
+    e.app.apply(Action::Pause(true));
     assert!(!e.app.upload_one(), "upload during the pause");
     assert_eq!(e.app.lock().health(), Health::Paused);
-    e.app.agir(Action::Pause(false));
+    e.app.apply(Action::Pause(false));
     assert!(e.app.upload_one());
     assert_eq!(e.step(&c), Some(Step::Waiting));
     assert!(!e.app.upload_one(), "without waiting");
     assert!(e.app.lock().connection_error.contains("le serveur ne répond pas"));
-    e.app.agir(Action::Reessayer);
+    e.app.apply(Action::Retry);
     assert!(e.app.upload_one(), "the retry button must lift the wait");
 }
 
@@ -592,7 +592,7 @@ fn server_addresses() {
 }
 
 fn request(app: &Arc<App>, line: &str, headers: &str) -> (u16, String) {
-    let r = String::from_utf8(repondre(app, &format!("{line} HTTP/1.1\r\n{headers}\r\n"))).unwrap();
+    let r = String::from_utf8(respond(app, &format!("{line} HTTP/1.1\r\n{headers}\r\n"))).unwrap();
     (r.split(' ').nth(1).unwrap().parse().unwrap(), r)
 }
 
@@ -602,13 +602,13 @@ fn pairing_link(server: &str, code: &str) -> String {
     format!("GET /pair?{}", url::form_urlencoded::Serializer::new(String::new()).append_pair("server", server).append_pair("code", code).finish())
 }
 
-fn progress(e: &Fixture) -> Option<Avancement> {
-    e.app.lock().pairing_request.as_ref().map(|d| d.avancement.clone())
+fn progress(e: &Fixture) -> Option<Progress> {
+    e.app.lock().pairing_request.as_ref().map(|d| d.progress.clone())
 }
 
 fn wait_for_preview(e: &Fixture) -> u64 {
     for _ in 0..300 {
-        if progress(e) != Some(Avancement::Apercu) {
+        if progress(e) != Some(Progress::Preview) {
             break;
         }
         std::thread::sleep(Duration::from_millis(10));
@@ -629,17 +629,17 @@ fn pairing() {
     assert!(answer.contains("Location: /next\r\n") && !answer.contains("secret-code"));
     assert!(matches!(e.commands.try_recv(), Ok(Command::Open)));
     let id = wait_for_preview(&e);
-    assert_eq!(progress(&e), Some(Avancement::Prete { compte: "Essai.1234".into() }));
+    assert_eq!(progress(&e), Some(Progress::Ready { account: "Essai.1234".into() }));
     assert!(e.app.lock().token.is_empty(), "nothing before the confirmation");
 
     // Another request does not take its place, and opens no window.
     assert_eq!(request(&e.app, &pairing_link("https://pirate.exemple", "x"), HOST).0, 409);
     assert_eq!(request(&e.app, &pairing_link(&server, "secret-code"), HOST).0, 303, "page reloaded");
     assert!(e.commands.try_recv().is_err());
-    e.app.confirmer_association(id + 1, "PC", false);
+    e.app.confirm_pairing(id + 1, "PC", false);
     assert!(e.app.lock().token.is_empty(), "number of another request");
 
-    e.app.confirmer_association(id, "  Mon\u{202e}\nPC ", false);
+    e.app.confirm_pairing(id, "  Mon\u{202e}\nPC ", false);
     assert_eq!(e.app.lock().token, "secret-token");
     assert!(progress(&e).is_none());
     let body = String::from_utf8(fake.lock().unwrap().received.last().unwrap().1.clone()).unwrap();
@@ -655,23 +655,23 @@ fn pairing() {
     forget_last_request(&e);
     assert_eq!(request(&e.app, &pairing_link(&server, "code2"), HOST).0, 303);
     let id = wait_for_preview(&e);
-    e.app.confirmer_association(id, "PC", false);
+    e.app.confirm_pairing(id, "PC", false);
     assert_eq!(e.app.lock().settings.account_name, "Essai.1234", "changed without the box checked");
-    e.app.confirmer_association(id, "PC", true);
+    e.app.confirm_pairing(id, "PC", true);
     assert_eq!(e.app.lock().settings.account_name, "Autre.5678");
 
     // Expired request, then cancelled.
     forget_last_request(&e);
     request(&e.app, &pairing_link(&server, "code3"), HOST);
     let id = wait_for_preview(&e);
-    e.app.lock().pairing_request.as_mut().unwrap().fin = Instant::now();
+    e.app.lock().pairing_request.as_mut().unwrap().end = Instant::now();
     let before = fake.lock().unwrap().received.len();
-    e.app.confirmer_association(id, "PC", true);
+    e.app.confirm_pairing(id, "PC", true);
     assert_eq!(fake.lock().unwrap().received.len(), before, "expired code sent");
-    e.app.annuler_association();
+    e.app.cancel_pairing();
     assert!(progress(&e).is_none());
 
-    e.app.dissocier();
+    e.app.unpair();
     assert!(!e.app.file_path("token").exists() && e.app.lock().settings.server.is_empty());
 }
 
@@ -693,12 +693,12 @@ fn pairing_with_https_origin() {
     let headers = format!("{HOST}Referer: {origin}/\r\nSec-Fetch-Site: cross-site\r\nSec-Fetch-Mode: navigate\r\nSec-Fetch-Dest: document\r\n");
     assert_eq!(request(&e.app, &pairing_link(&origin, "secret-code"), &headers).0, 303);
     assert!(matches!(e.commands.try_recv(), Ok(Command::Open)));
-    assert_eq!(e.app.lock().pairing_request.as_ref().unwrap().serveur, origin);
+    assert_eq!(e.app.lock().pairing_request.as_ref().unwrap().server, origin);
     let hello = received.recv_timeout(Duration::from_secs(10)).unwrap();
     assert_eq!(hello[0], 0x16, "TLS handshake expected");
     assert!(!hello.windows(11).any(|w| w == b"secret-code"));
     wait_for_preview(&e);
-    assert!(matches!(progress(&e), Some(Avancement::Erreur(_))), "no answer over TLS: nothing to confirm");
+    assert!(matches!(progress(&e), Some(Progress::Error(_))), "no answer over TLS: nothing to confirm");
     assert!(e.app.lock().token.is_empty());
 }
 
@@ -734,8 +734,8 @@ fn local_port() {
 
 #[test]
 fn device_names() {
-    assert_eq!(nom_appareil(" \n\u{200b} "), "PC");
-    assert_eq!(nom_appareil(&"é".repeat(80)), "é".repeat(60));
+    assert_eq!(device_name(" \n\u{200b} "), "PC");
+    assert_eq!(device_name(&"é".repeat(80)), "é".repeat(60));
 }
 
 #[test]

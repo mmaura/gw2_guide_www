@@ -133,7 +133,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 
 ## Lot 16. Code existant en anglais
 
-**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). 16a à 16o sont terminés. 16p et 16q se font par des tâches cloud planifiées, de jour comme de nuit ; 16r à 16t se font en local, avec le responsable.
+**Décidé** (26 décembre 2026) : tout le code passe en anglais, commentaires compris ([conventions.md](conventions.md)). 16a à 16p sont terminés. 16q se fait par des tâches cloud planifiées, de jour comme de nuit ; 16r à 16t se font en local, avec le responsable.
 
 **Autorisation du responsable** (26 décembre 2026, inscrite dans `AGENTS.md`) : ces tâches cloud, et elles seules, peuvent faire des commits et les pousser sur la seule branche `lot-16-anglais`. Jamais sur `main` ni `dev`, sans fusion ni push forcé. Il relit avant toute fusion. Protection faite sur GitHub : suppression et push forcé interdits sur `main` et `dev`.
 
@@ -196,20 +196,12 @@ cargo test --locked
 
 **Contrôlable en local seulement** (lot 16t) : vrais logs et Elite Insights (`serveur/bout-en-bout.sh`), migration d'une copie de la vraie base, captures d'écran (Chrome refuse en principe de démarrer en `root` sans option que `scripts/captures.mjs` ne passe pas), programme Windows sous Wine, association d'un vrai PC, vraie clé API, vrais mails.
 
-### Lot 16p. Programme du PC : démarrage, association, tube
-
-- **But** : même travail pour ces fichiers.
-- **Dépend de** : lot 16o (terminé).
-- **Fichiers** (environ 800 lignes) : `gw2_arcdps_loader/src/main.rs`, `association.rs`, `porte.rs`, `tube.rs`, et leurs tests dans `tests.rs`.
-- **Attention** : l'ancien démarrage automatique lance le programme avec `--discret` : l'accepter encore, selon la table. `systeme/` écrit cette option au démarrage automatique : y changer cette seule option ici, sans attendre 16q. Ni code ni jeton dans le journal. Le port ne change pas. La reprise de `gw2-surveillance` est retirée depuis le 16o : retirer aussi `X-Gw2-Surveillance` et `Occupant::Ancien` de `porte.rs`, dont le message de `main.rs` annonce encore une reprise qui n'existe plus.
-- **Fini quand** : P et `N 16p` passent ; aucun message français dans un appel `journal!` de ces fichiers.
-
 ### Lot 16q. Programme du PC : fenêtre, icône, système
 
 - **But** : reste du programme en anglais, commentaires et journal compris.
-- **Dépend de** : lot 16p.
+- **Dépend de** : lot 16p (terminé).
 - **Fichiers** (environ 1 300 lignes) : `gw2_arcdps_loader/src/fenetre.rs`, `dessin.rs`, `icone/`, `systeme/`, `build.rs` (qui inclut `dessin.rs`), et leurs tests.
-- **Attention** : le code Windows n'est vu que par clippy sur la cible Windows.
+- **Attention** : le code Windows n'est vu que par clippy sur la cible Windows. Finir le retrait de la reprise de `gw2-surveillance` : `demarrage_auto_ancien` (`systeme/`), le champ `auto_legacy` de `View` (`pipe.rs`) et son alerte dans `fenetre.rs`. Retirer les exceptions « renommé avec lui » de la table.
 - **Fini quand** : P et `N 16q` passent ; aucun message français dans un appel `journal!` du programme.
 
 ### Lot 16r. Scripts et dossiers, en local

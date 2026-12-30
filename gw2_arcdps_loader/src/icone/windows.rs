@@ -52,7 +52,7 @@ fn tenir(app: &Arc<App>) -> Result<(), Box<dyn std::error::Error>> {
         "quitter" => drop(a.commands.send(Command::Quit)),
         "pause" => {
             let pause = a.lock().settings.paused;
-            a.regler_pause(!pause);
+            a.set_pause(!pause);
         }
         _ => {}
     })));

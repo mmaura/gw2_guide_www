@@ -142,7 +142,7 @@ fn exec(chemin: &str) -> String {
             c => s.push(c),
         }
     }
-    s + "\" --discret"
+    s + "\" --background"
 }
 
 pub fn regler_demarrage_auto(actif: bool) -> io::Result<()> {
@@ -190,7 +190,7 @@ mod tests {
         let f = maison.path().join(".config/autostart/gw2_arcdps_loader.desktop");
         regler_auto(&f, true).unwrap();
         let texte = fs::read_to_string(&f).unwrap();
-        assert!(texte.contains("\" --discret\n"), "{texte}");
+        assert!(texte.contains("\" --background\n"), "{texte}");
         regler_auto(&f, false).unwrap();
         regler_auto(&f, false).unwrap();
         assert!(!f.exists());
@@ -200,6 +200,6 @@ mod tests {
     fn lutris_et_exec() {
         let m = Path::new("/home/x");
         assert_eq!(prefixes_lutris("game:\n  exe: /jeux/gw2/drive_c/G/Gw2.exe\n  prefix: '~/gw'\n", m), [PathBuf::from("/jeux/gw2"), m.join("gw")]);
-        assert_eq!(exec("/a b/$x%\"\\"), r#""/a b/\\$x%%\\"\\\\" --discret"#);
+        assert_eq!(exec("/a b/$x%\"\\"), r#""/a b/\\$x%%\\"\\\\" --background"#);
     }
 }

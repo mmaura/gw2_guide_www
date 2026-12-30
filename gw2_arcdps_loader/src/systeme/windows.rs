@@ -132,7 +132,7 @@ pub fn regler_demarrage_auto(actif: bool) -> io::Result<()> {
     if actif {
         let programme = env::current_exe()?;
         let programme = programme.to_str().ok_or_else(|| io::Error::other("chemin du programme illisible"))?;
-        return ecrire_registre(CLE_AUTO, NOM_AUTO, &format!("\"{programme}\" --discret"));
+        return ecrire_registre(CLE_AUTO, NOM_AUTO, &format!("\"{programme}\" --background"));
     }
     // SAFETY : chaînes terminées par zéro.
     match unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, large(CLE_AUTO).as_ptr(), large(NOM_AUTO).as_ptr()) } {

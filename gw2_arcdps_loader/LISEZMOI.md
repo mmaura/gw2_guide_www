@@ -35,7 +35,7 @@ Les deux archives et `SHA256SUMS` sont en bas de la page de l'exécution, dans �
 
 Fermer la fenêtre n'arrête pas la surveillance. L'icône dit où en est le programme : flèche dorée, tout va bien ; deux barres grises, en pause ; point d'exclamation rouge, rien ne part. Son menu : Ouvrir, Mettre en pause, Quitter. Sans zone de notification (GNOME sans extension), relancer le programme rouvre la fenêtre, où se trouve aussi « Quitter le programme ».
 
-`--discret` lance sans fenêtre : c'est ce qu'utilise le démarrage automatique, désactivé par défaut.
+`--background` lance sans fenêtre : c'est ce qu'utilise le démarrage automatique, désactivé par défaut.
 
 ## Fonctionnement
 
@@ -44,7 +44,7 @@ Fermer la fenêtre n'arrête pas la surveillance. L'icône dit où en est le pro
 - Serveur absent : nouvel essai de 5 secondes à 10 minutes plus tard, même après un redémarrage. 429 et 503 : attente demandée par le serveur, même après un redémarrage, sans compter d'échec. 413 et 422 : refus définitif. 401 : envois arrêtés, nouvelle association demandée, logs gardés en attente. Compte bloqué : envois arrêtés, logs gardés ; après le déblocage, associer de nouveau le PC.
 - Une notification prévient d'une association perdue ou d'un log refusé, une seule fois.
 - La fenêtre montre si le log est converti, pas si c'est un down ou un try : le jeton du programme permet seulement d'envoyer.
-- La fenêtre est le même programme, lancé une seconde fois avec `--fenetre` : elle reçoit l'état à afficher et rend les actions demandées (`src/tube.rs`).
+- La fenêtre est le même programme, lancé une seconde fois avec `--window` : elle reçoit l'état à afficher et rend les actions demandées (`src/pipe.rs`).
 
 ## Fichiers
 

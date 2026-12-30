@@ -12,9 +12,9 @@ use std::time::Duration;
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::association::Demande;
 use crate::client::MAX_WAIT;
 use crate::logger::log_line;
+use crate::pairing::PairingRequest;
 use crate::systeme;
 use crate::watcher::{Candidate, FolderChoice};
 
@@ -138,7 +138,7 @@ pub struct Shared {
     pub failures: u32,
     pub retry_at: Option<Date>,
     pub candidates: HashMap<String, Candidate>,
-    pub pairing_request: Option<Demande>,
+    pub pairing_request: Option<PairingRequest>,
     pub last_request: Option<std::time::Instant>,
     pub folder_choice: Option<FolderChoice>,
     pub counter: u64,

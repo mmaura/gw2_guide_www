@@ -1,0 +1,10 @@
+{
+  "mail.unknownName": "(nom inconnu)",
+  "mail.signature": "Ce mail est envoyé automatiquement, inutile d'y répondre.",
+  "mail.signup.subject": "Confirmez votre adresse mail",
+  "mail.signup.body": "Bonjour,\n\nLe compte Guild Wars 2 {account} demande à utiliser cette adresse mail sur notre site.\n\nSi c'est bien vous, ouvrez ce lien pour choisir votre mot de passe :\n\n{link}\n\nLe lien marche une seule fois, pendant 24 heures.\n\nSi ce compte n'est pas le vôtre, n'ouvrez pas le lien et ignorez ce mail : rien ne sera créé.",
+  "mail.emailTaken.subject": "Vous avez déjà un compte",
+  "mail.emailTaken.body": "Bonjour,\n\nQuelqu'un vient de demander un compte sur notre site avec cette adresse mail, mais elle sert déjà à un compte.\n\nSi c'est vous, connectez-vous avec votre mot de passe. Vous l'avez oublié ? Choisissez « Mot de passe oublié » sur cette page :\n\n{link}\n\nSi ce n'est pas vous, vous n'avez rien à faire : votre compte n'a pas changé.",
+  "mail.passwordReset.subject": "Choisissez un nouveau mot de passe",
+  "mail.passwordReset.body": "Bonjour,\n\nUn nouveau mot de passe a été demandé pour votre compte sur notre site (compte Guild Wars 2 {account}).\n\nPour le choisir, ouvrez ce lien :\n\n{link}\n\nLe lien marche une seule fois, pendant 1 heure.\n\nSi votre clé API était gardée sur notre serveur, elle sera effacée : il faudra la saisir de nouveau.\n\nSi vous n'avez rien demandé, ignorez ce mail : votre mot de passe ne change pas."
+}

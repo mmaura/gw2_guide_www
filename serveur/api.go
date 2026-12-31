@@ -65,6 +65,7 @@ func newAPI(b *Database, c Config, f *Converter) *API {
 	m.HandleFunc("POST /api/pairings/exchange", a.rateLimited(a.exchangePairingCode))
 	m.HandleFunc("POST /api/membership", a.requireScope(scopeManage, a.rateLimited(a.membership)))
 	m.HandleFunc("GET /api/account", a.requireScope(scopeManage, a.profile))
+	m.HandleFunc("PUT /api/account/language", a.requireScope(scopeManage, a.setLanguage))
 	m.HandleFunc("POST /api/email-links", a.rateLimited(a.requestAccount))
 	m.HandleFunc("POST /api/email-links/preview", a.rateLimited(a.previewEmailLink))
 	m.HandleFunc("POST /api/email-links/confirm", a.rateLimited(a.confirmEmailLink))

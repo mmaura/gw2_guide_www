@@ -63,6 +63,19 @@ const rejects = (p, code) => assert.rejects(p, { code });
 const savedKey = (n) => JSON.parse(n.local.get("gw2-account") ?? "null")?.key;
 const sessions = (s) => [...s.tokens.values()].filter((j) => j.kind !== "device").length;
 
+test("language of the mails: the one of the page, then the one of the profile", async () => {
+  const s = newServer();
+  const n = browser(s);
+  await n.account.save(A);
+  await n.h.requestSignup(EMAIL, "en");
+  assert.equal(s.received.find((r) => r.call === "POST email-links").body.language, "en");
+  const { token } = s.mails[0];
+  await n.h.confirmLink(token, await n.h.previewLink(token), PASSWORD);
+  assert.equal((await n.h.profile()).language, "en");
+  await n.h.setLanguage("fr");
+  assert.equal((await n.h.profile()).language, "fr");
+});
+
 test("creation of the verified account", async () => {
   const s = newServer();
   const n = browser(s);

@@ -5,6 +5,7 @@ import PasswordField from "../PasswordField.astro";
 import SignOut from "../SignOut.astro";
 import { HISTORY_API } from "../../config.js";
 import { t } from "../../i18n/index.js";
+import { LANGUAGE_NAMES, LANGUAGES } from "../../lib/i18n.js";
 import { anchor } from "../../routes.js";
 
 const { lang } = Astro.props;
@@ -164,6 +165,17 @@ const program = strong("gw2_arcdps_loader");
               <div><dt>{t(lang, "accountPage.gameAccount")}</dt><dd data-text="account"></dd></div>
             </dl>
             <p class="muted">{t(lang, "accountPage.fixedEmail")}</p>
+            <form data-form="language">
+              <div class="field">
+                <label for="mail-language">{t(lang, "accountPage.mailLanguage")}</label>
+                <div class="account-form">
+                  <select id="mail-language" name="language">
+                    {LANGUAGES.map((l) => <option value={l} lang={l}>{LANGUAGE_NAMES[l as "fr" | "en"]}</option>)}
+                  </select>
+                  <button type="submit">{t(lang, "account.save")}</button>
+                </div>
+              </div>
+            </form>
             <details>
               <summary>{t(lang, "accountPage.changePassword")}</summary>
               <form data-form="password">
@@ -409,6 +421,8 @@ const program = strong("gw2_arcdps_loader");
   function checkPlace() {
     const b = page.querySelector<HTMLInputElement>(`[name="place"][value="${profile?.vault ? "server" : "browser"}"]`);
     if (b) b.checked = true;
+    const select = document.getElementById("mail-language") as HTMLSelectElement | null;
+    if (select && profile?.language) select.value = profile.language;
   }
   const profileKey = () => {
     const s = historyClient?.session();
@@ -567,7 +581,7 @@ const program = strong("gw2_arcdps_loader");
     async email(_, v) {
       const { accountName: name } = account.state();
       verifiedName = null;
-      const email = await historyClient!.requestSignup(v("email")).catch((e: any) => {
+      const email = await historyClient!.requestSignup(v("email"), lang).catch((e: any) => {
         if (e.code === "already_verified") verifiedName = name;
         throw e;
       });
@@ -584,6 +598,10 @@ const program = strong("gw2_arcdps_loader");
       return (await historyClient!.changePassword(v("old-password"), newPassword(f, "new-password")))
         ? t("accountForm.passwordChanged")
         : t("accountForm.passwordChangedVaultErased");
+    },
+    async language(_, v) {
+      await historyClient!.setLanguage(v("language"));
+      return t("accountForm.languageSaved");
     },
     async assign(f, v) {
       const logs = f.getAll("log");

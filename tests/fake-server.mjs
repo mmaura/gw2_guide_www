@@ -22,7 +22,7 @@ export function createServer({ now = Date.now, names = {} } = {}) {
   const byEmail = (email) => [...s.accounts.values()].find((c) => c.password_proof && c.email === email);
   const profileOf = (c, j) => ({
     account_id: String(c.id), account_name: c.name, verified: !!c.password_proof, email: c.email, vault: !!c.vault,
-    login_method: j.kind, guild_count: c.guild_count, membership_expires_at: c.membershipExpiresAt,
+    language: c.language ?? "fr", login_method: j.kind, guild_count: c.guild_count, membership_expires_at: c.membershipExpiresAt,
   });
   // Returns { name } or { refusal }. The challenge is used up as soon as it is read, even if the subtoken is then refused.
   const prove = ({ challenge, subtoken }) => {
@@ -39,7 +39,7 @@ export function createServer({ now = Date.now, names = {} } = {}) {
       return [200, { challenge: challengeId, permissions: ["account"], urls: ["/v2/tokeninfo", "/v2/account", `/v2/account/historique-${challengeId}`], expires_at: inMs(300e3) }];
     },
     // Same order of checks as the server: address, mail sending, proof, account, rate.
-    "POST email-links": ({ email, ...body }) => {
+    "POST email-links": ({ email, language = "fr", ...body }) => {
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email ?? "")) return error(400, "invalid_email");
       if (s.mailClosed) return error(503, "email_disabled");
       const { name: name, refusal } = prove(body);
@@ -49,6 +49,7 @@ export function createServer({ now = Date.now, names = {} } = {}) {
       const c = accountOf(name);
       renewMembership(c);
       if (s.mailWait) return [...error(429, "rate_limited"), { "Retry-After": String(s.mailWait) }];
+      c.language = language;
       sendMail(c, email, byEmail(email) ? "taken" : "signup");
       return [202, { requested: true }];
     },
@@ -106,6 +107,7 @@ export function createServer({ now = Date.now, names = {} } = {}) {
       renewMembership(j.c);
       return [200, profileOf(j.c, j)];
     },
+    "PUT account/language": ({ language }, j) => { j.c.language = language; return [200, { language }]; },
     "PUT password": ({ password_proof, new_password_proof, vault }, j) => {
       if (password_proof !== j.c.password_proof) return error(403, "invalid_credentials");
       Object.assign(j.c, { password_proof: new_password_proof, vault });

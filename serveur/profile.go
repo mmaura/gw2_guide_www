@@ -157,9 +157,10 @@ func (a *API) profile(w http.ResponseWriter, r *http.Request) {
 		LoginMethod string  `json:"login_method"`
 		GuildCount  int     `json:"guild_count"`
 		ExpiresAt   string  `json:"membership_expires_at"`
+		Language    string  `json:"language"`
 	}{AccountID: strconv.FormatInt(*j.Account, 10), LoginMethod: j.Kind}
-	err := a.db.QueryRow(r.Context(), "SELECT name, password_hash IS NOT NULL, email, vault IS NOT NULL FROM accounts WHERE id = $1", *j.Account).
-		Scan(&p.AccountName, &p.Verified, &p.Email, &p.Vault)
+	err := a.db.QueryRow(r.Context(), "SELECT name, password_hash IS NOT NULL, email, vault IS NOT NULL, language FROM accounts WHERE id = $1", *j.Account).
+		Scan(&p.AccountName, &p.Verified, &p.Email, &p.Vault, &p.Language)
 	guilds, provenAt, guildsErr := a.guildsOf(r.Context(), a.db, *j.Account)
 	if err := errors.Join(err, guildsErr); err != nil {
 		a.internalError(w, r, err)
@@ -203,7 +204,8 @@ func (a *API) membership(w http.ResponseWriter, r *http.Request) {
 func (a *API) requestAccount(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		accountProof
-		Email string `json:"email"`
+		Email    string `json:"email"`
+		Language string `json:"language"` // of the page; absent: French
 	}
 	if !readJSON(w, r, &q) {
 		return
@@ -211,6 +213,13 @@ func (a *API) requestAccount(w http.ResponseWriter, r *http.Request) {
 	// Checked before the proof, which can be used only once.
 	email, ok := a.readEmail(w, q.Email)
 	if !ok {
+		return
+	}
+	language := q.Language
+	if language == "" {
+		language = defaultLanguage
+	}
+	if !requireLanguage(w, language) {
 		return
 	}
 	if !a.mailer.enabled() {
@@ -221,7 +230,7 @@ func (a *API) requestAccount(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	id, err := a.registerUnverified(r.Context(), g)
+	id, err := a.registerUnverified(r.Context(), g, language)
 	if err != nil {
 		a.fail(w, r, err)
 		return
@@ -241,15 +250,16 @@ func (a *API) requestAccount(w http.ResponseWriter, r *http.Request) {
 			if _, err := tx.Exec(ctx, "DELETE FROM email_links WHERE account_id = $1", c.ID); err != nil {
 				return err
 			}
-			var taken bool
-			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM accounts WHERE email = $1)", email).Scan(&taken); err != nil {
+			// The language of the account which has the address, not of the request.
+			var owner string
+			switch err := tx.QueryRow(ctx, "SELECT language FROM accounts WHERE email = $1", email).Scan(&owner); {
+			case err == nil:
+				m = emailTakenMessage(owner, a.accountPageURL(owner))
+				return nil
+			case !errors.Is(err, pgx.ErrNoRows):
 				return err
 			}
-			if taken {
-				m = emailTakenMessage(a.config.SMTP.Site)
-				return nil
-			}
-			m = signupMessage(a.emailLinkURL(link), c.Name)
+			m = signupMessage(language, a.emailLinkURL(language, link), c.Name)
 			return createEmailLink(ctx, tx, c.ID, signupPurpose, email, link, signupDuration)
 		})
 		return
@@ -258,7 +268,7 @@ func (a *API) requestAccount(w http.ResponseWriter, r *http.Request) {
 
 // registerUnverified stores a proven GW2 account and its guilds, if any. A blocked
 // account is refused, even deleted since. A verified account is refused and left untouched: only its own session may change it.
-func (a *API) registerUnverified(ctx context.Context, g gw2Account) (id int64, err error) {
+func (a *API) registerUnverified(ctx context.Context, g gw2Account, language string) (id int64, err error) {
 	err = pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
 		var verified bool
 		err := tx.QueryRow(ctx, "SELECT id, password_hash IS NOT NULL FROM accounts WHERE gw2_id = $1 FOR UPDATE", g.ID).Scan(&id, &verified)
@@ -272,6 +282,10 @@ func (a *API) registerUnverified(ctx context.Context, g gw2Account) (id int64, e
 			return errAlreadyVerified
 		}
 		if id, err = saveAccount(ctx, tx, g); err != nil {
+			return err
+		}
+		// Empty: the request comes from no page, the language of the account is kept.
+		if _, err := tx.Exec(ctx, "UPDATE accounts SET language = COALESCE(NULLIF($2, ''), language) WHERE id = $1", id, language); err != nil {
 			return err
 		}
 		return a.saveGuilds(ctx, tx, id, recordedGuilds(*g.Guilds))
@@ -295,9 +309,9 @@ func (a *API) requestPasswordReset(w http.ResponseWriter, r *http.Request) {
 		link := newSecret("")
 		err = pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
 			var id int64
-			var gw2ID string
+			var gw2ID, language string
 			var name *string
-			err := tx.QueryRow(ctx, "SELECT id, gw2_id, name FROM accounts WHERE email = $1 FOR UPDATE", email).Scan(&id, &gw2ID, &name)
+			err := tx.QueryRow(ctx, "SELECT id, gw2_id, name, language FROM accounts WHERE email = $1 FOR UPDATE", email).Scan(&id, &gw2ID, &name, &language)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil // unknown address: no mail
 			} else if err != nil {
@@ -306,14 +320,55 @@ func (a *API) requestPasswordReset(w http.ResponseWriter, r *http.Request) {
 			if err := a.refuseBlocked(ctx, tx, gw2ID); err != nil {
 				return err // no mail either
 			}
-			m = passwordResetMessage(a.emailLinkURL(link), name)
+			m = passwordResetMessage(language, a.emailLinkURL(language, link), name)
 			return createEmailLink(ctx, tx, id, passwordResetPurpose, email, link, passwordResetDuration)
 		})
 		return
 	})
 }
 
-func (a *API) emailLinkURL(token string) string { return a.config.SMTP.Site + "/compte/#lien=" + token }
+// accountPages gives, per language, the address of the account page and the name of
+// the anchor which carries a link (src/routes.js).
+var accountPages = map[string]struct{ path, anchor string }{
+	defaultLanguage: {"/compte/", "lien"},
+	"en":            {"/en/account/", "link"},
+}
+
+func (a *API) accountPageURL(language string) string {
+	return a.config.SMTP.Site + accountPages[language].path
+}
+
+func (a *API) emailLinkURL(language, token string) string {
+	return a.accountPageURL(language) + "#" + accountPages[language].anchor + "=" + token
+}
+
+// requireLanguage refuses to record an unknown language.
+func requireLanguage(w http.ResponseWriter, language string) bool {
+	ok := knownLanguage(language)
+	if !ok {
+		writeErrorCode(w, http.StatusBadRequest, "bad_request", "unknown language")
+	}
+	return ok
+}
+
+// setLanguage changes the language of the mails sent to the signed-in account.
+func (a *API) setLanguage(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Language string `json:"language"`
+	}
+	if !readJSON(w, r, &q) || !requireLanguage(w, q.Language) {
+		return
+	}
+	err := a.withAccount(r.Context(), tokenFrom(r), func(tx pgx.Tx, c accountRow) error {
+		_, err := tx.Exec(r.Context(), "UPDATE accounts SET language = $2 WHERE id = $1", c.ID, q.Language)
+		return err
+	})
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"language": q.Language})
+}
 
 // createEmailLink cancels the previous link of the same account.
 func createEmailLink(ctx context.Context, tx pgx.Tx, accountID int64, purpose, email, link string, duration time.Duration) error {

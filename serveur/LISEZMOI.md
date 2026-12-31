@@ -43,6 +43,10 @@ Se connecter sur le site avec cette adresse et ce mot de passe, puis en choisir 
 
 Pour voir la page du site avec ce serveur : `npm run dev`, puis <http://localhost:4321/historique/>.
 
+## Langue des mails
+
+Les mails partent dans la langue du compte (`fr` par défaut, ou `en`), prise de la page où il est créé et modifiable dans le profil. Textes : catalogues [i18n/fr.json](i18n/fr.json) et [i18n/en.json](i18n/en.json), intégrés au programme à la compilation.
+
 ## API
 
 Jeton dans `Authorization: Bearer <jeton>`, avec la portée indiquée. Portée « facultative » : lecture ouverte à tous ; un jeton absent, inconnu, périmé ou révoqué vaut « visiteur » et ne donne jamais 401. Erreur : `{"code", "message"}`, code fixe et message en anglais, pour le diagnostic.
@@ -56,7 +60,8 @@ Jeton dans `Authorization: Bearer <jeton>`, avec la portée indiquée. Portée �
 | `GET /api/fights/{id}/details` | facultative | dégâts et défiance par cible, boons, positions et mécaniques, tirés du JSON d'Elite Insights (format : `Details` dans `details.go`) ; `account_name` comme à la route précédente ; 404 `details_unavailable` si le JSON manque |
 | `GET /api/health` | aucune | état du serveur et de la base |
 | `POST /api/challenges` | aucune | défi pour fabriquer une sous-clé |
-| `POST /api/email-links` | aucune | `{email, challenge, subtoken}` ; prouve le compte GW2 et envoie le mail de création ; 202 |
+| `POST /api/email-links` | aucune | `{email, language, challenge, subtoken}` ; prouve le compte GW2 et envoie le mail de création ; 202 |
+| `PUT /api/account/language` | `manage` | `{language}`, `fr` ou `en` : langue des mails envoyés au compte |
 | `GET /api/tokens` | `manage` | accès en cours du compte |
 | `DELETE /api/tokens/{id}` | `manage` | révoque un de ses accès |
 | `POST /api/pairings` | `manage` | code à usage unique pour un appareil |

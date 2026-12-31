@@ -1,0 +1,10 @@
+{
+  "mail.unknownName": "(unknown name)",
+  "mail.signature": "This email was sent automatically, there is no need to reply.",
+  "mail.signup.subject": "Confirm your email address",
+  "mail.signup.body": "Hello,\n\nThe Guild Wars 2 account {account} is asking to use this email address on our site.\n\nIf this is you, open this link to choose your password:\n\n{link}\n\nThe link works only once, for 24 hours.\n\nIf this account is not yours, do not open the link and ignore this email: nothing will be created.",
+  "mail.emailTaken.subject": "You already have an account",
+  "mail.emailTaken.body": "Hello,\n\nSomeone has just asked for an account on our site with this email address, but it is already used by an account.\n\nIf this is you, sign in with your password. Forgotten it? Choose “Forgotten password?” on this page:\n\n{link}\n\nIf this is not you, there is nothing to do: your account has not changed.",
+  "mail.passwordReset.subject": "Choose a new password",
+  "mail.passwordReset.body": "Hello,\n\nA new password has been requested for your account on our site (Guild Wars 2 account {account}).\n\nTo choose it, open this link:\n\n{link}\n\nThe link works only once, for 1 hour.\n\nIf your API key was stored on our server, it will be erased: you will have to enter it again.\n\nIf you did not ask for anything, ignore this email: your password does not change."
+}

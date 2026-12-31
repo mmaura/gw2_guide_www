@@ -222,9 +222,9 @@ func (c SMTPConfig) compose(email string, m mailMessage) []byte {
 }
 
 // displayName prepares the GW2 account name for the text of a mail.
-func displayName(name *string) string {
+func displayName(language string, name *string) string {
 	if name == nil {
-		return "(nom inconnu)"
+		return translate(language, "mail.unknownName")
 	}
 	return strings.Map(func(c rune) rune {
 		if !unicode.IsPrint(c) {
@@ -234,46 +234,21 @@ func displayName(name *string) string {
 	}, *name)
 }
 
-const signature = "\n\nCe mail est envoyé automatiquement, inutile d'y répondre.\n"
-
-func signupMessage(link string, name *string) mailMessage {
-	return mailMessage{"Confirmez votre adresse mail", `Bonjour,
-
-Le compte Guild Wars 2 ` + displayName(name) + ` demande à utiliser cette adresse mail sur notre site.
-
-Si c'est bien vous, ouvrez ce lien pour choisir votre mot de passe :
-
-` + link + `
-
-Le lien marche une seule fois, pendant 24 heures.
-
-Si ce compte n'est pas le vôtre, n'ouvrez pas le lien et ignorez ce mail : rien ne sera créé.` + signature}
+func newMessage(language, subject, body string) mailMessage {
+	return mailMessage{subject, body + "\n\n" + translate(language, "mail.signature") + "\n"}
 }
 
-func emailTakenMessage(site string) mailMessage {
-	return mailMessage{"Vous avez déjà un compte", `Bonjour,
-
-Quelqu'un vient de demander un compte sur notre site avec cette adresse mail, mais elle sert déjà à un compte.
-
-Si c'est vous, connectez-vous avec votre mot de passe. Vous l'avez oublié ? Choisissez « Mot de passe oublié » sur cette page :
-
-` + site + `/compte/
-
-Si ce n'est pas vous, vous n'avez rien à faire : votre compte n'a pas changé.` + signature}
+func signupMessage(language, link string, name *string) mailMessage {
+	return newMessage(language, translate(language, "mail.signup.subject"),
+		translate(language, "mail.signup.body", "account", displayName(language, name), "link", link))
 }
 
-func passwordResetMessage(link string, name *string) mailMessage {
-	return mailMessage{"Choisissez un nouveau mot de passe", `Bonjour,
+func emailTakenMessage(language, accountPageURL string) mailMessage {
+	return newMessage(language, translate(language, "mail.emailTaken.subject"),
+		translate(language, "mail.emailTaken.body", "link", accountPageURL))
+}
 
-Un nouveau mot de passe a été demandé pour votre compte sur notre site (compte Guild Wars 2 ` + displayName(name) + `).
-
-Pour le choisir, ouvrez ce lien :
-
-` + link + `
-
-Le lien marche une seule fois, pendant 1 heure.
-
-Si votre clé API était gardée sur notre serveur, elle sera effacée : il faudra la saisir de nouveau.
-
-Si vous n'avez rien demandé, ignorez ce mail : votre mot de passe ne change pas.` + signature}
+func passwordResetMessage(language, link string, name *string) mailMessage {
+	return newMessage(language, translate(language, "mail.passwordReset.subject"),
+		translate(language, "mail.passwordReset.body", "account", displayName(language, name), "link", link))
 }

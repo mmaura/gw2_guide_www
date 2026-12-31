@@ -224,19 +224,10 @@ Méthode validée : [conventions.md](conventions.md), « Méthode de traduction 
 
 Règles communes : textes français inchangés, sauf une phrase assemblée par morceaux, à réécrire entière ; aucune clé sans usage ; une page anglaise écrite sort de la liste `PENDING` de `src/routes.js` ; « Fini quand » comprend les contrôles communs de la partie touchée.
 
-### Lot 17g. Serveur : mails et langue du compte
-
-- **But** : mails dans la langue du destinataire.
-- **Dépend de** : lot 17f (terminé).
-- **Lire aussi** : [compte-utilisateur.md](compte-utilisateur.md), « API ».
-- **Fichiers** : `serveur/mail.go`, `profile.go`, `accounts.go`, `database.go` (une migration : colonne `language`, `fr` par défaut), catalogues du serveur et leur test, `serveur/profile_test.go` ; côté site, langue envoyée à la création et réglage dans le profil (`src/lib/historique.js`, `src/components/pages/AccountPage.astro`, `src/i18n/`) ; `serveur/LISEZMOI.md`.
-- **Attention** : une langue inconnue est refusée à l'enregistrement. La langue employée ne doit pas révéler à l'auteur d'une demande qu'une adresse est connue. Lien : `/compte/#lien=` ou `/en/account/#link=`.
-- **Fini quand** : tests des trois mails dans les deux langues, d'un compte anglais demandé depuis la page française, d'un ancien compte (français) et du changement de langue ; mails lus dans Mailpit.
-
 ### Lot 17h. Serveur : ligne de commande
 
 - **But** : aide, résultats et erreurs selon la locale.
-- **Dépend de** : lot 17g.
+- **Dépend de** : lot 17g (terminé).
 - **Fichiers** : `serveur/main.go`, erreurs affichées par ses commandes, catalogues, `serveur/local.sh` (transmettre `LC_ALL`, `LC_MESSAGES` et `LANG` à `podman exec`), `serveur/LISEZMOI.md`.
 - **Attention** : les noms de commandes ne se traduisent pas. Les erreurs de la commande qui lance le serveur vont au journal, donc en anglais. `serveur/bout-en-bout.sh` ne doit pas dépendre de la langue du PC.
 - **Fini quand** : tests du choix de langue (`LC_ALL` avant `LANG`, `C`, vide, `en_GB.UTF-8`) et de l'aide dans les deux langues ; essai par `local.sh`.
@@ -360,6 +351,7 @@ Règles communes : fichiers désignés par leur nom actuel, le nouveau se lit da
 
 ## Autres tâches ouvertes
 
+- Lot 17g, contrôles en local (faits dans le cloud : mails lus dans Mailpit avec des liens factices ; réglage du profil dans Chromium sans bac à sable, serveur imité) : création d'un compte anglais avec le vrai serveur, une vraie clé et de vrais mails, lien ouvert sur `/en/account/` ; migration d'une copie de la vraie base ; réglage de langue dans l'iframe du vrai site hôte. À valider : textes anglais de `serveur/i18n/en.json`, `accountPage.mailLanguage`, `accountForm.languageSaved` ; la route `PUT /api/account/language`, nom choisi par la tâche ; faut-il citer la langue dans « Ce que nous voyons » (`accountPage.weSee`).
 - Lot 17f, contrôles en local (faits dans le cloud avec Chromium sans bac à sable, le serveur et l'API GW2 imités) : sur `/en/account/` avec le vrai serveur, de vrais mails (Mailpit) et une vraie clé, création, connexion, mot de passe oublié, association d'un vrai PC, classement, suppression ; captures de `/compte/` et `/en/account/` à 320 et 880 px, en iframe aussi (seules : faites dans le cloud). À valider : textes anglais `accountPage.*` et `accountForm.*` de `src/i18n/en.json`, surtout les promesses faites au joueur.
 - Lot 17e, contrôles en local (faits dans le cloud avec Chromium sans bac à sable, l'API GW2 et le serveur imités) : panneau sur `/en/` avec une vraie clé, seul et dans l'iframe du vrai site hôte ; succès d'un guide avec et sans clé ; sur `/compte/`, messages d'erreur, nombre de guildes, noms de guildes et « Montrer / Cacher » avec le vrai serveur. À valider : textes anglais `account.*` et `error.*` de `src/i18n/en.json`.
 - Lot 17d, contrôles en local (faits dans le cloud avec Chrome sans bac à sable et des données inventées) : liste et combat dans les deux langues avec le vrai serveur et de vrais logs, seuls et dans l'iframe du vrai site hôte ; choix de langue qui garde le combat ouvert, dans un vrai navigateur. À valider : textes anglais `history.*` et `fight.*` de `src/i18n/en.json`, dont « Kill » pour « Down ».

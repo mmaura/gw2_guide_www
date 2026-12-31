@@ -228,15 +228,17 @@ export function createHistoryClient({ api, fetch, storage, account, programPort,
       }
     },
     // Asks for the mail that creates the account: the key proves the GW2 account, without opening a session.
-    async requestSignup(input) {
+    async requestSignup(input, language) {
       const email = normalizeEmail(input);
       const { accountName } = account.state();
       const proof = await prove();
       // The key was removed or replaced meanwhile: the player did not ask this for another account.
       if (account.state().accountName !== accountName) throw new Failure("invalid_subtoken");
-      await callServer("POST", "email-links", { body: { email, ...proof } });
+      await callServer("POST", "email-links", { body: { email, language, ...proof } });
       return email;
     },
+    // Language of the mails sent to the account.
+    setLanguage: (language) => withSession("PUT", "account/language", { language }),
     requestPasswordReset: (input) => callServer("POST", "password-resets", { body: { email: normalizeEmail(input) } }),
     previewLink: (token) => callServer("POST", "email-links/preview", { body: { token: token } }),
     async confirmLink(token, { email, account_name: accountName }, password) {

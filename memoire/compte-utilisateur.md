@@ -156,8 +156,9 @@ Erreurs : `{"code", "message"}`, message en anglais pour le diagnostic ([corresp
 |---|---|---|
 | `POST /api/challenges` | aucune | → 200 `{challenge, permissions, urls, expires_at}` |
 | `POST /api/membership` | `manage` | `{challenge, subtoken}` → 200 profil ; 409 `different_account` si la clé est celle d'un autre compte GW2 |
-| `GET /api/account` | `manage` | → profil : `{account_id, account_name, verified, email, vault, login_method, guild_count, membership_expires_at}` |
-| `POST /api/email-links` | aucune | `{email, challenge, subtoken}` → 202 `{requested: true}` ; refus : « Créer un compte » |
+| `GET /api/account` | `manage` | → profil : `{account_id, account_name, verified, email, vault, login_method, guild_count, membership_expires_at, language}` |
+| `POST /api/email-links` | aucune | `{email, language, challenge, subtoken}` → 202 `{requested: true}` ; `language` : `fr` (si absent) ou `en`, celle de la page ; refus : « Créer un compte » |
+| `PUT /api/account/language` | `manage` | `{language}` → 200 `{language}` ; 400 `bad_request` si la langue est inconnue |
 | `POST /api/email-links/preview` | aucune | `{token}` → 200 `{email, account_name, purpose}`, `purpose` : `signup` ou `password_reset`, sans consommer |
 | `POST /api/email-links/confirm` | aucune | `{token, password_proof}` → 201 session par mot de passe |
 | `POST /api/sessions` | aucune | `{email, password_proof}` → 201 session ; 403 `invalid_credentials` |
@@ -182,7 +183,7 @@ Autres codes : `invalid_email` (400, adresse invalide), `invalid_link` (403, lie
 
 `POST /api/email-links` contrôle dans cet ordre :
 
-1. 400 `invalid_email`, puis 503 `email_disabled` : le défi n'est pas consommé, il peut resservir.
+1. 400 `invalid_email`, 400 `bad_request` (langue inconnue), puis 503 `email_disabled` : le défi n'est pas consommé, il peut resservir.
 2. La preuve. Ensuite, tout nouvel essai demande un nouveau défi et une nouvelle sous-clé.
 3. 409 `already_verified` ; rien n'est modifié, un compte vérifié ne change que par sa propre session.
 4. 429 `rate_limited` : 3 mails par adresse en 15 minutes, 5 demandes par compte GW2 et par heure.

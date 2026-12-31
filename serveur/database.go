@@ -360,6 +360,9 @@ CREATE TABLE conversion_turns (
 CREATE SEQUENCE conversion_turn_seq;
 -- Counts the recent uploads of an account.
 CREATE INDEX logs_token ON logs (token_id, received_at);
+`, `
+-- Language of the mails sent to the account; existing accounts are French.
+ALTER TABLE accounts ADD language text NOT NULL DEFAULT 'fr' CHECK (language IN ('fr', 'en'));
 `}
 
 type Database struct {

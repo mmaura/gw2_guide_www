@@ -143,7 +143,7 @@ func (b *accountBench) lastMail(email string) (subject, text, link string) {
 	}
 	body, _ := io.ReadAll(quotedprintable.NewReader(m.Body))
 	subject, _ = new(mime.WordDecoder).DecodeHeader(m.Header.Get("Subject"))
-	if t := regexp.MustCompile(`https://site\.example/compte/#lien=(\S+)`).FindSubmatch(body); t != nil {
+	if t := regexp.MustCompile(`https://site\.example/(?:compte/#lien|en/account/#link)=(\S+)`).FindSubmatch(body); t != nil {
 		link = string(t[1])
 	}
 	return subject, string(body), link
@@ -1228,6 +1228,84 @@ func TestMigrationFromV7(t *testing.T) {
 
 // TestMigrationFromV8: every name of the database becomes English. All the tables hold
 // data, which stays as it is, and a new database ends up with the very same schema.
+// requestIn asks for an account from a page in the given language.
+func (b *accountBench) requestIn(language, id, name, email string) string {
+	b.Helper()
+	challenge, fin := b.challenge()
+	return b.callStatus("POST", "/api/email-links", "", map[string]string{"email": email, "language": language,
+		"challenge": challenge, "subtoken": b.subtoken(challenge, fin, id, name, guildList([]string{guildA}), nil)})
+}
+
+func TestMailLanguage(t *testing.T) {
+	b := mountAccounts(t, nil)
+	b.internalAPI().emailLimit.number = 100
+	b.internalAPI().accountEmailLimit.number = 100
+	languageOf := func(name string) string {
+		b.Helper()
+		return b.scan("SELECT language FROM accounts WHERE name = $1", name)
+	}
+	mail := func(email, subject string, fragments ...string) string {
+		b.Helper()
+		got, body, link := b.lastMail(email)
+		b.expect("subject", got, subject)
+		for _, f := range fragments {
+			if !strings.Contains(body, f) {
+				b.Errorf("%q missing in: %s", f, body)
+			}
+		}
+		return link
+	}
+	reset := func(email string) {
+		b.Helper()
+		code, _ := b.post("/api/password-resets", "", map[string]string{"email": email})
+		b.expect("reset", code, 202)
+	}
+
+	b.expect("unknown language", b.requestIn("de", "id-1", "Un.1111", "un@exemple.test"), "400 bad_request")
+	b.expect("nothing recorded", b.scan("SELECT count(*)::text FROM accounts WHERE id <> $1", b.account), "0")
+
+	// The three mails in English, from the English page.
+	b.expect("request", b.requestIn("en", "id-1", "Un.1111", "un@exemple.test"), "202")
+	link := mail("un@exemple.test", "Confirm your email address", "Guild Wars 2 account Un.1111", "https://site.example/en/account/#link=", "no need to reply")
+	code, v := b.post("/api/email-links/confirm", "", map[string]string{"token": link, "password_proof": proofOf("mdp")})
+	b.expect("confirmation", code, 201)
+	session := fmt.Sprint(v["token"])
+	b.expect("language of the account", languageOf("Un.1111"), "en")
+
+	// Asked for from the French page: the address keeps the language of its account.
+	b.expect("request", b.requestIn("fr", "id-2", "Deux.2222", "un@exemple.test"), "202")
+	mail("un@exemple.test", "You already have an account", "https://site.example/en/account/\r\n", "no need to reply")
+	b.expect("language of the requester", languageOf("Deux.2222"), "fr")
+	reset("un@exemple.test")
+	mail("un@exemple.test", "Choose a new password", "(Guild Wars 2 account Un.1111)", "https://site.example/en/account/#link=")
+
+	// Changed in the profile.
+	change := func(token, language string) string {
+		b.Helper()
+		return b.callStatus("PUT", "/api/account/language", token, map[string]string{"language": language})
+	}
+	profile := func() any {
+		b.Helper()
+		_, v := b.call("GET", "/api/account", session, nil)
+		return v["language"]
+	}
+	b.expect("in the profile", profile(), "en")
+	b.expect("unknown language refused", change(session, "de")+" "+change(session, ""), "400 bad_request 400 bad_request")
+	b.expect("without session", change("", "fr"), "401 invalid_token")
+	b.expect("unchanged", languageOf("Un.1111"), "en")
+	b.expect("change", change(session, "fr"), "200")
+	b.expect("in the profile", profile(), "fr")
+
+	// The three mails in French. An account without a chosen language is French.
+	reset("un@exemple.test")
+	mail("un@exemple.test", "Choisissez un nouveau mot de passe", "(compte Guild Wars 2 Un.1111)", "https://site.example/compte/#lien=", "inutile d'y répondre")
+	b.expect("request", b.requestIn("en", "id-3", "Trois.3333", "un@exemple.test"), "202")
+	mail("un@exemple.test", "Vous avez déjà un compte", "https://site.example/compte/\r\n")
+	code, _ = b.request("id-4", "Quatre.4444", "quatre@exemple.test", guildA)
+	b.expect("request without language", code, 202)
+	mail("quatre@exemple.test", "Confirmez votre adresse mail", "https://site.example/compte/#lien=")
+}
+
 func TestMigrationFromV8(t *testing.T) {
 	ctx, dir := context.Background(), t.TempDir()
 	open := func(address string) *pgx.Conn {
@@ -1318,12 +1396,19 @@ func TestMigrationFromV8(t *testing.T) {
 	oldNames := text(c, catalogue)
 
 	start(old)
+	if got := text(c, "SELECT string_agg(language, ' ') FROM accounts"); got != "fr fr fr" {
+		t.Errorf("language of the old accounts: %s", got)
+	}
 	for _, table := range oldTables {
 		condition := ""
 		if table == "migrations" {
 			condition = " WHERE version <= 8"
 		}
-		if after := content(renamed[table], condition); after != before[table] {
+		after := content(renamed[table], condition)
+		if table == "comptes" { // without the column added by a later migration, checked above
+			after = strings.ReplaceAll(after, ",fr)", ")")
+		}
+		if after != before[table] {
 			t.Errorf("%s changed:\n%s\n%s", table, before[table], after)
 		}
 		if after := sequence(renamed[table]); after != sequences[table] {

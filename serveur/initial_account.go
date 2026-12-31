@@ -155,7 +155,7 @@ func (a *API) proveInitialAccount(ctx context.Context, subtoken string) (int64, 
 	case err != nil:
 		return 0, err
 	}
-	id, err := a.registerUnverified(ctx, g)
+	id, err := a.registerUnverified(ctx, g, "")
 	if errors.Is(err, errAlreadyVerified) {
 		err = nil
 	}

@@ -13,6 +13,7 @@ use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::client::MAX_WAIT;
+use crate::i18n::{self, Language, Message};
 use crate::logger::log_line;
 use crate::pairing::PairingRequest;
 use crate::system;
@@ -56,8 +57,8 @@ pub struct Log {
     /// Conversion: pending, processing, done, failed, duplicate or unknown.
     #[serde(default, alias = "suivi", deserialize_with = "read_status", skip_serializing_if = "String::is_empty")]
     pub status: String,
-    #[serde(default, alias = "erreur", skip_serializing_if = "String::is_empty")]
-    pub error: String,
+    #[serde(default, alias = "erreur", skip_serializing_if = "Message::is_empty")]
+    pub error: Message,
     #[serde(default, alias = "essais")]
     pub attempts: u32,
     /// No new attempt before.
@@ -69,7 +70,7 @@ pub struct Log {
 
 impl Log {
     pub fn new(size: u64, modified_at: Date, step: Step) -> Log {
-        Log { size, modified_at, sha: String::new(), step, id: 0, status: String::new(), error: String::new(), attempts: 0, retry_at: None, updated_at: Timestamp::now() }
+        Log { size, modified_at, sha: String::new(), step, id: 0, status: String::new(), error: Message::default(), attempts: 0, retry_at: None, updated_at: Timestamp::now() }
     }
     pub fn is_converting(&self) -> bool {
         self.status == "pending" || self.status == "processing"
@@ -117,6 +118,9 @@ pub struct Settings {
     pub close_explained: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub server_wait: Option<ServerWait>,
+    /// "fr" or "en"; empty to follow the system.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub language: String,
     /// The server blocked the account: nothing leaves until this PC is associated again.
     pub blocked: bool,
     /// By full path.
@@ -129,11 +133,11 @@ pub struct Shared {
     pub settings: Settings,
     pub token: String,
     /// To show at the top of the window.
-    pub alert: String,
+    pub alert: Message,
     /// Error while reading the watched folder.
-    pub read_error: String,
+    pub read_error: Message,
     /// Last error of the server.
-    pub connection_error: String,
+    pub connection_error: Message,
     /// Failures in a row, to space the attempts.
     pub failures: u32,
     pub retry_at: Option<Date>,
@@ -144,7 +148,7 @@ pub struct Shared {
     pub counter: u64,
     /// Rejected logs not yet reported by a notification.
     pub unreported_rejections: u32,
-    pub pending_notices: VecDeque<String>,
+    pub pending_notices: VecDeque<Message>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -155,6 +159,10 @@ pub enum Health {
 }
 
 impl Shared {
+    /// Language of everything the program shows.
+    pub fn language(&self) -> Language {
+        i18n::choose(&self.settings.language, i18n::system_language())
+    }
     /// Associated, folder confirmed, not paused.
     pub fn is_active(&self) -> bool {
         !self.token.is_empty() && !self.settings.folder.is_empty() && !self.settings.paused
@@ -174,19 +182,20 @@ impl Shared {
             Health::Active
         }
     }
+    /// Key of the sentence which sums up the state.
     pub fn summary(&self) -> &'static str {
         if self.token.is_empty() && self.settings.blocked {
-            "Compte bloqué : rien n'est envoyé"
+            "summary.blocked"
         } else if self.token.is_empty() {
-            "PC non associé : rien n'est envoyé"
+            "summary.notPaired"
         } else if self.settings.folder.is_empty() {
-            "Dossier des logs à choisir"
+            "summary.noFolder"
         } else if !self.read_error.is_empty() {
-            "Dossier des logs illisible"
+            "summary.unreadableFolder"
         } else if self.settings.paused {
-            "En pause"
+            "summary.paused"
         } else {
-            "Surveillance active"
+            "summary.active"
         }
     }
     pub fn next_number(&mut self) -> u64 {
@@ -224,7 +233,7 @@ impl App {
                     // Nothing leaves until the folder is confirmed again.
                     log_line!("unreadable settings: {e}");
                     fs::rename(&path, dir.join(CORRUPT_SETTINGS_FILE))?;
-                    i.alert = "Les réglages étaient illisibles et ont été remis à zéro.".into();
+                    i.alert = Message::new("state.settingsReset");
                 }
             },
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
@@ -257,7 +266,7 @@ impl App {
         let result = serde_json::to_vec(&i.settings).map_err(io::Error::from).and_then(|raw| write_file(&self.file_path(SETTINGS_FILE), &raw));
         if let Err(e) = result {
             log_line!("saving the settings: {e}");
-            i.alert = format!("Impossible d'enregistrer les réglages : {}", describe_error(&e));
+            i.alert = Message::new("state.saveFailed").with("cause", describe_error(&e));
         }
     }
 
@@ -331,12 +340,12 @@ pub fn write_file(path: &Path, content: &[u8]) -> io::Result<()> {
     result
 }
 
-/// The common cases in French, the rest as the system says it.
-pub fn describe_error(e: &io::Error) -> String {
+/// The common cases from the catalogue, the rest as the system says it.
+pub fn describe_error(e: &io::Error) -> Message {
     match e.kind() {
-        io::ErrorKind::NotFound => "introuvable".into(),
-        io::ErrorKind::PermissionDenied => "accès refusé".into(),
-        io::ErrorKind::StorageFull => "disque plein".into(),
-        _ => e.to_string(),
+        io::ErrorKind::NotFound => Message::new("io.notFound"),
+        io::ErrorKind::PermissionDenied => Message::new("io.permissionDenied"),
+        io::ErrorKind::StorageFull => Message::new("io.storageFull"),
+        _ => Message::Text(e.to_string()),
     }
 }

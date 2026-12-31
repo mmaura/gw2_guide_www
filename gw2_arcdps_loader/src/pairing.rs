@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::client::{self, DEVICE_LIMIT_REACHED, Error};
+use crate::i18n::Message;
 use crate::logger::log_line;
 use crate::state::{App, Command, Shared, describe_error};
 
@@ -23,7 +24,7 @@ pub enum Progress {
         account: String,
     },
     Exchange,
-    Error(String),
+    Error(Message),
 }
 
 pub struct PairingRequest {
@@ -60,13 +61,11 @@ fn clean(s: &str, max: usize) -> String {
     s.chars().filter(|c| !hidden(*c)).collect::<String>().trim().chars().take(max).collect::<String>().trim_end().to_owned()
 }
 
-/// What to do when the account has too many PCs. The code itself stays valid until its end.
-const DEVICE_LIMIT_HELP: &str = "ce compte a déjà le nombre maximal de PC associés. Sur la page « Mon compte » du site, dans « Mes appareils », révoquer un PC qui ne sert plus, puis cliquer de nouveau sur « Associer ce PC »";
-
-fn explain_refusal(e: &Error) -> String {
+/// With too many PCs, says what to do: the code itself stays valid until its end.
+fn explain_refusal(e: &Error) -> Message {
     match e {
-        Error::Refusal { code, .. } if code == DEVICE_LIMIT_REACHED => DEVICE_LIMIT_HELP.into(),
-        e => e.to_string(),
+        Error::Refusal { code, .. } if code == DEVICE_LIMIT_REACHED => Message::new("pairing.deviceLimit"),
+        e => e.message(),
     }
 }
 
@@ -77,22 +76,22 @@ pub fn device_name(s: &str) -> String {
 }
 
 impl App {
-    /// Keeps the request and returns its number. When refused: HTTP code and text.
-    pub fn receive_request(&self, server: &str, code: &str) -> Result<u64, (u16, String)> {
-        let refusal = |reason: &str| (400, format!("Lien d'association refusé : {reason}."));
+    /// Keeps the request and returns its number. When refused: HTTP code and message.
+    pub fn receive_request(&self, server: &str, code: &str) -> Result<u64, (u16, Message)> {
+        let refusal = |reason: &str| (400, Message::new("pairing.linkRefused").with("cause", Message::new(reason)));
         let server = client::parse_server(server).map_err(refusal)?;
         if code.is_empty() || code.len() > 200 || !code.bytes().all(|c| c.is_ascii_graphic()) {
-            return Err(refusal("code absent ou invalide"));
+            return Err(refusal("pairing.badCode"));
         }
         let mut i = self.lock();
         if let Some(d) = i.pairing_request.as_ref().filter(|d| d.in_progress()) {
             if d.server == server && d.code == code {
                 return Ok(d.id); // page reloaded
             }
-            return Err((409, "Une autre demande d'association attend déjà dans la fenêtre de gw2_arcdps_loader. La confirmer ou l'annuler, puis recommencer.".into()));
+            return Err((409, Message::new("pairing.alreadyWaiting")));
         }
         if i.last_request.is_some_and(|t| t.elapsed() < GRACE) {
-            return Err((429, "Trop de demandes à la suite. Attendre quelques secondes, puis recommencer.".into()));
+            return Err((429, Message::new("pairing.tooManyRequests")));
         }
         let id = i.next_number();
         i.last_request = Some(Instant::now());
@@ -101,7 +100,7 @@ impl App {
     }
 
     /// Receives a request from the site and opens the confirmation window.
-    pub fn request_pairing(self: &Arc<Self>, server: &str, code: &str) -> Result<(), (u16, String)> {
+    pub fn request_pairing(self: &Arc<Self>, server: &str, code: &str) -> Result<(), (u16, Message)> {
         let last_number = self.lock().counter;
         let id = self.receive_request(server, code)?;
         if id > last_number {
@@ -122,8 +121,8 @@ impl App {
         let result = client::post_json::<Preview>(&server, "/api/pairings/preview", &json!({ "code": code }));
         let progress = match result.map(|v| clean(&v.account_name, 80)) {
             Ok(account) if !account.is_empty() => Progress::Ready { account },
-            Ok(_) => Progress::Error("Association impossible : réponse inattendue du serveur.".into()),
-            Err(e) => Progress::Error(format!("Association impossible : {}.", explain_refusal(&e))),
+            Ok(_) => Progress::Error(Message::new("pairing.failed").with("cause", Message::new("server.unexpectedAnswer"))),
+            Err(e) => Progress::Error(Message::new("pairing.failed").with("cause", explain_refusal(&e))),
         };
         if let Some(d) = self.lock().pairing_request.as_mut().filter(|d| d.id == id) {
             d.progress = progress;
@@ -159,7 +158,7 @@ impl App {
             Ok(()) => i.pairing_request = None,
             Err(e) => {
                 if let Some(d) = i.pairing_request.as_mut() {
-                    d.progress = Progress::Error(format!("Association impossible : {e}."));
+                    d.progress = Progress::Error(Message::new("pairing.failed").with("cause", e));
                 }
             }
         }
@@ -167,7 +166,7 @@ impl App {
         self.wake();
     }
 
-    fn exchange(&self, server: &str, code: &str, account: &str, device: &str) -> Result<(), String> {
+    fn exchange(&self, server: &str, code: &str, account: &str, device: &str) -> Result<(), Message> {
         #[derive(Deserialize)]
         struct Exchange {
             token: String,
@@ -177,11 +176,11 @@ impl App {
         }
         let v: Exchange = client::post_json(server, "/api/pairings/exchange", &json!({ "code": code, "device_name": device_name(device) })).map_err(|e| explain_refusal(&e))?;
         if v.token.is_empty() || !v.token.bytes().all(|c| c.is_ascii_graphic()) || clean(&v.account_name, 80) != account {
-            return Err("réponse inattendue du serveur".into());
+            return Err(Message::new("server.unexpectedAnswer"));
         }
         let mut g = self.lock();
         let i = &mut *g;
-        self.save_token(&v.token).map_err(|e| format!("le jeton n'a pas pu être enregistré ({})", describe_error(&e)))?;
+        self.save_token(&v.token).map_err(|e| Message::new("pairing.tokenNotSaved").with("cause", describe_error(&e)))?;
         if i.changes_pairing(server, account) {
             i.forget_tracked();
         }
@@ -189,7 +188,7 @@ impl App {
         i.settings.server = server.into();
         i.settings.account_name = account.into();
         i.settings.expires_at = v.expires_at;
-        i.connection_error.clear();
+        i.connection_error = Message::default();
         i.failures = 0;
         i.retry_at = None;
         i.settings.server_wait = None;
@@ -203,7 +202,7 @@ impl App {
         let mut g = self.lock();
         let i = &mut *g;
         if let Err(e) = self.forget_token() {
-            i.alert = format!("Le jeton n'a pas pu être effacé : {}.", describe_error(&e));
+            i.alert = Message::new("pairing.tokenNotErased").with("cause", describe_error(&e));
             return;
         }
         i.token.clear();
@@ -212,9 +211,9 @@ impl App {
         i.settings.expires_at.clear();
         i.settings.server_wait = None;
         i.settings.blocked = false;
-        i.connection_error.clear();
+        i.connection_error = Message::default();
         i.forget_tracked();
-        i.alert = "PC dissocié. Pour fermer aussi son accès sur le serveur, le révoquer dans « Mes appareils », sur la page « Mon compte » du site.".into();
+        i.alert = Message::new("pairing.unpaired");
         self.save(i);
         log_line!("unpaired");
     }

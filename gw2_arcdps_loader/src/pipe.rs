@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::{self, Language, Message};
 use crate::logger::log_line;
 use crate::pairing::{self, Progress};
 use crate::state::{App, Command, Health, Log, ServerWait, Step, describe_error};
@@ -99,41 +100,31 @@ pub enum Action {
     Quit,
 }
 
-/// Text of each temporary refusal of an upload. {time}: when the uploads resume.
-const WAIT_MESSAGES: &[(&str, &str)] = &[
-    ("upload_quota_exceeded", "Ce compte a envoyé le maximum de logs permis sur 24 heures. Les logs en attente sont gardés ; reprise automatique le {time}."),
-    ("account_queue_full", "Trop de logs de ce compte attendent déjà leur conversion sur le serveur. Reprise automatique le {time}."),
-    ("queue_full", "Le serveur a trop de logs à convertir. Reprise automatique le {time}."),
-    ("storage_full", "Le serveur n'a plus assez de place pour de nouveaux logs. Reprise automatique le {time}."),
-];
-const DEFAULT_WAIT_MESSAGE: &str = "Le serveur demande de ralentir. Reprise automatique le {time}.";
-const TIME_FORMAT: &str = "%d/%m/%Y à %H:%M";
-
-pub fn describe_wait(w: &ServerWait) -> String {
-    let text = WAIT_MESSAGES.iter().find(|(code, _)| *code == w.code).map_or(DEFAULT_WAIT_MESSAGE, |(_, text)| text);
-    text.replace("{time}", &w.until.to_zoned(jiff::tz::TimeZone::system()).strftime(TIME_FORMAT).to_string())
+pub fn describe_wait(w: &ServerWait, language: Language) -> String {
+    let until = w.until.to_zoned(jiff::tz::TimeZone::system()).strftime(i18n::text(language, "format.waitTime")).to_string();
+    Message::new(format!("wait.{}", w.code)).with("time", Message::Text(until)).render(language)
 }
 
-fn describe(path: &str, l: &Log) -> LogRow {
+fn describe(path: &str, l: &Log, language: Language) -> LogRow {
     let folder = std::path::Path::new(path).parent().and_then(|p| p.file_name()).and_then(|n| n.to_str()).unwrap_or("");
     // arcdps names the folder "Boss (identifier)".
     let boss = folder.rsplit_once(" (").filter(|(_, n)| n.trim_end_matches(')').bytes().all(|c| c.is_ascii_digit())).map_or(folder, |(b, _)| b);
     let (state, indicator) = match (l.step, l.status.as_str()) {
-        (Step::Waiting, _) => ("En attente d'envoi", Indicator::Neutral),
-        (Step::Rejected, _) => ("Refusé", Indicator::Error),
-        (_, "done") => ("Converti", Indicator::Good),
-        (_, "failed") => ("Envoyé, conversion en échec", Indicator::Error),
-        (_, "duplicate") => ("Déjà connu", Indicator::Good),
-        (_, "unknown") => ("Envoyé", Indicator::Good),
-        _ => ("Envoyé, conversion en cours", Indicator::Neutral),
+        (Step::Waiting, _) => ("row.waiting", Indicator::Neutral),
+        (Step::Rejected, _) => ("row.rejected", Indicator::Error),
+        (_, "done") => ("row.converted", Indicator::Good),
+        (_, "failed") => ("row.conversionFailed", Indicator::Error),
+        (_, "duplicate") => ("row.duplicate", Indicator::Good),
+        (_, "unknown") => ("row.sent", Indicator::Good),
+        _ => ("row.converting", Indicator::Neutral),
     };
     LogRow {
         boss: boss.into(),
         name: file_name(path).into(),
-        time: l.updated_at.to_zoned(jiff::tz::TimeZone::system()).strftime("%d/%m/%Y %H:%M").to_string(),
-        state: state.into(),
+        time: l.updated_at.to_zoned(jiff::tz::TimeZone::system()).strftime(i18n::text(language, "format.logTime")).to_string(),
+        state: i18n::text(language, state).into(),
         indicator,
-        detail: l.error.clone(),
+        detail: l.error.render(language),
     }
 }
 
@@ -142,6 +133,7 @@ impl App {
         let auto = system::auto_startup();
         let i = self.lock();
         let e = &i.settings;
+        let language = i.language();
         let count = |step| e.logs.values().filter(|l| l.step == step).count();
         let mut logs: Vec<_> = e.logs.iter().filter(|(_, l)| l.step != Step::Ignored).collect();
         logs.sort_by(|(cx, x), (cy, y)| y.updated_at.cmp(&x.updated_at).then_with(|| cy.cmp(cx)));
@@ -151,11 +143,11 @@ impl App {
                 Health::Paused => Indicator::Neutral,
                 Health::Problem => Indicator::Error,
             },
-            summary: i.summary().into(),
-            alert: i.alert.clone(),
-            reading: i.read_error.clone(),
-            connection: i.connection_error.clone(),
-            server_wait: i.server_wait(Timestamp::now()).map(describe_wait).unwrap_or_default(),
+            summary: i18n::text(language, i.summary()).into(),
+            alert: i.alert.render(language),
+            reading: i.read_error.render(language),
+            connection: i.connection_error.render(language),
+            server_wait: i.server_wait(Timestamp::now()).map(|w| describe_wait(w, language)).unwrap_or_default(),
             blocked: e.blocked,
             paired: !i.token.is_empty(),
             server: e.server.clone(),
@@ -166,7 +158,7 @@ impl App {
             waiting: count(Step::Waiting),
             rejected: count(Step::Rejected),
             writing: i.candidates.len(),
-            logs: logs.into_iter().take(20).map(|(c, l)| describe(c, l)).collect(),
+            logs: logs.into_iter().take(20).map(|(c, l)| describe(c, l, language)).collect(),
             auto,
             possible: possible.to_vec(),
             choice: i.folder_choice.as_ref().map(|c| FolderChoiceView {
@@ -174,7 +166,7 @@ impl App {
                 path: c.path.clone(),
                 count: c.files.len(),
                 mo: c.files.values().map(|f| f.size).sum::<u64>().div_ceil(1 << 20),
-                error: c.error.clone(),
+                error: c.error.render(language),
             }),
             request: i.pairing_request.as_ref().map(|d| {
                 let mut v = PairingView { id: d.id, server: d.server.clone(), account: String::new(), change: false, exchanging: false, error: String::new() };
@@ -185,10 +177,10 @@ impl App {
                         v.change = i.changes_pairing(&d.server, account);
                     }
                     Progress::Exchange => v.exchanging = true,
-                    Progress::Error(e) => v.error = e.clone(),
+                    Progress::Error(e) => v.error = e.render(language),
                 }
                 if v.error.is_empty() && !v.exchanging && Instant::now() >= d.end {
-                    v.error = "La demande a expiré : le code ne vaut que 2 minutes. Recommencer depuis la page « Mon compte » du site.".into();
+                    v.error = i18n::text(language, "pairing.expired").into();
                 }
                 v
             }),
@@ -223,7 +215,7 @@ impl App {
             Action::Unpair => self.unpair(),
             Action::Auto(active) => {
                 if let Err(e) = system::set_auto_startup(active) {
-                    self.lock().alert = format!("Réglage du démarrage automatique impossible : {}.", describe_error(&e));
+                    self.lock().alert = Message::new("state.autoStartFailed").with("cause", describe_error(&e));
                 }
             }
             Action::CheckFolder(path) => self.suggest_folder(&path),
@@ -231,7 +223,7 @@ impl App {
             Action::CancelFolder => self.lock().folder_choice = None,
             Action::ConfirmPairing { id, device, understood } => self.confirm_pairing(id, &pairing::device_name(&device), understood),
             Action::CancelPairing => self.cancel_pairing(),
-            Action::EraseAlert => self.lock().alert.clear(),
+            Action::EraseAlert => self.lock().alert = Message::default(),
             Action::ClosingExplained => {
                 let mut i = self.lock();
                 i.settings.close_explained = true;
@@ -294,12 +286,12 @@ impl Window {
     }
 
     /// To call when it has closed by itself.
-    pub fn conclude(mut self) {
+    pub fn conclude(mut self, language: Language) {
         match self.process.wait() {
             Ok(s) if s.success() => {}
             s => {
                 log_line!("window: {s:?}");
-                system::notify("La fenêtre du programme s'est fermée à cause d'un problème. La surveillance continue.");
+                system::notify(i18n::text(language, "window.closedByError"));
             }
         }
     }

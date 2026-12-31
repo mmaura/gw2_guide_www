@@ -114,7 +114,10 @@ pub fn respond(app: &Arc<App>, head: &str) -> Vec<u8> {
             match app.request_pairing(&server, &code) {
                 // Redirect: the code leaves the address bar and the history.
                 Ok(()) => response(303, "Location: /next\r\n", ""),
-                Err((status, message)) => page(status, "Association non commencée", &message),
+                Err((status, message)) => {
+                    let language = app.lock().language();
+                    page(status, "Association non commencée", &message.render(language))
+                }
             }
         }
         "/next" => page(

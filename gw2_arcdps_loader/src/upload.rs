@@ -7,6 +7,7 @@ use jiff::{SignedDuration, Timestamp};
 use serde::Deserialize;
 
 use crate::client::{self, Error};
+use crate::i18n::Message;
 use crate::logger::log_line;
 use crate::state::{App, ServerWait, Shared, Step};
 use crate::watcher::file_name;
@@ -22,15 +23,13 @@ struct Response {
     error: String,
 }
 
-const BLOCKED_NOTICE: &str = "Le serveur a bloqué ce compte : les envois sont arrêtés. Vos logs restent sur ce PC. Le détail est dans la fenêtre du programme.";
-
 /// When the server asks to slow down without saying how long.
 const MIN_WAIT: Duration = Duration::from_secs(10);
 
 impl Shared {
     fn wait_for_server(&mut self, code: String, wait: Duration) {
         self.settings.server_wait = Some(ServerWait { until: Timestamp::now() + wait, code });
-        self.connection_error.clear();
+        self.connection_error = Message::default();
     }
 }
 
@@ -71,18 +70,18 @@ impl App {
                 l.step = Step::Sent;
                 l.id = v.id;
                 l.status = if v.duplicate { "duplicate".into() } else { v.status };
-                l.error.clear();
+                l.error = Message::default();
                 l.attempts = 0;
                 l.retry_at = None;
                 i.failures = 0;
                 i.settings.server_wait = None;
-                i.connection_error.clear();
+                i.connection_error = Message::default();
             }
             Err(e) if e.is_blocked() => self.stop_blocked(i),
             Err(Error::Refusal { status, code, .. }) if status == 401 || (status == 403 && code == "insufficient_scope") => self.lose_pairing(i),
             Err(e @ Error::Refusal { status: 413 | 422, .. }) => {
                 l.step = Step::Rejected;
-                l.error = e.to_string();
+                l.error = e.message();
                 cause = e.cause();
                 if let Error::Refusal { code, message, .. } = &e {
                     log_line!("log refused by the server: {code}, {message}");
@@ -94,7 +93,7 @@ impl App {
             Err(Error::Refusal { status: 503, code, wait: Some(wait), .. }) => i.wait_for_server(code, wait),
             Err(Error::File(e)) if e.kind() == std::io::ErrorKind::NotFound && Path::new(&root).exists() => {
                 l.step = Step::Rejected;
-                l.error = "fichier supprimé avant l'envoi".into();
+                l.error = Message::new("log.fileDeleted");
                 cause = "file deleted before the upload".into();
                 i.unreported_rejections += 1;
             }
@@ -102,11 +101,11 @@ impl App {
                 // The log goes behind the others, and everyone waits a little.
                 i.failures += 1;
                 l.attempts += 1;
-                l.error = e.to_string();
+                l.error = e.message();
                 cause = e.cause();
                 l.retry_at = Some(Timestamp::now() + delay(l.attempts));
                 i.retry_at = Some(Timestamp::now() + delay(i.failures));
-                i.connection_error = format!("Dernier envoi impossible : {e}.");
+                i.connection_error = Message::new("upload.lastFailed").with("cause", e.message());
             }
         }
         if let Some(l) = i.settings.logs.get(&path) {
@@ -125,7 +124,7 @@ impl App {
         if let Err(e) = self.forget_token() {
             log_line!("token removal: {e}");
         }
-        i.pending_notices.push_back("Le serveur n'accepte plus ce PC : les envois sont arrêtés. L'associer de nouveau depuis la page « Mon compte » du site.".into());
+        i.pending_notices.push_back(Message::new("upload.pairingLost"));
         log_line!("pairing refused by the server");
     }
 
@@ -137,7 +136,7 @@ impl App {
         if let Err(e) = self.forget_token() {
             log_line!("token removal: {e}");
         }
-        i.pending_notices.push_back(BLOCKED_NOTICE.into());
+        i.pending_notices.push_back(Message::new("upload.blockedNotice"));
         log_line!("uploads stopped: account blocked by the server");
     }
 
@@ -178,7 +177,7 @@ impl App {
         match result {
             Ok(v) => {
                 l.status = v.status;
-                l.error = v.error;
+                l.error = Message::Text(v.error);
             }
             Err(Error::Refusal { status: 403 | 404, .. }) => l.status = "unknown".into(),
             Err(_) => {}

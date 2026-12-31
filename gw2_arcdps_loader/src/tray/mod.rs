@@ -30,5 +30,5 @@ fn appearance(app: &Arc<App>) -> Appearance {
         Health::Paused => Drawing::Pause,
         Health::Problem => Drawing::Warning,
     };
-    Appearance { drawing, summary: i.summary(), pause: i.settings.paused }
+    Appearance { drawing, summary: crate::i18n::text(i.language(), i.summary()), pause: i.settings.paused }
 }

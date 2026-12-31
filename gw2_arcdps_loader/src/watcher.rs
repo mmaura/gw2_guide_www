@@ -11,6 +11,7 @@ use jiff::{SignedDuration, Timestamp};
 use sha2::{Digest, Sha256};
 
 use crate::archive::{self, MAX_SIZE};
+use crate::i18n::Message;
 use crate::logger::log_line;
 use crate::state::{App, Date, Log, Step, describe_error};
 
@@ -43,7 +44,7 @@ pub struct FolderChoice {
     pub id: u64,
     pub path: String,
     pub files: HashMap<String, FileInfo>,
-    pub error: String,
+    pub error: Message,
 }
 
 fn is_log(path: &Path) -> bool {
@@ -138,11 +139,11 @@ impl App {
             let found = match found {
                 Ok(t) => t,
                 Err(e) => {
-                    i.read_error = format!("Dossier illisible : {}.", describe_error(&e));
+                    i.read_error = Message::new("folder.unreadable").with("cause", describe_error(&e));
                     return;
                 }
             };
-            i.read_error.clear();
+            i.read_error = Message::default();
             i.candidates.retain(|c, _| found.contains_key(c));
             for (path, f) in found {
                 // An old ignored log only counts as new if its size changes: a date
@@ -202,9 +203,9 @@ impl App {
                     }
                 }
             }
-            Err(e @ archive::Error::Invalid(defect)) if now.duration_since(c.since) >= GIVE_UP => {
+            Err(archive::Error::Invalid(defect)) if now.duration_since(c.since) >= GIVE_UP => {
                 l.step = Step::Rejected;
-                l.error = e.to_string();
+                l.error = Message::new("log.invalid").with("defect", Message::new(defect.key()));
                 cause = format!("{defect:?}");
                 i.unreported_rejections += 1;
             }
@@ -232,7 +233,7 @@ impl App {
         let mut i = self.lock();
         let id = i.next_number();
         let (files, error) = match result {
-            Ok(f) => (f, String::new()),
+            Ok(f) => (f, Message::default()),
             Err(e) => (HashMap::new(), e),
         };
         i.folder_choice = Some(FolderChoice { id, path: path.to_string_lossy().into_owned(), files, error });
@@ -254,7 +255,7 @@ impl App {
         }
         log_line!("folder confirmed: {} logs, old ones: {send_old}", c.files.len());
         i.settings.folder = c.path;
-        i.read_error.clear();
+        i.read_error = Message::default();
         i.candidates.clear();
         self.save(i);
         drop(g);
@@ -262,20 +263,20 @@ impl App {
     }
 }
 
-fn check_folder(path: &Path) -> Result<HashMap<String, FileInfo>, String> {
+fn check_folder(path: &Path) -> Result<HashMap<String, FileInfo>, Message> {
     if !path.is_absolute() {
-        return Err("Donner le chemin complet du dossier.".into());
+        return Err(Message::new("folder.fullPath"));
     }
     if path.to_str().is_none() {
-        return Err("Le nom de ce dossier contient des caractères illisibles.".into());
+        return Err(Message::new("folder.unreadableName"));
     }
     if !path.is_dir() {
-        return Err("Dossier introuvable.".into());
+        return Err(Message::new("folder.notFound"));
     }
     let real = dunce::canonicalize(path).unwrap_or_else(|_| path.into());
     let home = std::env::home_dir().and_then(|m| dunce::canonicalize(m).ok());
     if real.parent().is_none() || Some(&real) == home.as_ref() {
-        return Err("Ce dossier est trop large. Choisir celui des logs, nommé « arcdps.cbtlogs ».".into());
+        return Err(Message::new("folder.tooBroad"));
     }
-    list_logs(path).map_err(|e| format!("Dossier illisible : {}.", describe_error(&e)))
+    list_logs(path).map_err(|e| Message::new("folder.unreadable").with("cause", describe_error(&e)))
 }

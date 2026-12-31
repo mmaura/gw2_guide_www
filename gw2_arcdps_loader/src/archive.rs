@@ -1,7 +1,6 @@
 //! Checks that a file is a complete arcdps log. Same rules as the server
 //! (`serveur/evtc/evtc.go`): keep them identical.
 
-use std::fmt;
 use std::fs::File;
 use std::io::{self, Read, Seek};
 use std::path::Path;
@@ -24,18 +23,18 @@ pub enum Defect {
 }
 
 impl Defect {
-    /// Text shown to the user.
-    pub fn text(self) -> &'static str {
+    /// Key of the sentence shown to the user.
+    pub fn key(self) -> &'static str {
         match self {
-            Defect::TooShort => "fichier vide ou trop court",
-            Defect::TooLarge => "contenu trop gros",
-            Defect::UnknownFormat => "ni .zevtc ni .evtc",
-            Defect::BrokenArchive => "archive illisible ou incomplète",
-            Defect::NotSingleFile => "l'archive doit contenir un seul fichier",
-            Defect::UnreadableEntry => "archive illisible",
-            Defect::NoLogInside => "l'archive ne contient pas de log arcdps",
-            Defect::Corrupted => "archive abîmée",
-            Defect::UncompressedTooLarge => "contenu décompressé trop gros",
+            Defect::TooShort => "defect.tooShort",
+            Defect::TooLarge => "defect.tooLarge",
+            Defect::UnknownFormat => "defect.unknownFormat",
+            Defect::BrokenArchive => "defect.brokenArchive",
+            Defect::NotSingleFile => "defect.notSingleFile",
+            Defect::UnreadableEntry => "defect.unreadableEntry",
+            Defect::NoLogInside => "defect.noLogInside",
+            Defect::Corrupted => "defect.corrupted",
+            Defect::UncompressedTooLarge => "defect.uncompressedTooLarge",
         }
     }
 }
@@ -44,16 +43,8 @@ impl Defect {
 pub enum Error {
     /// The content is not a whole log. May change if it is still being written.
     Invalid(Defect),
-    Reading(io::Error),
-}
-
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Error::Invalid(defect) => write!(f, "log invalide : {}", defect.text()),
-            Error::Reading(e) => write!(f, "{e}"),
-        }
-    }
+    /// The cause is only printed by the tests: the file is read again later.
+    Reading(#[cfg_attr(not(test), expect(dead_code))] io::Error),
 }
 
 /// Reads the whole archive, keeping nothing, and stops at `max_size`: the size

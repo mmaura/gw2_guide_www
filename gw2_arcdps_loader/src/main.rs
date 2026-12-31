@@ -5,6 +5,7 @@
 mod archive;
 mod client;
 mod drawing;
+mod i18n;
 mod local_port;
 mod logger;
 mod pairing;
@@ -24,6 +25,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use std::{fs, thread};
 
+use i18n::Language;
 use local_port::PortOwner;
 use logger::log_line;
 use state::{App, Command};
@@ -41,7 +43,7 @@ fn main() -> ExitCode {
                 return ExitCode::SUCCESS;
             }
             _ => {
-                eprintln!("Usage : {NAME} [--background | --version]");
+                eprintln!("{}", i18n::translate(system_language(), "main.usage", &[("name", NAME)]));
                 return ExitCode::from(2);
             }
         }
@@ -55,10 +57,17 @@ fn main() -> ExitCode {
     }
 }
 
+/// Before the settings are read: the language of the system.
+fn system_language() -> Language {
+    i18n::choose("", i18n::system_language())
+}
+
 fn launch(background: bool) -> Result<(), String> {
-    let config = system::config_folder().ok_or("Dossier de configuration introuvable.")?;
+    let language = system_language();
+    let config = system::config_folder().ok_or_else(|| i18n::translate(language, "main.noConfigFolder", &[]))?;
     let folder = config.join(NAME);
-    let problem = |e: std::io::Error| format!("Dossier de réglages inutilisable ({}) : {}.", folder.display(), state::describe_error(&e));
+    let problem =
+        |e: std::io::Error| i18n::translate(language, "main.folderUnusable", &[("folder", &folder.display().to_string()), ("cause", &state::describe_error(&e).render(language))]);
     let mut builder = fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
@@ -71,7 +80,9 @@ fn launch(background: bool) -> Result<(), String> {
             // The instance already running sees this file and opens its window.
             PortOwner::Ourselves if !background => return fs::write(folder.join("open"), "").map_err(problem),
             PortOwner::Ourselves => return Ok(()),
-            PortOwner::Other => return Err(format!("Le port {} est déjà pris par un autre programme ({e}). Fermer celui-ci, puis relancer {NAME}.", local_port::PORT)),
+            PortOwner::Other => {
+                return Err(i18n::translate(language, "main.portTaken", &[("port", &local_port::PORT.to_string()), ("cause", &e.to_string()), ("name", NAME)]));
+            }
         },
     };
 
@@ -121,7 +132,8 @@ fn run_loop(app: &Arc<App>, received: &mpsc::Receiver<Command>) {
             }
             Command::Closed(id) => {
                 if let Some(f) = window.take_if(|f| f.id == id) {
-                    f.conclude();
+                    let language = app.lock().language();
+                    f.conclude(language);
                     app.cancel_pairing();
                     app.lock().folder_choice = None;
                 }
@@ -149,14 +161,12 @@ fn tick(app: &Arc<App>) {
         let mut messages: Vec<String> = Vec::new();
         {
             let mut i = app.lock();
-            messages.extend(i.pending_notices.drain(..));
+            let language = i.language();
+            messages.extend(i.pending_notices.drain(..).map(|m| m.render(language)));
             // Grouped: a folder full of old damaged logs makes only one message.
             if i.unreported_rejections > 0 && last_rejection.is_none_or(|t| t.elapsed() >= BETWEEN_REJECTIONS) {
                 last_rejection = Some(Instant::now());
-                messages.push(match std::mem::take(&mut i.unreported_rejections) {
-                    1 => "Un log n'a pas pu être pris en compte. Le détail est dans la fenêtre du programme.".into(),
-                    n => format!("{n} logs n'ont pas pu être pris en compte. Le détail est dans la fenêtre du programme."),
-                });
+                messages.push(i18n::plural(language, "main.rejectedLogs", std::mem::take(&mut i.unreported_rejections)));
             }
         }
         for m in messages {

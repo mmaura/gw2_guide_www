@@ -1,6 +1,5 @@
 //! Requests to the history server.
 
-use std::fmt;
 use std::fs::File;
 use std::io::Read;
 use std::sync::{Arc, LazyLock};
@@ -8,6 +7,8 @@ use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 use ureq::tls::{RootCerts, TlsConfig};
+
+use crate::i18n::Message;
 
 /// No redirect is followed: the token and the code only go to the confirmed server.
 static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
@@ -31,7 +32,7 @@ pub enum Error {
     /// The file to send could not be opened.
     File(std::io::Error),
     /// `message` is shown to the user, `cause` is written to the log.
-    Other { message: String, cause: String },
+    Other { message: Message, cause: String },
 }
 
 /// Final: the server refuses everything from this account.
@@ -43,40 +44,23 @@ pub const MAX_WAIT: Duration = Duration::from_secs(24 * 3600);
 /// How long to wait for the server to accept an upload before sending the body anyway.
 const ACCEPT_TIMEOUT: Duration = Duration::from_secs(3);
 
-/// Text of each error code of the server that this program can receive. The list of
-/// codes is in memoire/correspondances.md.
-const REFUSAL_MESSAGES: &[(&str, &str)] = &[
-    (ACCOUNT_BLOCKED, "ce compte est bloqué sur le serveur"),
-    ("account_not_verified", "l'envoi de logs demande un compte vérifié"),
-    ("bad_request", "le serveur n'a pas compris la demande"),
-    ("database_unavailable", "base indisponible"),
-    (DEVICE_LIMIT_REACHED, "ce compte a déjà le nombre maximal de PC associés"),
-    ("insufficient_scope", "ce jeton ne permet pas cette action"),
-    ("internal_error", "erreur interne"),
-    ("invalid_code", "code inconnu, expiré ou déjà utilisé"),
-    ("invalid_device_name", "nom d'appareil attendu, 60 caractères au plus"),
-    ("invalid_log", "log invalide"),
-    ("invalid_token", "jeton absent, inconnu, expiré ou révoqué"),
-    ("log_not_found", "log inconnu"),
-    ("log_too_large", "log trop gros"),
-    ("membership_expired", "compte Guild Wars 2 à prouver de nouveau avec la clé API"),
-    ("rate_limited", "trop de demandes, réessayer plus tard"),
-    ("upload_interrupted", "envoi interrompu"),
-];
-/// Without a code, or with a code unknown to this version.
-const UNKNOWN_REFUSAL: &str = "réponse inattendue du serveur";
-
-fn refusal_message(name: &str) -> &'static str {
-    REFUSAL_MESSAGES.iter().find(|(code, _)| *code == name).map_or(UNKNOWN_REFUSAL, |(_, text)| text)
-}
-
 impl Error {
     pub fn is_blocked(&self) -> bool {
         matches!(self, Error::Refusal { status: 403, code, .. } if code == ACCOUNT_BLOCKED)
     }
 
     pub fn unreadable_answer() -> Error {
-        Error::Other { message: "réponse illisible du serveur".into(), cause: "unreadable answer from the server".into() }
+        Error::Other { message: Message::new("connection.unreadableAnswer"), cause: "unreadable answer from the server".into() }
+    }
+
+    /// What the user is shown.
+    pub fn message(&self) -> Message {
+        match self {
+            // The list of codes is in memoire/correspondances.md.
+            Error::Refusal { status, code, .. } => Message::new(format!("refusal.{code}")).with("status", Message::Text(status.to_string())),
+            Error::File(e) => Message::new("file.unreadable").with("cause", crate::state::describe_error(e)),
+            Error::Other { message, .. } => message.clone(),
+        }
     }
 
     /// Cause in English, for the log.
@@ -89,29 +73,19 @@ impl Error {
     }
 }
 
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Error::Refusal { status, code, .. } => write!(f, "{} ({status})", refusal_message(code)),
-            Error::File(e) => write!(f, "fichier illisible : {}", crate::state::describe_error(e)),
-            Error::Other { message, .. } => f.write_str(message),
-        }
-    }
-}
-
 fn connection_error(e: ureq::Error) -> Error {
     use ureq::Error as E;
     let cause = e.to_string();
     let message = match e {
-        E::Io(_) | E::ConnectionFailed | E::HostNotFound | E::Timeout(_) => "le serveur ne répond pas".into(),
-        e => format!("liaison impossible : {e}"),
+        E::Io(_) | E::ConnectionFailed | E::HostNotFound | E::Timeout(_) => Message::new("connection.silent"),
+        e => Message::new("connection.failed").with("cause", Message::Text(e.to_string())),
     };
     Error::Other { message, cause }
 }
 
-/// Checks a server address received from the browser.
+/// Checks a server address received from the browser. The error is a catalogue key.
 pub fn parse_server(raw: &str) -> Result<String, &'static str> {
-    const INVALID: &str = "adresse de serveur invalide";
+    const INVALID: &str = "server.invalidAddress";
     // No look-alike in foreign letters, nor any character the parser would correct.
     if raw.len() > 300 || !raw.bytes().all(|c| c.is_ascii_graphic()) || raw.contains(['\\', '@', '?', '#']) {
         return Err(INVALID);
@@ -125,7 +99,7 @@ pub fn parse_server(raw: &str) -> Result<String, &'static str> {
     match u.scheme() {
         "https" => {}
         "http" if host == "127.0.0.1" || host == "localhost" => {}
-        _ => return Err("le serveur doit être en https"),
+        _ => return Err("server.httpsRequired"),
     }
     Ok(u.as_str().trim_end_matches('/').to_owned())
 }
@@ -138,7 +112,7 @@ fn read_response<T: DeserializeOwned>(mut r: ureq::http::Response<ureq::Body>) -
         .as_reader()
         .take(64 << 10)
         .read_to_end(&mut raw)
-        .map_err(|e| Error::Other { message: "la réponse du serveur s'est interrompue".into(), cause: format!("answer from the server cut off: {e}") })?;
+        .map_err(|e| Error::Other { message: Message::new("connection.answerCut"), cause: format!("answer from the server cut off: {e}") })?;
     if (200..300).contains(&status) {
         return serde_json::from_slice(&raw).map_err(|_| Error::unreadable_answer());
     }

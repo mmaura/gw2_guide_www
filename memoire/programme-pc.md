@@ -51,6 +51,10 @@ Codé et testé.
 - **409 `device_limit_reached`** : la fenêtre dit de révoquer un PC dans « Mes appareils ».
 - **`Expect: 100-continue`** à chaque envoi : le serveur refuse avant de lire le corps (compte bloqué, jeton refusé, disque plein). Vérifié avec un serveur Go et un fichier de 20 Mo : sans cet en-tête, la liaison se coupe et le refus n'est jamais lu ; avec, il l'est à chaque fois. Sans réponse en 3 secondes, le log part quand même. À travers nginx, vérifié avec `curl` ([DEPLOIEMENT.md](../DEPLOIEMENT.md)). **À vérifier au déploiement** : le proxy de K3S.
 
+## Langue (lot 17i, 31 décembre 2026)
+
+Méthode : [conventions.md](conventions.md). Catalogues `gw2_arcdps_loader/i18n/fr.json` et `en.json`, code `src/i18n.rs`. Réglage `language` de `state.json` : `fr`, `en`, ou vide pour suivre le système ; langue inconnue → français. Un texte qui doit suivre la langue est gardé comme `Message` (code et paramètres) et mis en phrase à l'affichage. Une phrase simple dans `state.json` (ancienne version, ou erreur de conversion du serveur) est montrée telle quelle.
+
 ## Vérifié (25 décembre 2026)
 
 - Dossier d'arcdps : `Documents/Guild Wars 2/addons/arcdps/arcdps.cbtlogs/<boss> (<identifiant>)/AAAAMMJJ-HHMMSS.zevtc`.

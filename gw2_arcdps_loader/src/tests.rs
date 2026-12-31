@@ -13,6 +13,7 @@ use zip::write::SimpleFileOptions;
 
 use crate::archive::{Error, check};
 use crate::client::parse_server;
+use crate::i18n::{self, Entry, Language, Message};
 use crate::local_port::respond;
 use crate::pairing::{Progress, device_name};
 use crate::pipe::{Action, describe_wait};
@@ -82,7 +83,7 @@ fn archive_checks() {
         fs::write(&p, content).unwrap();
         match check(&p, max) {
             Ok(()) => "",
-            Err(Error::Invalid(defect)) => defect.text(),
+            Err(Error::Invalid(defect)) => i18n::text(Language::French, defect.key()),
             Err(Error::Reading(e)) => panic!("{e}"),
         }
     };
@@ -372,12 +373,12 @@ fn temporary_refusals_wait_and_keep_the_log() {
         {
             let i = e.app.lock();
             let l = &i.settings.logs[&path];
-            assert_eq!((l.step, l.attempts, l.error.as_str(), l.retry_at, i.failures), (Step::Waiting, 0, "", None, 0), "{error}");
+            assert_eq!((l.step, l.attempts, l.error.is_empty(), l.retry_at, i.failures), (Step::Waiting, 0, true, None, 0), "{error}");
             assert_eq!((i.health(), i.unreported_rejections, i.pending_notices.len()), (Health::Active, 0, 0), "{error}");
             let wait = i.server_wait(Timestamp::now()).unwrap();
             let left = wait.until.duration_since(Timestamp::now()).as_secs();
             assert!((seconds - 5..=seconds).contains(&left), "{error}: {left}");
-            let shown = describe_wait(wait);
+            let shown = describe_wait(wait, Language::French);
             assert!(shown.contains(text) && !shown.contains("{time}"), "{shown}");
         }
 
@@ -457,11 +458,11 @@ fn blocked_account_stops_everything_until_paired_again() {
         let mut i = e.app.lock();
         assert_eq!(i.pending_notices.drain(..).count(), 1, "said once");
         assert_eq!((i.health(), i.unreported_rejections), (Health::Problem, 0));
-        assert!(i.summary().starts_with("Compte bloqué"));
+        assert_eq!(i.summary(), "summary.blocked");
     }
     let b = restart(&e);
     assert!(!b.upload_one(), "sent after a restart");
-    assert!(b.lock().summary().starts_with("Compte bloqué"));
+    assert_eq!(b.lock().summary(), "summary.blocked");
     assert_eq!(fake.lock().unwrap().received.len(), 1, "one refusal is enough");
     assert_eq!((e.step(&first), e.step(&second)), (Some(Step::Waiting), Some(Step::Waiting)), "logs lost");
 
@@ -502,6 +503,7 @@ fn too_many_devices() {
     fake.lock().unwrap().pairing_error = "device_limit_reached".into();
     pair(&e, &server, "code");
     let Some(Progress::Error(text)) = progress(&e) else { panic!("{:?}", progress(&e)) };
+    let text = text.render(Language::French);
     assert!(text.contains("nombre maximal de PC") && text.contains("révoquer"), "{text}");
     assert!(e.app.lock().token.is_empty());
     // A device was revoked: the same code still works.
@@ -530,7 +532,7 @@ fn refusal_messages() {
         let (e, c) = ready(&server);
         e.app.upload_one();
         let i = e.app.lock();
-        assert_eq!(i.settings.logs[&c].error, text, "{error}");
+        assert_eq!(i.settings.logs[&c].error.render(Language::French), text, "{error}");
         assert_eq!(!i.token.is_empty(), kept, "{error}");
     }
 }
@@ -546,7 +548,7 @@ fn missing_server_and_pause() {
     assert!(e.app.upload_one());
     assert_eq!(e.step(&c), Some(Step::Waiting));
     assert!(!e.app.upload_one(), "without waiting");
-    assert!(e.app.lock().connection_error.contains("le serveur ne répond pas"));
+    assert!(e.app.lock().connection_error.render(Language::French).contains("le serveur ne répond pas"));
     e.app.apply(Action::Retry);
     assert!(e.app.upload_one(), "the retry button must lift the wait");
 }
@@ -864,6 +866,124 @@ fn health_states() {
     assert_eq!(i.health(), Health::Problem);
     i.token = "j".into();
     assert_eq!(i.health(), Health::Active);
-    i.read_error = "Dossier illisible".into();
+    i.read_error = Message::new("folder.notFound");
     assert_eq!(i.health(), Health::Problem);
+}
+
+/// {name} parameters of a sentence, sorted.
+fn parameters(sentence: &str) -> Vec<&str> {
+    let mut names: Vec<&str> = sentence.split('{').skip(1).filter_map(|s| Some(s.split_once('}')?.0)).collect();
+    names.sort_unstable();
+    names.dedup();
+    names
+}
+
+#[test]
+fn catalogues_have_the_same_keys_and_parameters() {
+    let (french, english) = (i18n::catalogue(Language::French), i18n::catalogue(Language::English));
+    assert_eq!(french.len(), english.len());
+    for (key, entry) in french {
+        match (entry, english.get(key)) {
+            (Entry::Text(f), Some(Entry::Text(g))) => assert_eq!(parameters(f), parameters(g), "{key}"),
+            (Entry::Plural { one, other }, Some(Entry::Plural { one: a, other: b })) => {
+                assert_eq!((parameters(one), parameters(other)), (parameters(a), parameters(b)), "{key}");
+            }
+            _ => panic!("{key}: missing, or not of the same kind"),
+        }
+    }
+}
+
+/// Every key written in the code exists, and every key of the catalogues is used.
+#[test]
+fn catalogue_keys_are_those_of_the_code() {
+    let sources = [
+        include_str!("archive.rs"),
+        include_str!("client.rs"),
+        include_str!("main.rs"),
+        include_str!("pairing.rs"),
+        include_str!("pipe.rs"),
+        include_str!("state.rs"),
+        include_str!("upload.rs"),
+        include_str!("watcher.rs"),
+    ];
+    let catalogue = i18n::catalogue(Language::French);
+    let quoted: Vec<&str> = sources.iter().flat_map(|s| s.split('"').filter(|q| q.contains('.') && !q.contains([' ', '{', '/', '\n']))).collect();
+    // "refusal." and "wait." are completed with a code of the server.
+    let unused: Vec<_> = catalogue.keys().filter(|k| !k.starts_with("refusal.") && !k.starts_with("wait.") && !quoted.contains(&k.as_str())).collect();
+    assert!(unused.is_empty(), "unused: {unused:?}");
+    let groups: Vec<&str> = catalogue.keys().filter_map(|k| k.split_once('.')).map(|(g, _)| g).collect();
+    let unknown: Vec<_> = quoted
+        .iter()
+        .filter(|q| {
+            q.split_once('.').is_some_and(|(g, n)| !n.is_empty() && groups.contains(&g))
+                && !catalogue.contains_key(**q)
+                && !["log.txt", "state.json", "state.corrupt.json"].contains(q)
+        })
+        .collect();
+    assert!(unknown.is_empty(), "unknown: {unknown:?}");
+}
+
+#[test]
+fn language_choice() {
+    use i18n::choose;
+    // System.
+    assert_eq!(choose("", "en-US"), Language::English);
+    assert_eq!(choose("system", "en_GB.UTF-8"), Language::English);
+    assert_eq!(choose("", "fr-FR"), Language::French);
+    // Setting, whatever the system says.
+    assert_eq!(choose("en", "fr-FR"), Language::English);
+    assert_eq!(choose("fr", "en-US"), Language::French);
+    // Unknown language: French.
+    for (setting, system) in [("", "de-DE"), ("", "C"), ("", ""), ("es", "en-US"), ("", "eng")] {
+        assert_eq!(choose(setting, system), Language::French, "{setting} {system}");
+    }
+    let e = fixture();
+    e.app.lock().settings.language = "en".into();
+    let mut i = e.app.lock();
+    assert_eq!(i.language(), Language::English);
+    e.app.save(&mut i);
+    drop(i);
+    assert_eq!(restart(&e).lock().language(), Language::English, "setting kept");
+}
+
+#[test]
+fn messages_follow_the_language() {
+    let m = Message::new("log.invalid").with("defect", Message::new("defect.tooShort"));
+    assert_eq!(m.render(Language::French), "log invalide : fichier vide ou trop court");
+    assert_eq!(m.render(Language::English), "invalid log: empty or too short file");
+    // A code of the server unknown to this version.
+    let status = || Message::Text("418".into());
+    assert_eq!(Message::new("refusal.from_the_future").with("status", status()).render(Language::English), "unexpected answer from the server (418)");
+    // A value that looks like a parameter stays as it is.
+    assert_eq!(i18n::translate(Language::English, "main.usage", &[("name", "{name}")]), "Usage: {name} [--background | --version]");
+    assert!(i18n::plural(Language::English, "main.rejectedLogs", 1).starts_with("A log"));
+    assert!(i18n::plural(Language::French, "main.rejectedLogs", 3).starts_with("3 logs"));
+}
+
+/// An old `etat.json` holds sentences: they stay readable. A new one holds codes,
+/// which follow the language.
+#[test]
+fn sentences_of_an_old_settings_file_stay_readable() {
+    let d = tempfile::tempdir().unwrap();
+    let old = r#"{"logs":{"/x/a.zevtc":{"taille":1,"modif":"2026-12-25T21:00:00Z","etat":"refuse","erreur":"log trop gros (413)","maj":"2026-12-25T21:00:00Z"}}}"#;
+    fs::write(d.path().join("etat.json"), old).unwrap();
+    let a = App::new(d.path(), channel().0).unwrap();
+    {
+        let mut i = a.lock();
+        assert!(i.alert.is_empty(), "old file rejected");
+        let l = i.settings.logs.get_mut("/x/a.zevtc").unwrap();
+        assert_eq!(l.error.render(Language::English), "log trop gros (413)");
+        let coded = Message::new("refusal.log_too_large").with("status", Message::Text("413".into()));
+        let mut other = l.clone();
+        other.error = coded;
+        i.settings.logs.insert("/x/b.zevtc".into(), other);
+        a.save(&mut i);
+    }
+    let saved = fs::read_to_string(a.file_path("state.json")).unwrap();
+    assert!(saved.contains("refusal.log_too_large") && !saved.contains("log too large"), "{saved}");
+    let b = App::new(d.path(), channel().0).unwrap();
+    let i = b.lock();
+    assert_eq!(i.settings.logs["/x/a.zevtc"].error.render(Language::French), "log trop gros (413)");
+    assert_eq!(i.settings.logs["/x/b.zevtc"].error.render(Language::English), "log too large (413)");
+    assert_eq!(i.settings.logs["/x/b.zevtc"].error.render(Language::French), "log trop gros (413)");
 }

@@ -224,19 +224,11 @@ Méthode validée : [conventions.md](conventions.md), « Méthode de traduction 
 
 Règles communes : textes français inchangés, sauf une phrase assemblée par morceaux, à réécrire entière ; aucune clé sans usage ; une page anglaise écrite sort de la liste `PENDING` de `src/routes.js` ; « Fini quand » comprend les contrôles communs de la partie touchée.
 
-### Lot 17i. Programme du PC : catalogues, langue et codes
-
-- **But** : le mécanisme, et des codes au lieu de phrases dans les réglages.
-- **Dépend de** : lot 17h (terminé).
-- **Lire aussi** : [programme-pc.md](programme-pc.md).
-- **Fichiers** : `gw2_arcdps_loader/Cargo.toml` (`sys-locale`), catalogues et leur test, `src/etat.rs` (réglage de langue, codes), `client.rs`, `envoi.rs`, `association.rs`, `veille.rs`, `main.rs`, `tube.rs`, `tests.rs`.
-- **Attention** : une phrase déjà enregistrée dans un ancien `etat.json` reste lisible. Vérifier la licence et les dépendances de `sys-locale` avec `deny.toml`.
-- **Fini quand** : tests des clés, du choix de langue (système, réglage, langue inconnue → français) et d'un ancien `etat.json` ; `sh gw2_arcdps_loader/construire.sh tester` passe.
-
 ### Lot 17j. Programme du PC : fenêtre, icône, notifications
 
 - **But** : tout ce que voit le joueur dans sa langue, avec le réglage « Système, Français, English ».
-- **Dépend de** : lot 17i.
+- **Dépend de** : lot 17i (terminé).
+- **Déjà fait au 17i** : catalogues `gw2_arcdps_loader/i18n/` et `src/i18n.rs` ; réglage `language` de `state.json` (`""`, `fr` ou `en`), sans action pour le changer ; la vue envoyée à la fenêtre (résumé, alertes, lignes des logs), les notifications, le résumé de l'icône et les refus d'association sont traduits. Restent les textes propres à la fenêtre, aux menus de l'icône, aux pages du port local et à `system/`. Le test des clés liste les fichiers lus : y ajouter ceux qui passent au catalogue.
 - **Noms déjà cités en anglais** par la page du compte (`accountPage.step*`) : « Pair », « Settings », « Choose this folder », « Browse… », « Only future fights », « Watch this folder », « Start with the session ». Les reprendre, ou corriger la page.
 - **Fichiers** : `gw2_arcdps_loader/src/fenetre.rs` (une cinquantaine de textes), `porte.rs` (pages du port local, `lang` compris), `icone/`, `systeme/`, `tests.rs`, `gw2_arcdps_loader/LISEZMOI.md`.
 - **Attention** : un changement de réglage agit sans redémarrer, icône comprise. Vérifier que les textes anglais tiennent dans la fenêtre.
@@ -343,6 +335,8 @@ Règles communes : fichiers désignés par leur nom actuel, le nouveau se lit da
 
 ## Autres tâches ouvertes
 
+- Lot 17i, contrôles en local (faits dans le cloud : les commandes P, sans conteneur, et `cargo-deny check`) : `sh gw2_arcdps_loader/construire.sh tester` ; démarrage avec une copie des réglages actuels ; langue lue sur un vrai Windows (et sous Wine) : d'ici le 17j, un système anglais mélange l'anglais et le français dans la fenêtre. À valider : textes anglais de `gw2_arcdps_loader/i18n/en.json`. Une version d'avant le lot juge illisible un `state.json` qui contient un code d'erreur, et remet les réglages à zéro.
+- Programme du PC : `construire.sh auditer` échoue sur `zbus` 6.8.0, venu de `ksni` (RUSTSEC-2026-0724 et 0740, vus le 31 décembre 2026, présents avant le lot 17i). **Recommandé** : `cargo update -p zbus` (6.10.0 au moins), puis P et `auditer`.
 - Lot 17h, contrôles en local (faits dans le cloud : `local.sh token`, `log` et `account` avec podman, vers un conteneur d'essai portant le programme seul, pas l'image ; `serve` avec un réglage faux) : sur le PC, `sh serveur/local.sh token list` avec l'image construite, et `sh serveur/bout-en-bout.sh <log>`. À valider : textes anglais `cli.*` de `serveur/i18n/en.json`.
 - Lot 17g, contrôles en local (faits dans le cloud : mails lus dans Mailpit avec des liens factices ; réglage du profil dans Chromium sans bac à sable, serveur imité) : création d'un compte anglais avec le vrai serveur, une vraie clé et de vrais mails, lien ouvert sur `/en/account/` ; migration d'une copie de la vraie base ; réglage de langue dans l'iframe du vrai site hôte. À valider : textes anglais de `serveur/i18n/en.json`, `accountPage.mailLanguage`, `accountForm.languageSaved` ; la route `PUT /api/account/language`, nom choisi par la tâche ; faut-il citer la langue dans « Ce que nous voyons » (`accountPage.weSee`).
 - Lot 17f, contrôles en local (faits dans le cloud avec Chromium sans bac à sable, le serveur et l'API GW2 imités) : sur `/en/account/` avec le vrai serveur, de vrais mails (Mailpit) et une vraie clé, création, connexion, mot de passe oublié, association d'un vrai PC, classement, suppression ; captures de `/compte/` et `/en/account/` à 320 et 880 px, en iframe aussi (seules : faites dans le cloud). À valider : textes anglais `accountPage.*` et `accountForm.*` de `src/i18n/en.json`, surtout les promesses faites au joueur.

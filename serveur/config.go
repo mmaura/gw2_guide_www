@@ -1,8 +1,6 @@
 package main
 
 import (
-	"errors"
-	"fmt"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -72,7 +70,7 @@ func readConfig() (Config, error) {
 		}
 		n, err := strconv.Atoi(v)
 		if err != nil || n <= 0 {
-			invalid = fmt.Errorf("%s : nombre entier positif attendu", name)
+			invalid = newError("cli.error.positiveInteger", "name", name)
 		}
 		return n
 	}
@@ -118,46 +116,51 @@ func readConfig() (Config, error) {
 	for _, p := range envList("TRUSTED_PROXIES") {
 		network, err := netip.ParsePrefix(p)
 		if err != nil {
-			invalid = errors.New("TRUSTED_PROXIES : réseaux attendus, comme 10.42.0.0/16")
+			invalid = newError("cli.error.trustedProxies")
 		}
 		c.Proxies = append(c.Proxies, network)
 	}
 	if f := os.Getenv("DATABASE_URL_FILE"); f != "" {
 		content, err := os.ReadFile(f)
 		if err != nil {
-			return c, fmt.Errorf("DATABASE_URL_FILE : %w", err)
+			return c, wrapError(err, "cli.error.variable", "name", "DATABASE_URL_FILE")
 		}
 		c.DatabaseURL = strings.TrimSpace(string(content))
 	}
 	if f := os.Getenv("ACCOUNT_HASH_SECRET_FILE"); f != "" {
 		content, err := os.ReadFile(f)
 		if err != nil {
-			return c, fmt.Errorf("ACCOUNT_HASH_SECRET_FILE : %w", err)
+			return c, wrapError(err, "cli.error.variable", "name", "ACCOUNT_HASH_SECRET_FILE")
 		}
 		c.AccountHashSecret = []byte(strings.TrimSpace(string(content)))
 	}
 	if f := os.Getenv("INITIAL_ACCOUNT_FILE"); f != "" {
 		content, err := os.ReadFile(f)
 		if err != nil {
-			return c, fmt.Errorf("INITIAL_ACCOUNT_FILE : %w", err)
+			return c, wrapError(err, "cli.error.variable", "name", "INITIAL_ACCOUNT_FILE")
 		}
 		c.InitialAccount = parseInitialAccount(string(content))
 	}
 	var errSMTP error
 	c.SMTP, errSMTP = readSMTPConfig(integer("SMTP_PORT", 587))
-	invalid = errors.Join(invalid, errSMTP)
+	switch {
+	case invalid == nil:
+		invalid = errSMTP
+	case errSMTP != nil:
+		invalid = errorList{invalid, errSMTP}
+	}
 	if invalid == nil && c.DatabaseURL == "" {
-		invalid = errors.New("DATABASE_URL ou DATABASE_URL_FILE est nécessaire")
+		invalid = newError("cli.error.databaseURLMissing")
 	}
 	// Without it, blocked accounts would not be recognized.
 	if invalid == nil && len(c.AccountHashSecret) < minHashSecret {
-		invalid = fmt.Errorf("ACCOUNT_HASH_SECRET_FILE ou ACCOUNT_HASH_SECRET est nécessaire : %d caractères tirés au hasard, au moins", minHashSecret)
+		invalid = newError("cli.error.hashSecretMissing", "count", strconv.Itoa(minHashSecret))
 	}
 	if invalid == nil && c.UploadQuotaSize < c.MaxSize {
-		invalid = errors.New("UPLOAD_QUOTA_SIZE_MB ne peut pas être inférieur à LOG_MAX_SIZE_MB")
+		invalid = newError("cli.error.uploadQuota")
 	}
 	if invalid == nil && len(c.EICommand) == 0 {
-		invalid = fmt.Errorf("EI_COMMAND est vide")
+		invalid = newError("cli.error.emptyCommand")
 	}
 	if invalid != nil {
 		return c, invalid

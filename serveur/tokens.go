@@ -3,8 +3,8 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -71,7 +71,7 @@ func (b *Database) checkToken(ctx context.Context, clear string) (j Token, valid
 func (b *Database) revokeToken(ctx context.Context, id int64) error {
 	r, err := b.Exec(ctx, "UPDATE tokens SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL", id)
 	if err == nil && r.RowsAffected() == 0 {
-		err = fmt.Errorf("aucun jeton actif n° %d", id)
+		err = newError("cli.error.noActiveToken", "id", strconv.FormatInt(id, 10))
 	}
 	return err
 }

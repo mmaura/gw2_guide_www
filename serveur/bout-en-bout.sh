@@ -11,6 +11,8 @@ ici=$(cd "$(dirname "$0")" && pwd)
 unset ALLOWED_ORIGINS SITE_URL MAIL_MODE SMTP_HOST SMTP_PORT SMTP_FROM SMTP_USER SMTP_PASSWORD SMTP_PASSWORD_FILE SMTP_DISABLE_TLS GW2_API_URL
 # Never the settings file of the developer: it holds a real API key.
 export ENV_FILE=/dev/null
+# Same messages whatever the language of this PC.
+export LC_ALL=C
 export CONTAINER_NAME=gw2-historique-essai SERVER_PORT="${SERVER_PORT:-8799}" MAIL_PORT="${MAIL_PORT:-8798}"
 tmp=$(mktemp -d)
 api=http://127.0.0.1:$SERVER_PORT/api

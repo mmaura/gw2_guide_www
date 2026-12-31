@@ -41,7 +41,7 @@ func siteOrigin(site string) (string, error) {
 	u, err := url.Parse(site)
 	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
 		u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1")) {
-		return "", errors.New("SITE_URL : adresse https du site attendue, comme https://gw2.example.org")
+		return "", newError("cli.error.siteURL")
 	}
 	host := strings.ToLower(u.Host)
 	return u.Scheme + "://" + strings.TrimSuffix(host, map[string]string{"https": ":443", "http": ":80"}[u.Scheme]), nil
@@ -58,20 +58,20 @@ func readSMTPConfig(port int) (c SMTPConfig, err error) {
 		return c, err
 	}
 	if c.Sender, err = mail.ParseAddress(os.Getenv("SMTP_FROM")); err != nil {
-		return c, errors.New("SMTP_FROM : adresse mail attendue")
+		return c, newError("cli.error.smtpFrom")
 	}
 	if f := os.Getenv("SMTP_PASSWORD_FILE"); f != "" {
 		content, err := os.ReadFile(f)
 		if err != nil {
-			return c, fmt.Errorf("SMTP_PASSWORD_FILE : %w", err)
+			return c, wrapError(err, "cli.error.variable", "name", "SMTP_PASSWORD_FILE")
 		}
 		c.Password = strings.TrimSpace(string(content))
 	}
 	if (c.User == "") != (c.Password == "") {
-		return c, errors.New("SMTP_USER et le mot de passe vont ensemble")
+		return c, newError("cli.error.smtpCredentials")
 	}
 	if c.DisableTLS && c.User != "" {
-		return c, errors.New("SMTP_DISABLE_TLS : jamais avec un mot de passe")
+		return c, newError("cli.error.smtpNoTLS")
 	}
 	return
 }

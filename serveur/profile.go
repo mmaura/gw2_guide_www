@@ -138,7 +138,7 @@ func (b *Database) detachByName(ctx context.Context, name string) error {
 		var id int64
 		err := tx.QueryRow(ctx, "SELECT id FROM accounts WHERE name = $1 FOR UPDATE", name).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return errors.New("aucun compte de ce nom (attendu : Nom.1234)")
+			return newError("cli.error.noAccount")
 		} else if err != nil {
 			return err
 		}

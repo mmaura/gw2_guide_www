@@ -16,27 +16,25 @@ import (
 	"time"
 )
 
-const usage = `Usage :
-  historique serve                  lance le serveur
-  historique token list
-  historique token revoke <id>
-  historique log retry-failed       remet en file les logs en échec
-  historique account detach <nom>   retire adresse, mot de passe et clé d'un compte GW2 (Nom.1234)
-                                    et ferme ses accès, pour un joueur qui a tout perdu
-  historique account block <nom>    ferme les accès d'un compte GW2 (Nom.1234) et refuse inscription,
-                                    connexion et envoi, même s'il est supprimé puis recréé
-  historique account unblock <nom ou numéro>
-  historique account blocks         liste les blocages : numéro, date, nom s'il est encore connu`
-
 func main() {
 	syscall.Umask(0o077) // logs hold account names
-	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "Erreur :", err)
-		os.Exit(1)
+	args := os.Args[1:]
+	language := commandLanguage()
+	err := run(args, language)
+	if err == nil {
+		return
 	}
+	// The errors of the server itself go to its log, in English like the rest of it.
+	if len(args) == 1 && args[0] == "serve" {
+		slog.Error("server stopped", "cause", err)
+	} else {
+		fmt.Fprintln(os.Stderr, localize(language, wrapError(err, "cli.error")))
+	}
+	os.Exit(1)
 }
 
-func run(args []string) error {
+// run executes a command. What it prints is in the given language.
+func run(args []string, language string) error {
 	word := func(i int) string {
 		if i < len(args) {
 			return args[i]
@@ -54,7 +52,7 @@ func run(args []string) error {
 	case command == "account unblock" && len(args) == 3:
 	case command == "account blocks" && len(args) == 2:
 	default:
-		return errors.New("commande inconnue\n" + usage)
+		return wrapError(newError("cli.usage"), "cli.error.unknownCommand")
 	}
 	config, err := readConfig()
 	if err != nil {
@@ -80,12 +78,12 @@ func run(args []string) error {
 			if account != nil {
 				s += "\t" + *account
 			}
-			s += "\tcréé " + date(created)
+			s += "\t" + translate(language, "cli.token.created", "date", date(created))
 			if expires != nil {
-				s += "\texpire " + date(*expires)
+				s += "\t" + translate(language, "cli.token.expires", "date", date(*expires))
 			}
 			if revoked != nil {
-				s += "\trévoqué " + date(*revoked)
+				s += "\t" + translate(language, "cli.token.revoked", "date", date(*revoked))
 			}
 			return
 		}, `SELECT j.id, kind, j.name, c.name, created_at, expires_at, revoked_at
@@ -97,7 +95,7 @@ func run(args []string) error {
 	case "token revoke":
 		id, err := strconv.ParseInt(word(2), 10, 64)
 		if err != nil {
-			return errors.New("numéro de jeton attendu")
+			return newError("cli.error.tokenNumber")
 		}
 		return db.revokeToken(ctx, id)
 	case "log retry-failed":
@@ -105,26 +103,26 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Println(r.RowsAffected(), "log(s) remis en file")
+		fmt.Println(translate(language, "cli.log.requeued", "count", strconv.FormatInt(r.RowsAffected(), 10)))
 		return nil
 	case "account detach":
 		if err := db.detachByName(ctx, word(2)); err != nil {
 			return err
 		}
-		fmt.Println("Compte détaché : le joueur peut créer un nouveau compte vérifié, en prouvant son compte GW2 avec sa clé API.")
+		fmt.Println(translate(language, "cli.account.detached"))
 		return nil
 	case "account block":
 		number, err := db.blockAccount(ctx, config.AccountHashSecret, word(2))
 		if err != nil {
 			return err
 		}
-		fmt.Printf("Compte bloqué, blocage n° %d. Garder ce numéro : il permet de débloquer même si le nom est effacé.\n", number)
+		fmt.Println(translate(language, "cli.account.blocked", "number", strconv.FormatInt(number, 10)))
 		return nil
 	case "account unblock":
 		if err := db.unblockAccount(ctx, config.AccountHashSecret, word(2)); err != nil {
 			return err
 		}
-		fmt.Println("Compte débloqué. Ses anciens accès restent fermés : le joueur se connecte et associe ses PC de nouveau.")
+		fmt.Println(translate(language, "cli.account.unblocked"))
 		return nil
 	case "account blocks":
 		blocks, err := db.listBlocks(ctx, config.AccountHashSecret)

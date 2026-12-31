@@ -47,6 +47,10 @@ Pour voir la page du site avec ce serveur : `npm run dev`, puis <http://localhos
 
 Les mails partent dans la langue du compte (`fr` par défaut, ou `en`), prise de la page où il est créé et modifiable dans le profil. Textes : catalogues [i18n/fr.json](i18n/fr.json) et [i18n/en.json](i18n/en.json), intégrés au programme à la compilation.
 
+## Langue de la ligne de commande
+
+Aide, résultats et erreurs des commandes suivent la locale : première variable non vide parmi `LC_ALL`, `LC_MESSAGES` et `LANG` ; `en…` donne l'anglais, tout le reste le français. `local.sh` transmet celle du PC au conteneur. Sans `local.sh`, l'écrire dans la commande : `env LANG=en_US.UTF-8 historique token list`. Les erreurs de `serve` vont au journal, en anglais.
+
 ## API
 
 Jeton dans `Authorization: Bearer <jeton>`, avec la portée indiquée. Portée « facultative » : lecture ouverte à tous ; un jeton absent, inconnu, périmé ou révoqué vaut « visiteur » et ne donne jamais 401. Erreur : `{"code", "message"}`, code fixe et message en anglais, pour le diagnostic.

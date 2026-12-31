@@ -160,7 +160,7 @@ func checkHashSecret(ctx context.Context, e queryRower, secret []byte) error {
 	var other bool
 	err := e.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM account_blocks WHERE secret_check <> $1)", hashSecretCheck(secret)).Scan(&other)
 	if err == nil && other {
-		return errors.New("ACCOUNT_HASH_SECRET a changé : les comptes bloqués ne seraient plus reconnus. Remettre l'ancien secret, ou débloquer par leur numéro les comptes donnés par « account blocks »")
+		return newError("cli.error.hashSecretChanged")
 	}
 	return err
 }
@@ -206,14 +206,14 @@ func (b *Database) blockAccount(ctx context.Context, secret []byte, name string)
 		var gw2ID string
 		err := tx.QueryRow(ctx, "SELECT id, gw2_id FROM accounts WHERE name = $1 FOR UPDATE", name).Scan(&id, &gw2ID)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return errors.New("aucun compte de ce nom (attendu : Nom.1234)")
+			return newError("cli.error.noAccount")
 		} else if err != nil {
 			return err
 		}
 		err = tx.QueryRow(ctx, "INSERT INTO account_blocks (account_hash, secret_check) VALUES ($1, $2) ON CONFLICT (account_hash) DO NOTHING RETURNING id",
 			accountHash(secret, gw2ID), hashSecretCheck(secret)).Scan(&number)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return errors.New("ce compte est déjà bloqué")
+			return newError("cli.error.alreadyBlocked")
 		} else if err != nil {
 			return err
 		}
@@ -236,7 +236,7 @@ func (b *Database) unblockAccount(ctx context.Context, secret []byte, target str
 		var gw2ID string
 		err := b.QueryRow(ctx, "SELECT gw2_id FROM accounts WHERE name = $1", target).Scan(&gw2ID)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return errors.New("aucun compte de ce nom : donner le numéro du blocage, voir « account blocks »")
+			return newError("cli.error.noAccountUseNumber")
 		} else if err != nil {
 			return err
 		}
@@ -244,7 +244,7 @@ func (b *Database) unblockAccount(ctx context.Context, secret []byte, target str
 	}
 	r, err := b.Exec(ctx, "DELETE FROM account_blocks WHERE "+condition, value)
 	if err == nil && r.RowsAffected() == 0 {
-		err = errors.New("aucun blocage correspondant")
+		err = newError("cli.error.noBlock")
 	}
 	return err
 }

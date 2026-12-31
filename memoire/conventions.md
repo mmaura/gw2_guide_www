@@ -59,7 +59,7 @@ Réalisation : lots 17a à 17k de [a-faire.md](a-faire.md).
 
 ## Règles pour tout nouveau code
 
-Site et serveur : les catalogues existent (« État vérifié »). Programme du PC, et ligne de commande du serveur : pas avant leurs lots 17 ; d'ici là, un nouveau texte français va dans une table ou une constante, à part de la logique.
+Site et serveur : les catalogues existent (« État vérifié »). Programme du PC : pas avant ses lots 17 ; d'ici là, un nouveau texte français va dans une table ou une constante, à part de la logique.
 
 - Aucun texte affiché écrit en dur dans la logique : il va dans un catalogue par langue, sous une clé en anglais. Français par défaut, et langue de repli.
 - Phrases entières avec paramètres nommés, sans assemblage de morceaux ; pluriels par les règles de la langue (`Intl.PluralRules` côté site).
@@ -79,7 +79,8 @@ Site et serveur : les catalogues existent (« État vérifié »). Programme du 
   - Recherche : `src/pages/recherche.json.js` (français) et `src/pages/en/search.json.js`, qui prend seul les fonctions dont la page anglaise est écrite. Sur une page anglaise, « Search the French guides » est le dernier choix de la liste (`Search.astro`).
   - Choix de langue : `src/components/LanguageSwitch.astro`, clé `gw2-language` de `localStorage`.
 - Serveur, mails (lot 17g) : `serveur/i18n/fr.json` et `en.json` (`embed`), `translate(langue, clé, nom, valeur…)` dans `serveur/i18n.go` ; pas encore de pluriel, à ajouter au besoin. `serveur/i18n_test.go` compare les clés et les paramètres et refuse une clé sans usage. Colonne `accounts.language`.
+- Serveur, ligne de commande (lot 17h) : clés `cli.` des mêmes catalogues. `commandLanguage()` lit la locale. Une erreur montrée par une commande se crée avec `newError` ou `wrapError` (clé, paramètres, cause) et se rédige avec `localize` ; son `Error()` est en anglais, pour le journal de `serve`. Une cause technique (système, PostgreSQL) reste telle quelle. `serveur/cli_test.go`.
 - Erreurs : `ACCOUNT_ERRORS` et `HISTORY_ERRORS` (`src/lib/history.js`) associent un code à une clé `error.` ; `explain(erreur, t)` rend le texte, général pour un code inconnu. `tests/errors.test.mjs` lit la liste du serveur : un nouveau code demande sa ligne. Les textes `account.` et `error.` sont donnés à toutes les pages par `Base`.
-- Restent en dur dans `src/` : les pages de guides, et les succès affichés dans les guides (`Account.astro`, `Progress.astro`, `AchievementSummary.astro`), qui restent français. Les textes restent aussi en dur dans la ligne de commande et la configuration de `serveur/` (lot 17h) et dans `gw2_arcdps_loader/src/`. Point de départ : `HISTORY_ERRORS` (`src/lib/history.js`) et `REFUSAL_MESSAGES` (`gw2_arcdps_loader/src/client.rs`) associent un code d'erreur du serveur à un texte, avec un texte général pour un code inconnu.
+- Restent en dur dans `src/` : les pages de guides, et les succès affichés dans les guides (`Account.astro`, `Progress.astro`, `AchievementSummary.astro`), qui restent français. Les textes restent aussi en dur dans `gw2_arcdps_loader/src/`. Point de départ : `HISTORY_ERRORS` (`src/lib/history.js`) et `REFUSAL_MESSAGES` (`gw2_arcdps_loader/src/client.rs`) associent un code d'erreur du serveur à un texte, avec un texte général pour un code inconnu.
 - Toute erreur de l'API a un code de la liste fermée `errorCodes` (`serveur/error_codes_test.go`), contrôlée par un test : un nouveau code s'ajoute là, dans [correspondances.md](correspondances.md) et dans les textes du site ou du programme du PC.
 - `fr-FR` en dur dans une dizaine d'endroits de `src/`, `lang="fr"` dans `src/layouts/Base.astro`.

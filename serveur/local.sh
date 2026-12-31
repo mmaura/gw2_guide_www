@@ -154,7 +154,8 @@ lancer)
 	;;
 arreter) podman stop "$nom" "$bd" >/dev/null && podman rm "$nom" "$bd" >/dev/null && podman rm -f --ignore "$mails" >/dev/null ;;
 journal) podman logs "$nom" ;;
-token | log | account) podman exec "$nom" historique "$@" ;;
+# The container does not get the locale of the PC: it is passed for the language of the command.
+token | log | account) podman exec -e LC_ALL -e LC_MESSAGES -e LANG "$nom" historique "$@" ;;
 psql) shift; podman exec -i $([ -t 0 ] && echo -t) "$bd" psql -U historique "$@" ;;
 *) sed -n '2,12p' "$0"; exit 1 ;;
 esac

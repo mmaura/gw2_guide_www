@@ -6,11 +6,10 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
-	"errors"
-	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -380,11 +379,11 @@ func openDatabase(ctx context.Context, url, folder string) (*Database, error) {
 	config, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		// The original error repeats the address: it is not printed.
-		return nil, errors.New("adresse de la base PostgreSQL illisible")
+		return nil, newError("cli.error.databaseAddress")
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
-		return nil, errors.New("connexion à PostgreSQL impossible")
+		return nil, newError("cli.error.databaseConnection")
 	}
 	b := &Database{pool, folder}
 	rateLimited := time.Now().Add(time.Minute)
@@ -394,7 +393,7 @@ func openDatabase(ctx context.Context, url, folder string) (*Database, error) {
 		}
 		if ctx.Err() != nil || time.Now().After(rateLimited) {
 			pool.Close()
-			return nil, fmt.Errorf("PostgreSQL ne répond pas : %w", err)
+			return nil, wrapError(err, "cli.error.databaseSilent")
 		}
 		slog.Warn("PostgreSQL not answering yet")
 		time.Sleep(time.Second)
@@ -419,11 +418,11 @@ func migrate(ctx context.Context, tx pgx.Tx) error {
 		return err
 	}
 	if version > len(migrations) {
-		return fmt.Errorf("base en version %d, plus récente que ce programme", version)
+		return newError("cli.error.databaseNewer", "version", strconv.Itoa(version))
 	}
 	for ; version < len(migrations); version++ {
 		if _, err := tx.Exec(ctx, migrations[version]); err != nil {
-			return fmt.Errorf("migration %d : %w", version+1, err)
+			return wrapError(err, "cli.error.migration", "version", strconv.Itoa(version+1))
 		}
 		if _, err := tx.Exec(ctx, "INSERT INTO migrations (version) VALUES ($1)", version+1); err != nil {
 			return err

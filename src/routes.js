@@ -7,7 +7,15 @@ export const routes = {
   // In English, a single page: the guides only exist in French.
   guides: { fr: "/guides/", en: "/en/guides/" },
   history: { fr: "/historique/", en: "/en/history/", params: { fight: { fr: "combat", en: "fight" }, result: { fr: "resultat", en: "result" }, page: { fr: "page", en: "page" } } },
-  account: { fr: "/compte/", en: "/en/account/" },
+  account: {
+    fr: "/compte/", en: "/en/account/",
+    anchors: {
+      signIn: { fr: "connexion", en: "sign-in" }, apiKey: { fr: "cle-api", en: "api-key" },
+      profile: { fr: "profil", en: "profile" }, unassigned: { fr: "a-classer", en: "unassigned" },
+      devices: { fr: "appareils", en: "devices" }, upload: { fr: "import", en: "upload" },
+      features: { fr: "possibilites", en: "features" }, dataProtection: { fr: "protection", en: "data-protection" },
+    },
+  },
   credits: { fr: "/credits/", en: "/en/credits/" },
   mentor: { fr: "/mentor/", en: "/en/mentor/" },
   searchIndex: { fr: "/recherche.json", en: "/en/search.json" },
@@ -18,9 +26,15 @@ export function path(id, lang) {
   return routes[id][lang];
 }
 
+// Identifier of a section of a page, without "#".
+export function anchor(name, lang) {
+  localeOf(lang);
+  return Object.values(routes).find((route) => route.anchors?.[name]).anchors[name][lang];
+}
+
 // English pages not written yet: their links lead to the English home page.
 // Each lot of the translation removes its own (memoire/a-faire.md).
-const PENDING = ["account", "mentor"].map((id) => routes[id].en);
+const PENDING = ["mentor"].map((id) => routes[id].en);
 
 // The address itself, or the English home page if it does not exist yet.
 export function published(address) {
@@ -41,7 +55,8 @@ export function switchLanguage(address, lang) {
     if (from === lang) break;
     const names = new Map(Object.values(route.params ?? {}).map((param) => [param[from], param[lang]]));
     const query = new URLSearchParams([...url.searchParams].map(([name, value]) => [names.get(name) ?? name, value])).toString();
-    return route[lang] + (query && `?${query}`) + url.hash;
+    const anchors = new Map(Object.values(route.anchors ?? {}).map((names) => [`#${names[from]}`, `#${names[lang]}`]));
+    return route[lang] + (query && `?${query}`) + (anchors.get(url.hash) ?? url.hash);
   }
   return url.pathname + url.search + url.hash;
 }

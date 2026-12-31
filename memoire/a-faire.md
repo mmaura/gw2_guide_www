@@ -46,7 +46,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 - **Fichiers** : `src/pages/historique/index.astro:18-30` (écran de connexion), `:57` (`afficher`), `:75` (`verifier`), `:87` (`rappeler`, à garder pour un visiteur connecté) ; `src/lib/historique.js:267-269` (envoyer le jeton s'il existe, sinon rien), `:9`, `:18` et `:29` (messages) ; `src/lib/rendu-combat.js:77` et `:155` (compte absent : personnage seul, sinon « Joueur » et son numéro) ; `tests/session.test.mjs`, `tests/serveur-simule.mjs`.
 - **Connexion** : remplacer les deux boutons « Se connecter » et « Créer un compte » par un lien discret vers `/compte/`, pour se connecter ou créer un compte et voir les noms de compte. À la connexion ou à la déconnexion, relire le combat ; aucun nom de compte ne doit rester affiché après la déconnexion.
 - **Attention** : la visite de cette page renouvelle la preuve d'appartenance (`profil()`, `src/lib/historique.js`). Le garder en arrière-plan pour un joueur connecté : la conservation en dépend peut-être (« À trancher » de [compte-utilisateur.md](compte-utilisateur.md)). Son échec n'empêche pas de lire.
-- **Textes** : `src/pages/compte/index.astro:14`, `:185`, `:195`, `:214`, `:254`, `:281` ; `src/fonctions.js:24` ; `README.md:25`. Dire avant l'envoi que les combats sont publics avec les noms de personnage, et que les noms de compte sont réservés aux visiteurs connectés à leur compte.
+- **Textes** : textes `accountPage.*` de `src/i18n/fr.json` et `en.json` (page `src/components/pages/AccountPage.astro`) ; `src/fonctions.js:24` ; `README.md:25`. Dire avant l'envoi que les combats sont publics avec les noms de personnage, et que les noms de compte sont réservés aux visiteurs connectés à leur compte.
 - **Fini quand** : liste et combat s'affichent dans un navigateur vide, seuls et en iframe, sans nom de compte ; les noms de compte s'affichent après connexion par mot de passe ; contrôles du site et captures sans anomalie.
 
 ## Lot 7. Archivage et restauration
@@ -111,7 +111,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 - **But** : faire la demande depuis `/compte/`, avec sa clé API.
 - **Dépend de** : lots 6 et 10.
 - **Lire** : même section que le lot 10.
-- **Fichiers** : `src/pages/compte/index.astro`, `src/lib/historique.js:102` (`prouver`), `src/lib/rendu-combat.js:77` et `:155`, `tests/serveur-simule.mjs`.
+- **Fichiers** : `src/components/pages/AccountPage.astro`, `src/lib/historique.js:102` (`prouver`), `src/lib/rendu-combat.js:77` et `:155`, `tests/serveur-simule.mjs`.
 - **Compte existant** : ce n'est pas un choix proposé. Le site explique qu'il faut d'abord supprimer son compte, puis faire la demande. La page de suppression ne propose ni ne déclenche l'anonymat.
 - **Joueur anon qui crée un compte** : le prévenir avant la création qu'il redeviendra visible dans les nouveaux combats, et que les anciens resteront « anon ».
 - **Attention** : la demande se fait sans compte sur notre serveur. Avant confirmation, prévenir : combats passés et futurs, **définitif pour les combats passés** ; plus aucune trace du pseudo ni du nom de compte ; combats et rencontres gardés ; dans le nom et la description des rencontres, seuls les noms exacts sont remplacés, les surnoms peuvent rester ; noms encore présents dans les sauvegardes jusqu'à leur échéance ; seule l'empreinte de son nom de compte est gardée, pour se rappeler son choix. Plusieurs « anon » dans un même combat doivent rester distincts dans les calculs et les sélections.
@@ -121,7 +121,7 @@ Les interprétations « à confirmer » de [compte-utilisateur.md](compte-utilis
 
 - **Premier point, avant tout code** : établir si arcdps produit des logs sur Mac, et où. **Non vérifié à ce jour.** Sans réponse sûre, s'arrêter et le dire au responsable.
 - **Lire** : [programme-pc.md](programme-pc.md), dont « Reste à faire » qui détaille la version Mac.
-- **Fichiers** : `gw2_arcdps_loader/src/system/mod.rs:5`, `src/tray/mod.rs:8`, `construire.sh`, `deny.toml` ; notice `src/pages/compte/index.astro:240`.
+- **Fichiers** : `gw2_arcdps_loader/src/system/mod.rs:5`, `src/tray/mod.rs:8`, `construire.sh`, `deny.toml` ; notice : texte `accountPage.mac` de `src/i18n/`.
 - **Fini quand** : `sh gw2_arcdps_loader/construire.sh tester` passe et le programme est essayé sur un vrai Mac.
 
 ## Lot 13. Image de la carte « Historique et statistiques de raid »
@@ -224,22 +224,12 @@ Méthode validée : [conventions.md](conventions.md), « Méthode de traduction 
 
 Règles communes : textes français inchangés, sauf une phrase assemblée par morceaux, à réécrire entière ; aucune clé sans usage ; une page anglaise écrite sort de la liste `PENDING` de `src/routes.js` ; « Fini quand » comprend les contrôles communs de la partie touchée.
 
-### Lot 17f. Site : page du compte
-
-- **But** : `/en/account/`.
-- **Dépend de** : lot 17e (terminé).
-- **Depuis le lot 17e** : les codes d'erreur ont leur texte dans les catalogues (`error.`), le champ mot de passe prend `lang`. L'anglais de `error.device_limit_reached` cite « Current access » et « Pair this PC » : reprendre ces noms sur la page.
-- **Lire aussi** : [compte-utilisateur.md](compte-utilisateur.md), pour ne pas changer le sens des promesses faites au joueur.
-- **Fichiers** : `src/pages/compte/index.astro`, partie « compte » de la recherche, `tests/session.test.mjs`.
-- **Attention** : ancres anglaises sur la page anglaise, à ajouter à la table et à la recherche (`HistoryPage.astro` lie aussi `#connexion`, `#profil` et `#a-classer`) ; ancres françaises inchangées. Un lien de mail ouvert dans une langue marche aussi dans l'autre.
-- **Fini quand** : création, connexion, mot de passe oublié, association et suppression contrôlés en anglais avec `tests/serveur-simule.mjs` ; captures des deux pages.
-
 ### Lot 17g. Serveur : mails et langue du compte
 
 - **But** : mails dans la langue du destinataire.
-- **Dépend de** : lot 17f.
+- **Dépend de** : lot 17f (terminé).
 - **Lire aussi** : [compte-utilisateur.md](compte-utilisateur.md), « API ».
-- **Fichiers** : `serveur/mail.go`, `profile.go`, `accounts.go`, `database.go` (une migration : colonne `language`, `fr` par défaut), catalogues du serveur et leur test, `serveur/profile_test.go` ; côté site, langue envoyée à la création et réglage dans le profil (`src/lib/historique.js`, `src/pages/compte/index.astro`) ; `serveur/LISEZMOI.md`.
+- **Fichiers** : `serveur/mail.go`, `profile.go`, `accounts.go`, `database.go` (une migration : colonne `language`, `fr` par défaut), catalogues du serveur et leur test, `serveur/profile_test.go` ; côté site, langue envoyée à la création et réglage dans le profil (`src/lib/historique.js`, `src/components/pages/AccountPage.astro`, `src/i18n/`) ; `serveur/LISEZMOI.md`.
 - **Attention** : une langue inconnue est refusée à l'enregistrement. La langue employée ne doit pas révéler à l'auteur d'une demande qu'une adresse est connue. Lien : `/compte/#lien=` ou `/en/account/#link=`.
 - **Fini quand** : tests des trois mails dans les deux langues, d'un compte anglais demandé depuis la page française, d'un ancien compte (français) et du changement de langue ; mails lus dans Mailpit.
 
@@ -264,6 +254,7 @@ Règles communes : textes français inchangés, sauf une phrase assemblée par m
 
 - **But** : tout ce que voit le joueur dans sa langue, avec le réglage « Système, Français, English ».
 - **Dépend de** : lot 17i.
+- **Noms déjà cités en anglais** par la page du compte (`accountPage.step*`) : « Pair », « Settings », « Choose this folder », « Browse… », « Only future fights », « Watch this folder », « Start with the session ». Les reprendre, ou corriger la page.
 - **Fichiers** : `gw2_arcdps_loader/src/fenetre.rs` (une cinquantaine de textes), `porte.rs` (pages du port local, `lang` compris), `icone/`, `systeme/`, `tests.rs`, `gw2_arcdps_loader/LISEZMOI.md`.
 - **Attention** : un changement de réglage agit sans redémarrer, icône comprise. Vérifier que les textes anglais tiennent dans la fenêtre.
 - **Fini quand** : `construire.sh tester` passe ; aucun texte affiché hors des catalogues ; fenêtre vue dans les deux langues sous Linux et, si possible, sous Wine.
@@ -369,6 +360,7 @@ Règles communes : fichiers désignés par leur nom actuel, le nouveau se lit da
 
 ## Autres tâches ouvertes
 
+- Lot 17f, contrôles en local (faits dans le cloud avec Chromium sans bac à sable, le serveur et l'API GW2 imités) : sur `/en/account/` avec le vrai serveur, de vrais mails (Mailpit) et une vraie clé, création, connexion, mot de passe oublié, association d'un vrai PC, classement, suppression ; captures de `/compte/` et `/en/account/` à 320 et 880 px, en iframe aussi (seules : faites dans le cloud). À valider : textes anglais `accountPage.*` et `accountForm.*` de `src/i18n/en.json`, surtout les promesses faites au joueur.
 - Lot 17e, contrôles en local (faits dans le cloud avec Chromium sans bac à sable, l'API GW2 et le serveur imités) : panneau sur `/en/` avec une vraie clé, seul et dans l'iframe du vrai site hôte ; succès d'un guide avec et sans clé ; sur `/compte/`, messages d'erreur, nombre de guildes, noms de guildes et « Montrer / Cacher » avec le vrai serveur. À valider : textes anglais `account.*` et `error.*` de `src/i18n/en.json`.
 - Lot 17d, contrôles en local (faits dans le cloud avec Chrome sans bac à sable et des données inventées) : liste et combat dans les deux langues avec le vrai serveur et de vrais logs, seuls et dans l'iframe du vrai site hôte ; choix de langue qui garde le combat ouvert, dans un vrai navigateur. À valider : textes anglais `history.*` et `fight.*` de `src/i18n/en.json`, dont « Kill » pour « Down ».
 - Lot 17c, contrôles en local (faits dans le cloud avec Chromium sans bac à sable) : dans un vrai navigateur, choix de langue depuis une page de guide puis retour, et « Search the French guides » sur une page anglaise, seule et dans l'iframe du vrai site hôte. À valider : textes anglais de `/en/guides/`, et la ligne de recherche placée comme dernier choix de la liste.

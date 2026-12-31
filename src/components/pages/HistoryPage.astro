@@ -3,11 +3,11 @@ import Base from "../../layouts/Base.astro";
 import { HISTORY_API } from "../../config.js";
 import { t } from "../../i18n/index.js";
 import { encounter, markers, pages } from "../../lib/guides.js";
-import { path, published } from "../../routes.js";
+import { anchor, path, published } from "../../routes.js";
 import "../../styles/fights.css";
 
 const { lang } = Astro.props;
-const account = (anchor = "") => published(path("account", lang) + anchor);
+const account = (section?: "signIn" | "profile" | "unassigned") => published(path("account", lang) + (section ? `#${anchor(section, lang)}` : ""));
 // Bosses of the guides: French name, instance and guide page, by encounter id.
 const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.data.boss_ids ?? []).map((id: number) => [id, encounter(p)])));
 ---
@@ -22,14 +22,14 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
           <div id="h-signed-out" hidden>
             <p>{t(lang, "history.signInNeeded")}</p>
             <p class="account-buttons">
-              <a class="button" href={account("#connexion")}>{t(lang, "history.signIn")}</a>
-              <a class="button" href={account("#profil")}>{t(lang, "history.signUp")}</a>
+              <a class="button" href={account("signIn")}>{t(lang, "history.signIn")}</a>
+              <a class="button" href={account("profile")}>{t(lang, "history.signUp")}</a>
             </p>
           </div>
           <div id="h-signed-in" hidden>
             <div id="h-session">
               <p><Fragment set:html={t(lang, "history.session", { account: '<strong id="h-account"></strong>', end: '<span id="h-end"></span>' })} /> <a href={account()}>{t(lang, "history.manage")}</a></p>
-              <p class="muted" id="h-assign" hidden><span></span> <a href={account("#a-classer")}>{t(lang, "history.chooseGuild")}</a></p>
+              <p class="muted" id="h-assign" hidden><span></span> <a href={account("unassigned")}>{t(lang, "history.chooseGuild")}</a></p>
             </div>
             <div id="h-content"></div>
           </div>

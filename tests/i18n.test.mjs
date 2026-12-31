@@ -4,7 +4,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { catalogues, messagesFor, t } from "../src/i18n/index.js";
 import { createTranslator, DEFAULT_LANGUAGE, formatDate, formatNumber, LANGUAGES, pageTranslator } from "../src/lib/i18n.js";
-import { path, published, routes, switchLanguage } from "../src/routes.js";
+import { anchor, path, published, routes, switchLanguage } from "../src/routes.js";
 
 const parameters = (text) => [...new Set([...JSON.stringify(text).matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort();
 
@@ -85,6 +85,13 @@ test("switching language translates the parameters and keeps their values", () =
   assert.equal(switchLanguage("/compte/?q=a+b", "en"), "/en/account/?q=a+b");
 });
 
+test("the anchors of the account page follow the language", () => {
+  assert.equal(switchLanguage("/compte/#a-classer", "en"), "/en/account/#unassigned");
+  assert.equal(switchLanguage("/en/account/#data-protection", "fr"), "/compte/#protection");
+  for (const name of Object.keys(routes.account.anchors))
+    assert.equal(switchLanguage(`/compte/#${anchor(name, "fr")}`, "en"), `/en/account/#${anchor(name, "en")}`);
+});
+
 test("a guide page leads to the single English page, and shared files do not move", () => {
   assert.equal(switchLanguage("/guides/raids/aile1/?q=x#phase-2", "en"), "/en/guides/");
   assert.equal(switchLanguage("/guides/raids/aile1/#phase-2", "fr"), "/guides/raids/aile1/#phase-2");
@@ -94,7 +101,8 @@ test("a guide page leads to the single English page, and shared files do not mov
 
 test("a link to an English page not written yet leads to the English home page", () => {
   assert.equal(published("/en/history/?fight=42"), "/en/history/?fight=42");
-  assert.equal(published("/en/account/"), "/en/");
+  assert.equal(published("/en/account/"), "/en/account/");
+  assert.equal(published("/en/mentor/"), "/en/");
   assert.equal(published("/en/guides/"), "/en/guides/");
   assert.equal(published("/en/search.json"), "/en/search.json");
   assert.equal(published("/en/credits/"), "/en/credits/");

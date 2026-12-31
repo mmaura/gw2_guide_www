@@ -213,7 +213,7 @@ td .achievement-state { display: block; width: fit-content; margin-top: 6px; }
 
 /* Account page */
 .account-panel .account-link { margin-top: 12px; }
-#connexion .sign-out { margin: 18px 0 14px; }
+:is(#connexion, #sign-in) .sign-out { margin: 18px 0 14px; }
 .account-form:last-child { margin-bottom: 0; }
 .field { margin-bottom: 14px; }
 .field label { display: block; margin-bottom: 6px; font-weight: 600; }
@@ -233,7 +233,7 @@ legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
 .choices:has(:disabled) strong { color: var(--muted); }
 .choices input { flex: none; width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--gold); }
 .choices .muted { display: block; font-size: 13px; }
-#a-classer select { width: 100%; }
+:is(#a-classer, #unassigned) select { width: 100%; }
 .guide { margin: 0 0 14px; }
 .guide div { display: flex; flex-wrap: wrap; gap: 0 14px; padding: 8px 0; border-top: 1px solid var(--line); }
 .guide dt { flex: 0 0 170px; color: var(--muted); }
@@ -245,8 +245,8 @@ legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
 .confirmation p:focus { outline: none; }
 a.button { display: inline-flex; align-items: center; padding: 10px 16px; font: 600 14px/1.2 var(--sans); color: var(--text); text-decoration: none; background: var(--surface2); border: 1px solid var(--line2); border-radius: 9px; }
 a.button:hover { background: var(--surface3); border-color: var(--gold); }
-:is(#profil, #import, #protection) :is(ol, ul) { padding-left: 22px; }
-:is(#profil, #import, #protection) li { margin-bottom: 6px; }
+:is(#profil, #profile, #import, #upload, #protection, #data-protection) :is(ol, ul) { padding-left: 22px; }
+:is(#profil, #profile, #import, #upload, #protection, #data-protection) li { margin-bottom: 6px; }
 .features th[scope="row"] { font-weight: 400; }
 .features .no { color: var(--muted); }
 

@@ -1,0 +1,691 @@
+---
+// The account page, in both languages: src/pages/compte/ and src/pages/en/account/.
+import Base from "../../layouts/Base.astro";
+import PasswordField from "../PasswordField.astro";
+import SignOut from "../SignOut.astro";
+import { HISTORY_API } from "../../config.js";
+import { t } from "../../i18n/index.js";
+import { anchor } from "../../routes.js";
+
+const { lang } = Astro.props;
+// Without a server, only the key kept in the browser is left.
+const server = !!HISTORY_API;
+const YES = t(lang, "accountPage.yes"), NO = t(lang, "accountPage.no");
+// What the server stores is decided by "recordedGuilds" (serveur/access.go): keep these texts in step.
+const guildsRecorded = t(lang, "accountPage.guildsRecorded");
+const features = [
+  [t(lang, "accountPage.featureRead"), YES, YES, YES],
+  [t(lang, "accountPage.featureAchievements"), NO, YES, t(lang, "accountPage.yesWithKey")],
+  ...(server ? [
+    [t(lang, "accountPage.featureHistory"), NO, NO, YES],
+    [t(lang, "accountPage.featureVault"), NO, NO, YES],
+    [t(lang, "accountPage.featureUpload"), NO, NO, YES],
+  ] : []),
+].map((l) => l.slice(0, server ? 4 : 3));
+const columns = [t(lang, "accountPage.columnNoKey"), t(lang, "accountPage.columnKey"), t(lang, "accountPage.columnAccount")].slice(0, server ? 3 : 2);
+
+// Anchors of the sections, in the language of the page (src/routes.js).
+const signInId = anchor("signIn", lang), apiKeyId = anchor("apiKey", lang), profileId = anchor("profile", lang);
+const unassignedId = anchor("unassigned", lang), devicesId = anchor("devices", lang), uploadId = anchor("upload", lang);
+const featuresId = anchor("features", lang), protectionId = anchor("dataProtection", lang);
+
+// Fragments put into the sentences. Only texts of the catalogues, never anything from the visitor.
+const local = (id: string, text: string) => `<a href="#${id}">${text}</a>`;
+const arenaNet = `<a href="https://account.arena.net/applications" target="_blank" rel="noopener noreferrer">${t(lang, "accountPage.atArenaNet")}</a>`;
+const strong = (text: string) => `<strong>${text}</strong>`;
+const program = strong("gw2_arcdps_loader");
+---
+<Base lang={lang} title={t(lang, "accountPage.title")} description={t(lang, "accountPage.description")} messagePrefixes={["accountForm."]}>
+  <noscript><section class="card"><p>{t(lang, "accountPage.noScript")}</p></section></noscript>
+  {/* "data-if": states, all required, in which an element is shown; "!" for the opposite. */}
+  <div id="page-account" hidden>
+    {server && (
+      <section class="card" id="link-card" hidden>
+        <h2 id="link-title">{t(lang, "accountPage.linkTitle")}</h2>
+        <p class="account-message" role="status" tabindex="-1"></p>
+        <div id="link-detail" hidden>
+          <dl class="guide">
+            <div><dt>{t(lang, "accountPage.email")}</dt><dd data-link="email"></dd></div>
+            <div><dt>{t(lang, "accountPage.gameAccount")}</dt><dd data-link="account"></dd></div>
+          </dl>
+          <p class="warning"><strong>{t(lang, "accountPage.notYoursTitle")}</strong> {t(lang, "accountPage.notYours")}</p>
+          <p class="warning" data-if="other-link">{t(lang, "accountPage.otherLink")}</p>
+          <p id="link-loss">{t(lang, "accountPage.linkLoss")}</p>
+          <form data-form="link" data-if="!other-link">
+            <input class="visually-hidden" type="email" autocomplete="username" data-link="email" tabindex="-1" aria-hidden="true" readonly>
+            <PasswordField id="link-password" lang={lang} isNew help={t(lang, "accountPage.passwordHelp")} />
+            <PasswordField id="link-password2" lang={lang} label={t(lang, "accountPage.passwordAgain")} isNew />
+            <button type="submit" class="primary">{t(lang, "accountPage.confirmPassword")}</button>
+          </form>
+        </div>
+      </section>
+    )}
+
+    <section class="card" id={signInId}>
+      <h1>{t(lang, "accountPage.title")}</h1>
+      <p class="account-message" role="status" tabindex="-1"></p>
+      {server ? (
+        <Fragment>
+          <p data-if="password" set:html={t(lang, "accountPage.signedIn", { email: `<strong data-text="email">${t(lang, "accountPage.yourEmail")}</strong>`, account: `<strong data-text="account"></strong>`, end: `<span data-text="end"></span>` })} />
+          <p class="muted" data-if="password profile" data-text="guilds"></p>
+          <div data-if="!password">
+            <h3>{t(lang, "accountPage.signIn")}</h3>
+            <form data-form="sign-in">
+              <div class="field">
+                <label for="sign-in-email">{t(lang, "accountPage.email")}</label>
+                <input type="email" id="sign-in-email" name="email" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="254" required>
+              </div>
+              <PasswordField id="sign-in-password" lang={lang} />
+              <p class="account-buttons">
+                <button type="submit" class="primary">{t(lang, "accountPage.signIn")}</button>
+                <button type="button" data-action="forgotten" aria-expanded="false" aria-controls="oubli">{t(lang, "accountPage.forgotten")}</button>
+              </p>
+            </form>
+            <form data-form="forgotten" id="oubli" hidden>
+              <div class="field">
+                <label for="forgotten-email">{t(lang, "accountPage.forgottenEmail")}</label>
+                <input type="email" id="forgotten-email" name="email" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="254" aria-describedby="forgotten-help" required>
+                <p class="muted" id="forgotten-help">{t(lang, "accountPage.forgottenHelp")}</p>
+              </div>
+              <button type="submit">{t(lang, "accountPage.receiveLink")}</button>
+            </form>
+            <p class="muted" set:html={t(lang, "accountPage.noAccountYet", { link: local(profileId, t(lang, "accountPage.createAccountLink")) })} />
+          </div>
+        </Fragment>
+      ) : (
+        <p>{t(lang, "accountPage.noServer")}</p>
+      )}
+      <SignOut lang={lang} />
+      <p class="muted">{t(lang, "accountPage.signOutNote")}</p>
+    </section>
+
+    <section class="card" id={apiKeyId}>
+      <h2>{t(lang, "accountPage.apiKeyTitle")}</h2>
+      <p class="account-message" role="status" tabindex="-1"></p>
+      <p data-if="key" set:html={t(lang, "accountPage.savedKey", { name: `<strong data-text="name"></strong>`, place: `<span data-text="place"></span>` })} />
+      <p data-if="!key vault">{t(lang, "accountPage.vaultOnly")}</p>
+      <p data-if="key !changing"><button type="button" data-action="change">{t(lang, "accountPage.changeKey")}</button></p>
+      <form data-form="key" data-if="entry" autocomplete="off">
+        <div class="field">
+          <label for="page-key">{t(lang, "account.keyLabel")}</label>
+          <div class="account-form">
+            <input type="password" id="page-key" name="key" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="page-key-help" required>
+            <button type="submit">{t(lang, "account.save")}</button>
+          </div>
+          <p class="muted" id="page-key-help" set:html={t(lang, "accountPage.keyHelp", { link: arenaNet, account: strong("account"), progression: strong("progression") })} />
+        </div>
+      </form>
+      {server && (
+        <form data-form="place" data-if="key" novalidate>
+          <fieldset>
+            <legend>{t(lang, "accountPage.placeLegend")}</legend>
+            <label class="choices"><input type="radio" name="place" value="browser" checked>
+              <span><strong>{t(lang, "accountPage.browserOnly")}</strong><span class="muted">{t(lang, "accountPage.browserOnlyHelp")}</span></span></label>
+            <label class="choices"><input type="radio" name="place" value="server">
+              <span><strong>{t(lang, "accountPage.onServer")}</strong><span class="muted">{t(lang, "accountPage.onServerHelp")}</span></span></label>
+          </fieldset>
+          <p class="muted" data-if="!password" set:html={t(lang, "accountPage.needAccount", { create: local(profileId, t(lang, "accountPage.createItLink")), signIn: local(signInId, t(lang, "accountPage.signInLink")) })} />
+          <div data-if="store">
+            <input class="visually-hidden" type="email" autocomplete="username" data-text="email" tabindex="-1" aria-hidden="true" readonly>
+            <PasswordField id="vault-password" lang={lang} label={t(lang, "accountPage.vaultPassword")} help={t(lang, "accountPage.vaultPasswordHelp")} />
+            <button type="submit" class="primary"><span data-if="vault">{t(lang, "accountPage.updateVault")}</span><span data-if="!vault">{t(lang, "accountPage.storeVault")}</span></button>
+          </div>
+          <button type="submit" data-if="remove">{t(lang, "accountPage.removeVault")}</button>
+        </form>
+      )}
+    </section>
+
+    {server && (
+      <Fragment>
+        <section class="card" id={profileId}>
+          <h2>{t(lang, "accountPage.profileTitle")}</h2>
+          <p class="account-message" role="status" tabindex="-1"></p>
+          <p data-if="already-verified"><a class="button" href={`#${signInId}`}>{t(lang, "accountPage.signIn")}</a></p>
+          <div data-if="!password">
+            <h3>{t(lang, "accountPage.createTitle")}</h3>
+            <p set:html={t(lang, "accountPage.createIntro", { link: local(signInId, t(lang, "accountPage.alreadyOneLink")) })} />
+            <ol>
+              <li set:html={t(lang, "accountPage.stepKey", { link: local(apiKeyId, t(lang, "accountPage.apiKeyLink")) })} />
+              <li>{t(lang, "accountPage.stepEmail")}</li>
+              <li>{t(lang, "accountPage.stepLink")}</li>
+            </ol>
+            <form data-form="email" data-if="key">
+              <div class="field">
+                <label for="profile-email" set:html={t(lang, "accountPage.profileEmail", { name: `<strong data-text="name"></strong>` })} />
+                <input type="email" id="profile-email" name="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" aria-describedby="profile-email-help" required>
+                <p class="muted" id="profile-email-help">{t(lang, "accountPage.profileEmailHelp", { guildsRecorded })}</p>
+              </div>
+              <button type="submit" class="primary">{t(lang, "accountPage.receiveLink")}</button>
+            </form>
+          </div>
+          <div data-if="password">
+            <dl class="guide">
+              <div><dt>{t(lang, "accountPage.email")}</dt><dd data-text="email"></dd></div>
+              <div><dt>{t(lang, "accountPage.gameAccount")}</dt><dd data-text="account"></dd></div>
+            </dl>
+            <p class="muted">{t(lang, "accountPage.fixedEmail")}</p>
+            <details>
+              <summary>{t(lang, "accountPage.changePassword")}</summary>
+              <form data-form="password">
+                <input class="visually-hidden" type="email" autocomplete="username" data-text="email" tabindex="-1" aria-hidden="true" readonly>
+                <PasswordField id="old-password" lang={lang} label={t(lang, "accountPage.currentPassword")} />
+                <PasswordField id="new-password" lang={lang} label={t(lang, "accountPage.newPassword")} isNew help={t(lang, "accountPage.newPasswordHelp")} />
+                <PasswordField id="new-password2" lang={lang} label={t(lang, "accountPage.newPasswordAgain")} isNew />
+                <button type="submit" class="primary">{t(lang, "accountPage.changePassword")}</button>
+              </form>
+            </details>
+            <details>
+              <summary>{t(lang, "accountPage.deleteTitle")}</summary>
+              <p>{t(lang, "accountPage.deleteWarning")}</p>
+              <form data-form="deletion">
+                <input class="visually-hidden" type="email" autocomplete="username" data-text="email" tabindex="-1" aria-hidden="true" readonly>
+                <PasswordField id="deletion-password" lang={lang} label={t(lang, "accountPage.deletePassword")} />
+                <button type="submit" class="danger">{t(lang, "accountPage.deleteConfirm")}</button>
+              </form>
+            </details>
+          </div>
+        </section>
+
+        <section class="card" id={unassignedId} data-if="password unassigned">
+          <h2>{t(lang, "accountPage.unassignedTitle")}</h2>
+          <p class="account-message" role="status" tabindex="-1"></p>
+          <p>{t(lang, "accountPage.unassignedIntro")}</p>
+          <p class="muted" id="assign-remaining"></p>
+          <div id="assign-lists"></div>
+        </section>
+
+        <section class="card" id={devicesId}>
+          <h2>{t(lang, "accountPage.devicesTitle")}</h2>
+          <p class="account-message" role="status" tabindex="-1"></p>
+          <p data-if="!password" set:html={t(lang, "accountPage.devicesNeedAccount", { link: local(signInId, t(lang, "accountPage.signedInLink")) })} />
+          <div data-if="password">
+            <p set:html={t(lang, "accountPage.pairIntro", { program, link: local(uploadId, t(lang, "accountPage.guideLink")) })} />
+            <p>{t(lang, "accountPage.pairLimit")}</p>
+            <p class="account-buttons"><button type="button" class="primary" data-action="pair">{t(lang, "accountPage.pair")}</button></p>
+            <p id="program-link" hidden><a target="_blank" rel="noopener noreferrer">{t(lang, "accountPage.continueInProgram")}</a> <span class="muted">{t(lang, "accountPage.pairLinkNote")}</span></p>
+            <h3>{t(lang, "accountPage.currentAccess")}</h3>
+            <ul class="devices" id="device-list"></ul>
+          </div>
+        </section>
+      </Fragment>
+    )}
+  </div>
+
+  <section class="card" id={featuresId}>
+    <h2>{t(lang, "accountPage.featuresTitle")}</h2>
+    <div class="table" tabindex="0" role="region" aria-label={t(lang, "accountPage.featuresTitle")}>
+      <table class="features">
+        <thead><tr><td></td>{columns.map((c) => <th scope="col">{c}</th>)}</tr></thead>
+        <tbody>{features.map(([what, ...cells]) => <tr><th scope="row">{what}</th>{cells.map((c) => <td class:list={{ no: c === NO }}>{c}</td>)}</tr>)}</tbody>
+      </table>
+    </div>
+  </section>
+
+  {server && (
+    <section class="card" id={uploadId}>
+      <h2>{t(lang, "accountPage.uploadTitle")}</h2>
+      <p set:html={t(lang, "accountPage.uploadIntro", { program })} />
+      <p class="warning">{t(lang, "accountPage.notAvailable")}</p>
+      <h3>{t(lang, "accountPage.stepSite")}</h3>
+      <ol>
+        <li set:html={t(lang, "accountPage.stepCreate", { link: local(profileId, t(lang, "accountPage.profileTitle")) })} />
+        <li set:html={t(lang, "accountPage.stepSignIn", { link: local(signInId, t(lang, "accountPage.alreadyOneLink")) })} />
+      </ol>
+      <h3>{t(lang, "accountPage.stepStart")}</h3>
+      <h4>Windows</h4>
+      <ol>
+        <li set:html={t(lang, "accountPage.windowsFolder", { file: strong("gw2_arcdps_loader.exe") })} />
+        <li>{t(lang, "accountPage.windowsOpen")}</li>
+        <li>{t(lang, "accountPage.windowsWarning")}</li>
+      </ol>
+      <h4>Linux</h4>
+      <ol>
+        <li set:html={t(lang, "accountPage.windowsFolder", { file: program })} />
+        <li>{t(lang, "accountPage.linuxAllow")}</li>
+        <li>{t(lang, "accountPage.linuxOpen")}</li>
+      </ol>
+      <h4>Mac</h4>
+      <p>{t(lang, "accountPage.mac")}</p>
+      <h3>{t(lang, "accountPage.stepLinkUp")}</h3>
+      <ol>
+        <li set:html={t(lang, "accountPage.stepPair", { link: local(devicesId, t(lang, "accountPage.devicesTitle")) })} />
+        <li>{t(lang, "accountPage.stepConfirm")}</li>
+        <li set:html={t(lang, "accountPage.stepFolder", { folder: strong("Documents/Guild Wars 2/addons/arcdps/arcdps.cbtlogs") })} />
+        <li>{t(lang, "accountPage.stepWatch")}</li>
+        <li>{t(lang, "accountPage.stepAutostart")}</li>
+      </ol>
+      <h3>{t(lang, "accountPage.then")}</h3>
+      <ul>
+        <li>{t(lang, "accountPage.closing")}</li>
+        <li>{t(lang, "accountPage.icons")}</li>
+        <li><strong>{t(lang, "accountPage.noGuildNeededTitle")}</strong> {t(lang, "accountPage.noGuildNeeded")}</li>
+        <li>{t(lang, "accountPage.noGuildRepresented")}</li>
+        <li><strong>{t(lang, "accountPage.pcAccessTitle")}</strong> {t(lang, "accountPage.pcAccess")}</li>
+        <li>{t(lang, "accountPage.serverWait")}</li>
+        <li>{t(lang, "accountPage.groupNames")}</li>
+        <li>{t(lang, "accountPage.lostPc")}</li>
+      </ul>
+    </section>
+  )}
+
+  <section class="card" id={protectionId}>
+    <h2>{t(lang, "accountPage.protectionTitle")}</h2>
+    {server && (
+      <Fragment>
+        <h3>{t(lang, "accountPage.yourPassword")}</h3>
+        <p>{t(lang, "accountPage.passwordPrivacy")}</p>
+      </Fragment>
+    )}
+    <h3>{t(lang, "accountPage.yourKey")}</h3>
+    <ul>
+      <li><strong>{t(lang, "accountPage.keyInBrowserTitle")}</strong> {t(lang, "accountPage.keyInBrowser")}</li>
+      {server && <li><strong>{t(lang, "accountPage.keyOnServerTitle")}</strong> {t(lang, "accountPage.keyOnServer")}</li>}
+      {server && <li><strong>{t(lang, "accountPage.keyProofTitle")}</strong> {t(lang, "accountPage.keyProof", { guildsRecorded })}</li>}
+    </ul>
+    {server ? (
+      <Fragment>
+        <h3>{t(lang, "accountPage.visibilityTitle")}</h3>
+        <ul>
+          <li><strong>{t(lang, "accountPage.weSeeTitle")}</strong> {t(lang, "accountPage.weSee")}</li>
+          <li><strong>{t(lang, "accountPage.weDoNotSeeTitle")}</strong> {t(lang, "accountPage.weDoNotSee")}</li>
+        </ul>
+        <h3>{t(lang, "accountPage.forgetTitle")}</h3>
+        <p>{t(lang, "accountPage.forget")}</p>
+        <h3>{t(lang, "accountPage.limits")}</h3>
+        <ul>
+          <li>{t(lang, "accountPage.limitPassword")}</li>
+          <li>{t(lang, "accountPage.limitSite")}</li>
+          <li set:html={t(lang, "accountPage.limitDoubt", { link: arenaNet })} />
+        </ul>
+      </Fragment>
+    ) : (
+      <Fragment>
+        <h3>{t(lang, "accountPage.limits")}</h3>
+        <ul>
+          <li>{t(lang, "accountPage.limitBrowser")}</li>
+          <li set:html={t(lang, "accountPage.limitDoubt", { link: arenaNet })} />
+        </ul>
+      </Fragment>
+    )}
+  </section>
+</Base>
+<script>
+  import { account, guilds, historyClient } from "../../lib/browser-account.js";
+  import { ACCOUNT_ERRORS, describeGuildCount, explain } from "../../lib/history.js";
+  import { formatDate, pageTranslator } from "../../lib/i18n.js";
+  import { anchor } from "../../routes.js";
+
+  const page = document.getElementById("page-account")!;
+  const $ = (id: string) => document.getElementById(id)!;
+  const t = pageTranslator();
+  const lang = document.documentElement.lang;
+  // Sections whose identifier changes with the language.
+  const section = (name: "signIn" | "unassigned" | "devices") => $(anchor(name, lang));
+  const formatDay = (d: string | Date) => formatDate(lang, d, { dateStyle: "long" });
+  const refusal = (text: string) => Object.assign(new Error(), { text });
+
+  let busy = false;
+  let loaded = ""; // session and key whose profile is shown
+  let profile: any = null;
+  let assignment: any = null; // fights whose guild is to be chosen
+  let reached = false;
+  let changing = false; // the key field is open again, to change the key
+  let link: any = null; // link of the email: { token, email, account, purpose }, in memory only
+  let linkTimer = 0;
+  let verifiedName: string | null = null; // GW2 account the server refused to register twice
+
+  const say = (card: Element, text = "", isError = false) => {
+    const m = card.querySelector<HTMLElement>(".account-message")!;
+    m.textContent = text;
+    m.classList.toggle("error", isError);
+    return m;
+  };
+  const placeChoice = () => page.querySelector<HTMLInputElement>('[name="place"]:checked')?.value;
+  const hideProgram = () => {
+    const p = document.getElementById("program-link");
+    clearTimeout(linkTimer);
+    if (p) { p.hidden = true; p.querySelector("a")!.removeAttribute("href"); }
+  };
+
+  function empty() {
+    profile = null;
+    assignment = null;
+    document.getElementById("assign-lists")?.replaceChildren();
+    changing = false;
+    hideProgram();
+    document.getElementById("device-list")?.replaceChildren();
+    for (const f of page.querySelectorAll("form")) f.reset();
+    for (const c of page.querySelectorAll(".card:not(#link-card)")) say(c);
+    for (const d of page.querySelectorAll("details")) d.open = false;
+    hideAll();
+  }
+  // Turns the passwords back into dots.
+  const hideAll = () => {
+    for (const b of page.querySelectorAll<HTMLElement>("[data-reveal]")) reveal(b, false);
+  };
+  function reveal(b: HTMLElement, visible: boolean) {
+    ($(b.dataset.reveal!) as HTMLInputElement).type = visible ? "text" : "password";
+    b.textContent = visible ? t("account.hide") : t("account.show");
+    b.setAttribute("aria-pressed", String(visible));
+  }
+
+  function show() {
+    const c = account.state();
+    const s = historyClient?.session();
+    const password = !!s;
+    if (!busy && loaded !== profileKey()) act(section("signIn"), load, null);
+    const place = placeChoice();
+    const states: Record<string, boolean> = {
+      password, profile: !!profile, vault: !!profile?.vault,
+      unassigned: !!assignment?.fights.length,
+      key: !!c.accountName, changing, entry: !c.accountName || changing,
+      "already-verified": !password && !!c.accountName && c.accountName === verifiedName,
+      "other-link": !!link && historyClient!.isOtherAccount(link.account),
+      store: password && place === "server", remove: password && !!profile?.vault && place === "browser",
+    };
+    for (const e of page.querySelectorAll<HTMLElement>("[data-if]"))
+      e.hidden = !e.dataset.if!.split(" ").every((n) => (n[0] === "!" ? !states[n.slice(1)] : states[n]));
+
+    const texts: Record<string, string> = {
+      name: c.accountName ?? "", account: s?.accountName ?? "", end: s ? formatDay(s.expiresAt) : "", email: profile?.email ?? "",
+      place: c.vault && profile?.vault ? t("accountForm.alsoOnServer")
+        : profile?.vault ? t("accountForm.serverMayDiffer")
+        : t("accountForm.onlyInBrowser"),
+      guilds: !profile ? ""
+        : !(Date.parse(profile.membership_expires_at) > Date.now()) ? explain({ code: profile.failure ?? "membership_expired" }, t)
+        : describeGuildCount(profile.guild_count, t),
+    };
+    for (const e of page.querySelectorAll<HTMLElement>("[data-text]")) {
+      const value = texts[e.dataset.text!];
+      if (e instanceof HTMLInputElement) e.value = value;
+      else e.textContent = value || (e.dataset.text === "email" ? t("accountForm.yourEmail") : "");
+    }
+    const serverChoice = page.querySelector<HTMLInputElement>('[name="place"][value="server"]');
+    if (serverChoice) serverChoice.disabled = !password;
+    for (const b of page.querySelectorAll<HTMLButtonElement>("form button, [data-action]")) b.disabled = busy;
+  }
+
+  // The choice shown starts from what is true on the server; then the player changes it.
+  function checkPlace() {
+    const b = page.querySelector<HTMLInputElement>(`[name="place"][value="${profile?.vault ? "server" : "browser"}"]`);
+    if (b) b.checked = true;
+  }
+  const profileKey = () => {
+    const s = historyClient?.session();
+    return s ? `${s.id}|${account.state().accountName}` : "";
+  };
+  async function load() {
+    const before = loaded.split("|")[0];
+    loaded = profileKey();
+    if (before !== loaded.split("|")[0]) empty();
+    if (!loaded) return;
+    profile = await historyClient!.profile();
+    checkPlace();
+    if (!historyClient!.session()) return;
+    await Promise.all([listDevices(), listUnassigned()]);
+  }
+  // One form per possible choice of guilds, almost always a single one: the same choice applies to
+  // all the checked fights. Without a proven membership, the profile already says so.
+  async function listUnassigned() {
+    assignment = await historyClient!.unassigned().catch(() => null);
+    const groups = new Map<string, any[]>();
+    for (const c of assignment?.fights ?? []) {
+      const k = c.guild_ids.join();
+      groups.set(k, [...(groups.get(k) ?? []), c]);
+    }
+    $("assign-lists").replaceChildren(...[...groups.values()].map(assignForm));
+    const { total = 0, fights = [] } = assignment ?? {};
+    $("assign-remaining").textContent = total > fights.length ? t("accountForm.remaining", { total, shown: fights.length }) : "";
+    $("assign-remaining").hidden = total <= fights.length;
+    // Link from the history page: the section did not exist yet when the page opened.
+    if (fights.length && location.hash === `#${anchor("unassigned", lang)}` && !reached) requestAnimationFrame(() => section("unassigned").scrollIntoView());
+    reached = true;
+  }
+  const create = <T extends keyof HTMLElementTagNameMap>(name: T, props: Partial<HTMLElementTagNameMap[T]> = {}, ...children: (Node | string)[]) => {
+    const e = Object.assign(document.createElement(name), props);
+    e.append(...children);
+    return e;
+  };
+  function assignForm(fights: any[], n: number) {
+    const single = fights.length === 1;
+    const select = create("select", { name: "guild", id: `assign-guild-${n}`, required: true }, create("option", { value: "", textContent: t("accountForm.chooseGuild") }));
+    for (const id of fights[0].guild_ids) {
+      const o = create("option", { value: id, textContent: t("account.unknownGuild", { id: guilds.shortId(id) }) });
+      guilds.name(id).then((name) => { if (name) o.textContent = name; });
+      select.append(o);
+    }
+    const list = create("fieldset", {}, create("legend", { textContent: t("accountForm.fights") }), ...fights.map((c) => {
+      const s = Math.round(c.duration_ms / 1000);
+      const when = formatDate(lang, c.started_at, { dateStyle: "long", timeStyle: "short" });
+      const result = c.result === "down" ? t("accountForm.down") : t("accountForm.try");
+      return create("label", { className: "choices" },
+        create("input", { type: "checkbox", name: "log", value: String(c.log_id), defaultChecked: single }),
+        create("span", {}, create("strong", { textContent: c.boss_name }),
+          create("span", { className: "muted", textContent: t("accountForm.fightDetail", { when, result, minutes: Math.floor(s / 60), seconds: String(s % 60).padStart(2, "0") }) })));
+    }));
+    const f = create("form", {}, list);
+    f.dataset.form = "assign";
+    if (!single) {
+      const all = create("button", { type: "button", textContent: t("accountForm.checkAll") });
+      all.dataset.action = "check";
+      list.after(create("p", {}, all));
+    }
+    f.append(
+      create("div", { className: "field" }, create("label", { htmlFor: select.id, textContent: single ? t("accountForm.guildOfFight") : t("accountForm.guildOfChecked") }), select),
+      create("button", { type: "submit", className: "primary", textContent: t("accountForm.assign") }));
+    return f;
+  }
+  async function listDevices() {
+    const list = await historyClient!.devices();
+    $("device-list").replaceChildren(...list.map((a: any) => {
+      const pc = a.kind === "device";
+      const li = document.createElement("li");
+      const text = document.createElement("span");
+      const name = document.createElement("strong");
+      name.textContent = pc ? a.name : a.current ? t("accountForm.thisBrowser") : t("accountForm.otherBrowser");
+      const detail = document.createElement("span");
+      detail.className = "muted";
+      const dates = { added: formatDay(a.created_at), used: a.last_seen_at ? formatDay(a.last_seen_at) : "", expires: formatDay(a.expires_at) };
+      detail.textContent = pc
+        ? (a.last_seen_at ? t("accountForm.deviceUploadUsed", dates) : t("accountForm.deviceUploadNever", dates))
+        : (a.last_seen_at ? t("accountForm.deviceSiteUsed", dates) : t("accountForm.deviceSiteNever", dates));
+      text.append(name, detail);
+      li.append(text);
+      if (!a.current) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "danger";
+        b.dataset.action = "revoke";
+        b.dataset.id = a.id;
+        b.textContent = t("accountForm.revoke");
+        b.setAttribute("aria-label", t("accountForm.revokeLabel", { name: name.textContent }));
+        li.append(b);
+      }
+      return li;
+    }));
+  }
+
+  // One action at a time; its result is written in the card where it was asked. Null "waiting":
+  // reload in the background, which does not erase the message of the previous action.
+  async function act(card: HTMLElement, job: () => Promise<string | void>, waiting: string | null = "") {
+    if (busy) return;
+    const focused = document.activeElement as HTMLElement;
+    const hadFocus = focused !== document.body && card.contains(focused);
+    busy = true;
+    if (waiting !== null) say(card, waiting);
+    show();
+    let text = "", isError = false;
+    try {
+      text = (await job()) || "";
+    } catch (e: any) {
+      text = e.text ?? explain(e, t);
+      isError = true;
+    }
+    busy = false;
+    show();
+    if (waiting === null && !text) return;
+    const m = say(card.hidden ? section("signIn") : card, text, isError);
+    // The field or button used may be gone: the keyboard starts again from the message.
+    if (hadFocus) (focused.isConnected && focused.offsetParent ? focused : m).focus({ preventScroll: true });
+  }
+
+  const newPassword = (f: FormData, id: string) => {
+    if (f.get(id) !== f.get(`${id}2`)) throw refusal(t("accountForm.passwordsDiffer"));
+    return String(f.get(id));
+  };
+  const forms: Record<string, (f: FormData, v: (n: string) => string) => Promise<string | void>> = {
+    async "sign-in"(_, v) {
+      const key = await historyClient!.signinWithPassword(v("email"), v("sign-in-password"));
+      return {
+        resumed: t("accountForm.resumed"),
+        kept: t("accountForm.kept"),
+        empty: t("accountForm.empty"),
+        unreadable: t("accountForm.unreadable"),
+        absent: t("accountForm.absent"),
+      }[key];
+    },
+    async forgotten(_, v) {
+      await historyClient!.requestPasswordReset(v("email"));
+      return t("accountForm.resetSent");
+    },
+    async key(_, v) {
+      await account.save(v("key"));
+      const { error } = account.state();
+      if (error) throw refusal(t((ACCOUNT_ERRORS as any)[error].textKey));
+      changing = false;
+      return t("accountForm.keySaved");
+    },
+    async place(_, v) {
+      if (v("place") === "server") {
+        await historyClient!.saveVault(v("vault-password"));
+        return t("accountForm.vaultSaved");
+      }
+      if (!profile?.vault) return;
+      await historyClient!.eraseVault();
+      return t("accountForm.vaultErased");
+    },
+    async email(_, v) {
+      const { accountName: name } = account.state();
+      verifiedName = null;
+      const email = await historyClient!.requestSignup(v("email")).catch((e: any) => {
+        if (e.code === "already_verified") verifiedName = name;
+        throw e;
+      });
+      const sent = t("accountForm.signupSent", { email });
+      return window.self !== window.top ? `${sent} ${t("accountForm.signupInFrame")}` : sent;
+    },
+    async link(f) {
+      await historyClient!.confirmLink(link.token, { email: link.email, account_name: link.account }, newPassword(f, "link-password"));
+      link = null;
+      $("link-card").hidden = true;
+      return t("accountForm.passwordSaved");
+    },
+    async password(f, v) {
+      return (await historyClient!.changePassword(v("old-password"), newPassword(f, "new-password")))
+        ? t("accountForm.passwordChanged")
+        : t("accountForm.passwordChangedVaultErased");
+    },
+    async assign(f, v) {
+      const logs = f.getAll("log");
+      if (!logs.length) throw refusal(t("accountForm.noneChecked"));
+      try {
+        await historyClient!.assign(logs, v("guild"));
+      } catch (e: any) {
+        if (e.code === "not_assignable") await listUnassigned();
+        throw e;
+      }
+      return t("accountForm.assigned", { count: logs.length });
+    },
+    async deletion(_, v) {
+      await historyClient!.deleteAccount(v("deletion-password"));
+      return t("accountForm.accountDeleted");
+    },
+  };
+  page.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const form = e.target as HTMLFormElement;
+    const f = new FormData(form);
+    // The session often changes on the way: the profile is read again in the same action.
+    act(form.closest<HTMLElement>("section")!, async () => {
+      const text = await forms[form.dataset.form!](f, (n) => String(f.get(n) ?? ""));
+      form.reset();
+      hideAll();
+      await load().catch(() => {});
+      return text;
+    }, t("accountForm.waiting"));
+  });
+
+  const actions: Record<string, (b: HTMLElement) => void> = {
+    forgotten(b) {
+      const f = $("oubli");
+      f.hidden = !f.hidden;
+      b.setAttribute("aria-expanded", String(!f.hidden));
+      const [from, to] = ["sign-in-email", "forgotten-email"].map((id) => $(id) as HTMLInputElement);
+      to.value ||= from.value;
+      if (!f.hidden) to.focus({ preventScroll: true });
+    },
+    check(b) {
+      const boxes = [...b.closest("form")!.querySelectorAll<HTMLInputElement>('[name="log"]')];
+      const all = boxes.some((c) => !c.checked);
+      for (const c of boxes) c.checked = all;
+      b.textContent = all ? t("accountForm.uncheckAll") : t("accountForm.checkAll");
+    },
+    change() { changing = true; show(); $("page-key").focus({ preventScroll: true }); },
+    pair: () => act(section("devices"), async () => {
+      hideProgram();
+      const { url, expiresAt } = await historyClient!.pair();
+      const p = $("program-link");
+      p.querySelector("a")!.href = url;
+      p.hidden = false;
+      linkTimer = window.setTimeout(hideProgram, Math.max(0, Math.min(expiresAt - Date.now(), 120e3)));
+    }),
+    revoke: (b) => act(section("devices"), async () => { await historyClient!.revoke(b.dataset.id!); await listDevices(); return t("accountForm.revoked"); }),
+  };
+  page.addEventListener("click", (e) => {
+    const target = e.target as HTMLElement;
+    const eye = target.closest<HTMLElement>("[data-reveal]");
+    if (eye) return reveal(eye, eye.getAttribute("aria-pressed") !== "true");
+    const b = target.closest<HTMLElement>("[data-action]");
+    if (b) actions[b.dataset.action!]?.(b);
+    // The code works only once: the link disappears once used.
+    if (target.closest("#program-link a")) setTimeout(hideProgram, 500);
+  });
+  page.addEventListener("change", (e) => { if ((e.target as HTMLInputElement).name === "place") show(); });
+  // Back on the tab, a PC may have been added.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && historyClient?.session() && !busy) listDevices().catch(() => {});
+  });
+
+  // Link of the email, removed from the address by the head script of Base.astro. Nothing is done
+  // before the player has seen the email address and the account concerned.
+  async function openLink() {
+    const token = (window as any)["link-received"];
+    delete (window as any)["link-received"];
+    if (token === undefined || !historyClient) return;
+    const card = $("link-card");
+    card.hidden = false;
+    link = null;
+    $("link-detail").hidden = true;
+    say(card, t("accountForm.readingLink"));
+    try {
+      const v = await historyClient.previewLink(token);
+      link = { token, email: String(v.email), account: String(v.account_name), purpose: v.purpose };
+    } catch (e) {
+      return say(card, explain(e, t), true);
+    }
+    for (const e of card.querySelectorAll<HTMLElement>("[data-link]")) {
+      if (e instanceof HTMLInputElement) e.value = e.defaultValue = link[e.dataset.link!];
+      else e.textContent = link[e.dataset.link!];
+    }
+    $("link-title").textContent = link.purpose === "password_reset" ? t("accountForm.newPasswordTitle") : t("accountForm.signupTitle");
+    $("link-loss").hidden = link.purpose !== "password_reset";
+    $("link-detail").hidden = false;
+    say(card);
+    show();
+  }
+
+  page.hidden = false;
+  addEventListener("link-received", openLink);
+  openLink();
+  account.subscribe(show);
+</script>

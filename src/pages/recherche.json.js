@@ -1,7 +1,7 @@
 // Search index. A new feature adds its pages here:
 // t title, e English name, p section, i image, u address, s excerpts.
-import { HISTORY_API } from "../config.js";
 import { availableFeaturesFor } from "../features.js";
+import { accountSearchEntry } from "../lib/account-search.js";
 import { breadcrumb, pages, thumbnail } from "../lib/guides.js";
 
 export const GET = () =>
@@ -9,20 +9,7 @@ export const GET = () =>
     ...availableFeaturesFor("fr").filter((f) => f.id === "historique").map((f) => ({
       f: f.id, t: f.name, u: f.route, s: [{ t: "", a: "", x: f.description }],
     })),
-    // The anchors are those of src/pages/compte/index.astro.
-    {
-      f: "compte", t: "Mon compte", u: "/compte/", s: [
-        { t: "", a: "", x: "Connexion, clé API Guild Wars 2, déconnexion." },
-        { t: "Ma clé API", a: "cle-api", x: "Enregistrer, changer ou effacer sa clé API." },
-        ...(HISTORY_API ? [
-          { t: "Mon profil", a: "profil", x: "Créer un compte vérifié, adresse mail, mot de passe, suppression du compte." },
-          { t: "Mes appareils", a: "appareils", x: "Associer un PC, révoquer un accès." },
-          { t: "Envoyer ses combats automatiquement", a: "import", x: "Notice de gw2_arcdps_loader : logs arcdps, Windows, Linux, Mac." },
-        ] : []),
-        { t: "Ce que le site permet", a: "possibilites", x: "Avec et sans clé API." },
-        { t: "Comment vos données sont protégées", a: "protection", x: "Sécurité, chiffrement, mot de passe, données personnelles." },
-      ],
-    },
+    accountSearchEntry("fr"),
     ...pages.map((p) => ({
       f: "guides",
       t: p.shortTitle,

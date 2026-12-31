@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createGuilds } from "../src/lib/guilds.js";
 
-test("name and tag of a guild, with fallback", async () => {
+test("name and tag of a guild, with a short id", async () => {
   let response = () => new Response(JSON.stringify({ name: "<b>Les Uns</b>", tag: "UN" }));
   const calls = [];
   const g = createGuilds({ fetch: async (url, options) => { calls.push([url, options]); return response(); } });
@@ -17,5 +17,5 @@ test("name and tag of a guild, with fallback", async () => {
   }
   response = () => new Response(JSON.stringify({ name: "Deux" }));
   assert.equal(await g.name("D"), "Deux", "asked again after a failure");
-  assert.match(g.fallback("01234567-89AB"), /^Guilde 01234567…/);
+  assert.equal(g.shortId("01234567-89AB"), "01234567");
 });

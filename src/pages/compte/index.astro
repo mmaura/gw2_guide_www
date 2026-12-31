@@ -298,12 +298,13 @@ const columns = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice(
   </section>
 </Base>
 <script>
-  import { MESSAGES } from "../../lib/account.js";
-  import { account, guilds, historyClient } from "../../lib/browser-account.js";
-  import { describeGuildCount, explain } from "../../lib/history.js";
+    import { account, guilds, historyClient } from "../../lib/browser-account.js";
+  import { ACCOUNT_ERRORS, describeGuildCount, explain } from "../../lib/history.js";
+  import { pageTranslator } from "../../lib/i18n.js";
 
   const page = document.getElementById("page-account")!;
   const $ = (id: string) => document.getElementById(id)!;
+  const t = pageTranslator();
   const formatDay = (d: string | Date) => new Date(d).toLocaleDateString("fr-FR", { dateStyle: "long" });
   const refusal = (text: string) => Object.assign(new Error(), { text });
 
@@ -348,7 +349,7 @@ const columns = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice(
   };
   function reveal(b: HTMLElement, visible: boolean) {
     ($(b.dataset.reveal!) as HTMLInputElement).type = visible ? "text" : "password";
-    b.textContent = visible ? "Cacher" : "Montrer";
+    b.textContent = visible ? t("account.hide") : t("account.show");
     b.setAttribute("aria-pressed", String(visible));
   }
 
@@ -375,13 +376,13 @@ const columns = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice(
         : profile?.vault ? "Elle est dans ce navigateur. Celle gardée sur le serveur peut être une autre."
         : "Elle est seulement dans ce navigateur.",
       guilds: !profile ? ""
-        : !(Date.parse(profile.membership_expires_at) > Date.now()) ? explain({ code: profile.failure ?? "membership_expired" })
-        : describeGuildCount(profile.guild_count),
+        : !(Date.parse(profile.membership_expires_at) > Date.now()) ? explain({ code: profile.failure ?? "membership_expired" }, t)
+        : describeGuildCount(profile.guild_count, t),
     };
     for (const e of page.querySelectorAll<HTMLElement>("[data-text]")) {
-      const t = texts[e.dataset.text!];
-      if (e instanceof HTMLInputElement) e.value = t;
-      else e.textContent = t || (e.dataset.text === "email" ? "votre adresse mail" : "");
+      const value = texts[e.dataset.text!];
+      if (e instanceof HTMLInputElement) e.value = value;
+      else e.textContent = value || (e.dataset.text === "email" ? "votre adresse mail" : "");
     }
     const serverChoice = page.querySelector<HTMLInputElement>('[name="place"][value="server"]');
     if (serverChoice) serverChoice.disabled = !password;
@@ -433,7 +434,7 @@ const columns = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice(
     const single = fights.length === 1;
     const select = create("select", { name: "guild", id: `assign-guild-${n}`, required: true }, create("option", { value: "", textContent: "Choisir une guilde" }));
     for (const id of fights[0].guild_ids) {
-      const o = create("option", { value: id, textContent: guilds.fallback(id) });
+      const o = create("option", { value: id, textContent: t("account.unknownGuild", { id: guilds.shortId(id) }) });
       guilds.name(id).then((name) => { if (name) o.textContent = name; });
       select.append(o);
     }
@@ -497,7 +498,7 @@ const columns = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice(
     try {
       text = (await job()) || "";
     } catch (e: any) {
-      text = e.text ?? explain(e);
+      text = e.text ?? explain(e, t);
       isError = true;
     }
     busy = false;
@@ -531,7 +532,7 @@ const columns = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice(
     async key(_, v) {
       await account.save(v("key"));
       const { error } = account.state();
-      if (error) throw refusal((MESSAGES as any)[error]);
+      if (error) throw refusal(t((ACCOUNT_ERRORS as any)[error].textKey));
       changing = false;
       return "Clé enregistrée dans ce navigateur.";
     },
@@ -651,7 +652,7 @@ const columns = ["Sans clé API", "Avec sa clé API", "Compte vérifié"].slice(
       const v = await historyClient.previewLink(token);
       link = { token, email: String(v.email), account: String(v.account_name), purpose: v.purpose };
     } catch (e) {
-      return say(card, explain(e), true);
+      return say(card, explain(e, t), true);
     }
     for (const e of card.querySelectorAll<HTMLElement>("[data-link]")) {
       if (e instanceof HTMLInputElement) e.value = e.defaultValue = link[e.dataset.link!];

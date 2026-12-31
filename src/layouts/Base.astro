@@ -95,7 +95,7 @@ const translated = !bilingual && french !== english && published(english) === en
         <Copyright lang={lang} />
       </aside>}
     </main>
-    <PageMessages lang={lang} prefixes={["search.", "signOut.", ...messagePrefixes]} />
+    <PageMessages lang={lang} prefixes={["search.", "signOut.", "account.", "error.", ...messagePrefixes]} />
     <script is:inline define:vars={{ IFRAME_HOSTS }}>
       if (window.self !== window.top) {
         // Only the host site receives the height; document.referrer gives its origin.

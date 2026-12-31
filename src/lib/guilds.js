@@ -11,8 +11,8 @@ export function createGuilds({ fetch, timeout = 8e3 }) {
     return typeof tag === "string" && tag ? `${name} [${tag}]` : name;
   }
   return {
-    // Readable even if the API does not answer: the start of the id tells two guilds apart.
-    fallback: (id) => `Guilde ${String(id).slice(0, 8)}… (nom indisponible)`,
+    // For the text shown if the API does not answer: the start of the id tells two guilds apart.
+    shortId: (id) => String(id).slice(0, 8),
     // Null if the name could not be read; it will be asked again next time.
     name(id) {
       if (!cache.has(id)) cache.set(id, fetchGuild(id).catch(() => (cache.delete(id), null)));

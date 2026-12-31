@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createAccount, HISTORY_KEY, openStorage } from "../src/lib/account.js";
-import { createHistoryClient, describeGuildCount, explain } from "../src/lib/history.js";
+import { createHistoryClient, describeGuildCount as describeCount, explain as explainIn } from "../src/lib/history.js";
+import { t } from "../src/i18n/index.js";
 import { createServer } from "./fake-server.mjs";
+
+// The French texts, as the pages that only exist in French show them.
+const french = (key, params) => t("fr", key, params);
+const explain = (failure) => explainIn(failure, french);
+const describeGuildCount = (count) => describeCount(count, french);
 
 const makeKey = (c) => `${c.repeat(8)}-${`${c.repeat(4)}-`.repeat(3)}${c.repeat(20)}-${`${c.repeat(4)}-`.repeat(3)}${c.repeat(12)}`;
 const [A, A2, B] = ["A", "C", "B"].map(makeKey);

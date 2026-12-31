@@ -1,67 +1,73 @@
 // Sessions and account on our server: password sign in, profile, vault, devices.
 // Contracts: memoire/historique.md and memoire/compte-utilisateur.md. The token only goes to our server.
 import { deriveKeys, sealVault, normalizeEmail, openVault } from "./encryption.js";
-import { Failure, HISTORY_KEY, MESSAGES } from "./account.js";
+import { Failure, HISTORY_KEY } from "./account.js";
 
-const NOT_UNDERSTOOD = "Le serveur n'a pas compris la demande. Recharger la page, puis réessayer.";
-const SERVER_DOWN = "Le serveur d'historique ne répond pas. Le reste du site fonctionne ; réessayer plus tard.";
-export const HISTORY_MESSAGES = {
-  server_unreachable: SERVER_DOWN,
-  internal_error: SERVER_DOWN,
-  database_unavailable: SERVER_DOWN,
-  account_blocked: "Ce compte est bloqué sur ce serveur : il ne permet plus de s'inscrire, de se connecter ni d'envoyer des combats. Pour en connaître la raison, contacter le responsable du site.",
-  device_limit_reached: "Ce compte a déjà le nombre maximal de PC associés. Révoquer un PC qui ne sert plus dans la liste « Accès en cours », puis cliquer de nouveau sur « Associer ce PC ».",
-  invalid_token: "La session a pris fin. Se reconnecter pour continuer.",
-  bad_request: NOT_UNDERSTOOD,
-  invalid_parameter: NOT_UNDERSTOOD,
-  invalid_challenge: "La demande a expiré. Réessayer.",
-  invalid_subtoken: "Le serveur n'a pas pu vérifier le compte. Réessayer, ou enregistrer une autre clé.",
-  gw2_unavailable: "L'API de Guild Wars 2 ne répond pas au serveur. Réessayer plus tard.",
-  rate_limited: "Trop de demandes. Réessayer dans une minute.",
-  device_not_found: "Cet appareil est déjà révoqué.",
-  insufficient_scope: "Cette action demande d'être connecté avec son adresse mail et son mot de passe.",
-  account_not_verified: "Cette action demande un compte vérifié : adresse mail confirmée et mot de passe créé.",
-  membership_expired: "Ce compte Guild Wars 2 est à vérifier de nouveau : enregistrer sa clé API, puis revenir sur cette page.",
-  different_account: MESSAGES.different_account,
-  invalid_credentials: "Adresse mail ou mot de passe incorrect.",
-  password_too_short: "Le mot de passe doit faire au moins 12 caractères.",
-  invalid_email: "Cette adresse mail n'est pas valable. Les lettres accentuées n'y sont pas acceptées.",
-  email_disabled: "Le serveur ne peut pas encore envoyer de mails. Réessayer plus tard.",
-  email_taken: "Cette adresse mail sert déjà à un autre compte.",
-  already_verified: "Ce compte Guild Wars 2 a déjà un compte sur ce site : se connecter avec son adresse mail et son mot de passe.",
-  invalid_link: "Ce lien ne fonctionne plus : il a expiré, a déjà servi, ou un mail plus récent le remplace. En demander un nouveau.",
-  not_assignable: "Un de ces combats n'est plus à classer, ou cette guilde n'est plus possible. La liste est à jour, recommencer.",
-  vault_empty: "Aucune clé n'est gardée sur le serveur.",
-  encryption_unavailable: "Ce navigateur ne peut pas chiffrer ici. Ouvrir le site avec une adresse qui commence par « https », dans un navigateur à jour.",
+// Text key of each error code; "t" is the translator of the page.
+// Errors about the API key, as the account panel says them.
+export const ACCOUNT_ERRORS = {
+  invalid_key_format: { textKey: "error.invalid_key_format" },
+  key_rejected: { textKey: "error.key_rejected" },
+  missing_permission: { textKey: "error.missing_permission" },
+  rate_limited: { textKey: "error.api_rate_limited" },
+  gw2_api_unreachable: { textKey: "error.gw2_api_unreachable" },
+  offline: { textKey: "error.offline" },
+  different_account: { textKey: "error.different_account" },
+};
+// Every code of our server, then those of the browser. A code also in ACCOUNT_ERRORS takes its text here.
+export const HISTORY_ERRORS = {
+  server_unreachable: { textKey: "error.server_down" },
+  internal_error: { textKey: "error.server_down" },
+  database_unavailable: { textKey: "error.server_down" },
+  bad_request: { textKey: "error.not_understood" },
+  invalid_parameter: { textKey: "error.not_understood" },
+  account_blocked: { textKey: "error.account_blocked" },
+  device_limit_reached: { textKey: "error.device_limit_reached" },
+  invalid_token: { textKey: "error.invalid_token" },
+  invalid_challenge: { textKey: "error.invalid_challenge" },
+  invalid_subtoken: { textKey: "error.invalid_subtoken" },
+  gw2_unavailable: { textKey: "error.gw2_unavailable" },
+  rate_limited: { textKey: "error.rate_limited" },
+  device_not_found: { textKey: "error.device_not_found" },
+  insufficient_scope: { textKey: "error.insufficient_scope" },
+  account_not_verified: { textKey: "error.account_not_verified" },
+  membership_expired: { textKey: "error.membership_expired" },
+  different_account: { textKey: "error.different_account" },
+  invalid_credentials: { textKey: "error.invalid_credentials" },
+  password_too_short: { textKey: "error.password_too_short" },
+  invalid_email: { textKey: "error.invalid_email" },
+  email_disabled: { textKey: "error.email_disabled" },
+  email_taken: { textKey: "error.email_taken" },
+  already_verified: { textKey: "error.already_verified" },
+  invalid_link: { textKey: "error.invalid_link" },
+  not_assignable: { textKey: "error.not_assignable" },
+  vault_empty: { textKey: "error.vault_empty" },
+  encryption_unavailable: { textKey: "error.encryption_unavailable" },
+  fight_not_found: { textKey: "error.fight_not_found" },
+  details_unavailable: { textKey: "error.details_unavailable" },
+  // Answers to the PC program only: the site never asks for what they refuse.
+  account_queue_full: { textKey: "error.unexpected" },
+  invalid_code: { textKey: "error.unexpected" },
+  invalid_device_name: { textKey: "error.unexpected" },
+  invalid_log: { textKey: "error.unexpected" },
+  log_not_found: { textKey: "error.unexpected" },
+  log_too_large: { textKey: "error.unexpected" },
+  queue_full: { textKey: "error.unexpected" },
+  storage_full: { textKey: "error.unexpected" },
+  upload_interrupted: { textKey: "error.unexpected" },
+  upload_quota_exceeded: { textKey: "error.unexpected" },
 };
 // Refusals after which the session of this browser is worth nothing. Blocking an account revokes all its accesses.
 const SESSION_ENDED = new Set(["invalid_token", "account_blocked"]);
-// Error of our server whose code this version of the site does not know.
-const UNKNOWN_ERROR = "Le serveur d'historique a répondu par une erreur inattendue. Réessayer plus tard.";
-// Same refusal as "rate_limited", when the server says how long to wait.
-const RETRY_MESSAGES = {
-  one: "Trop de demandes. Réessayer dans {count} minute.",
-  other: "Trop de demandes. Réessayer dans {count} minutes.",
-};
-const plural = new Intl.PluralRules("fr");
-const withCount = (messages, count) => (messages[plural.select(count)] ?? messages.other).replace("{count}", count);
-function explainWait(seconds) {
-  const count = Math.ceil(seconds / 60);
-  return withCount(RETRY_MESSAGES, count);
-}
 
-const GUILD_COUNT_MESSAGES = {
-  none: "Aucune guilde n'est connue pour ce compte. Ce n'est pas un problème : tout fonctionne sans guilde.",
-  one: "{count} guilde de ce compte est enregistrée. Elle sert seulement à classer vos combats.",
-  other: "{count} guildes de ce compte sont enregistrées. Elles servent seulement à classer vos combats.",
-};
-export const describeGuildCount = (count) => (count ? withCount(GUILD_COUNT_MESSAGES, count) : GUILD_COUNT_MESSAGES.none);
+export const describeGuildCount = (count, t) => (count ? t("account.guilds", { count }) : t("account.noGuild"));
 
-export function explain({ code, retryAfter }) {
-  if (code === "rate_limited" && retryAfter > 0) return explainWait(retryAfter);
-  for (const messages of [HISTORY_MESSAGES, MESSAGES]) if (Object.hasOwn(messages, code)) return messages[code];
+export function explain({ code, retryAfter }, t) {
+  // Same refusal as "rate_limited", when the server says how long to wait.
+  if (code === "rate_limited" && retryAfter > 0) return t("error.retry_after", { count: Math.ceil(retryAfter / 60) });
+  for (const errors of [HISTORY_ERRORS, ACCOUNT_ERRORS]) if (Object.hasOwn(errors, code)) return t(errors[code].textKey);
   // Anything else than a code is a failure of the browser or of the network.
-  return code && typeof code === "string" ? UNKNOWN_ERROR : HISTORY_MESSAGES.server_unreachable;
+  return code && typeof code === "string" ? t("error.unexpected") : t(HISTORY_ERRORS.server_unreachable.textKey);
 }
 
 // Address of the server without a final "/". PUBLIC_API can be "/", the origin of the page;

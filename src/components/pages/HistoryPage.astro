@@ -58,17 +58,10 @@ const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.
     let stop = () => {};
     const say = (text = "", isError = false) => {
       $("h-message").textContent = text;
-      $("h-message").removeAttribute("lang");
       $("h-message").classList.toggle("error", isError);
     };
 
-    function sayError(e: any) {
-      if (e.code === "fight_not_found") return say(t("history.fightNotFound"), true);
-      if (e.code === "details_unavailable") return say(t("history.detailsUnavailable"), true);
-      say(explain(e), true);
-      // These texts only exist in French for now.
-      $("h-message").lang = "fr";
-    }
+    const sayError = (e: any) => say(explain(e, t), true);
 
     function show() {
       const s = historyClient!.session();

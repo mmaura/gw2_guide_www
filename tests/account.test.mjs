@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createAccount, achievementState, FRESHNESS, MESSAGES } from "../src/lib/account.js";
+import { createAccount, achievementState, FRESHNESS, ACCOUNT_CODES } from "../src/lib/account.js";
 
 const makeKey = (c) => `${c.repeat(8)}-${`${c.repeat(4)}-`.repeat(3)}${c.repeat(20)}-${`${c.repeat(4)}-`.repeat(3)}${c.repeat(12)}`;
 const A = makeKey("A");
@@ -33,7 +33,7 @@ test("valid key: account, achievements and cache", async () => {
   const e = b.account.state();
   assert.equal(e.accountName, "Un.1111");
   assert.deepEqual([1, 2, 3, 4, 5, 0].map((id) => achievementState(e.achievements, id).state), ["done", "in-progress", "done", "no", "no", "unknown"]);
-  assert.equal(achievementState(e.achievements, 2).text, "En cours : 3 sur 10");
+  assert.equal(achievementState(e.achievements, 2).progress.join("/"), "3/10");
   assert.equal(b.calls.length, 3);
   await b.account.refresh();
   assert.equal(b.calls.length, 3, "recent data: no call");
@@ -65,7 +65,7 @@ for (const [label, response, code] of [
     assert.equal(b.account.state().error, code);
     assert.equal(b.account.state().accountName, null);
     assert.equal(b.storage.size, 0);
-    assert.ok(MESSAGES[code] && !MESSAGES[code].includes(A));
+    assert.ok(ACCOUNT_CODES.includes(code));
   });
 
 test("offline", async () => {

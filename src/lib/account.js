@@ -10,15 +10,8 @@ export const PERMISSIONS = ["account", "progression"];
 export const FRESHNESS = 30 * 60e3; // beyond this, the achievements are read again when a page opens
 const COOLDOWN = 2 * 60e3; // after a failure, delay before a new automatic attempt
 
-export const MESSAGES = {
-  invalid_key_format: "Ce n'est pas une clé API Guild Wars 2 : elle doit être copiée en entier, tirets compris.",
-  key_rejected: "Clé refusée par l'API : elle est peut-être supprimée ou mal copiée.",
-  missing_permission: "Il manque la permission « progression » à cette clé. Créer une clé avec « account » et « progression ».",
-  rate_limited: "Trop de demandes à l'API. Réessayer dans une minute.",
-  gw2_api_unreachable: "L'API de Guild Wars 2 ne répond pas. Réessayer plus tard.",
-  offline: "Pas de connexion à Internet.",
-  different_account: "Cette clé et la session ouverte ici sont celles de deux comptes Guild Wars 2 différents. Se déconnecter, puis recommencer.",
-};
+// Error codes a state of this module can carry. The page chooses their text (history.js).
+export const ACCOUNT_CODES = ["invalid_key_format", "key_rejected", "missing_permission", "rate_limited", "gw2_api_unreachable", "offline", "different_account"];
 export class Failure extends Error {
   // "retryAfter": seconds to wait before a new attempt, when the server gives them.
   constructor(code, retryAfter) { super(code); this.code = code; this.retryAfter = retryAfter; }
@@ -138,7 +131,7 @@ export function createAccount({ fetch, backend, storage = openStorage(backend), 
     s.write(ACHIEVEMENTS_KEY, { date: now(), accountName, done, inProgress });
   }
 
-  // One request at a time; an error becomes a code of MESSAGES.
+  // One request at a time; an error becomes a code of ACCOUNT_CODES.
   async function run(job) {
     const myTurn = ++turn;
     busy = true;
@@ -215,7 +208,7 @@ export function createAccount({ fetch, backend, storage = openStorage(backend), 
       const a = s.read(ACHIEVEMENTS_KEY);
       if (!force && now() - Math.max(a?.date || 0, 0) < FRESHNESS) return;
       // The stored code may come from an older version of the site, whose codes had other names.
-      if (!force && now() - (c.failedAt || 0) < COOLDOWN) { error ??= Object.hasOwn(MESSAGES, c.code ?? "") ? c.code : "gw2_api_unreachable"; return notify(); }
+      if (!force && now() - (c.failedAt || 0) < COOLDOWN) { error ??= ACCOUNT_CODES.includes(c.code) ? c.code : "gw2_api_unreachable"; return notify(); }
       await run((t) => readAchievements(c.key, c.accountName, t));
       const after = s.read(ACCOUNT_KEY);
       if (after?.key !== c.key) return;
@@ -266,9 +259,10 @@ export function createAccount({ fetch, backend, storage = openStorage(backend), 
 }
 
 // State of an achievement: "done", "in-progress", "no", or "unknown" without an id.
+// "progress": [current, max] of an achievement in progress.
 export function achievementState(achievements, id) {
-  if (!id) return { state: "unknown", text: "État inconnu" };
-  if (achievements.done.has(id)) return { state: "done", text: "Obtenu" };
-  const p = achievements.inProgress[id];
-  return p ? { state: "in-progress", text: `En cours : ${p[0]} sur ${p[1]}` } : { state: "no", text: "Non obtenu" };
+  if (!id) return { state: "unknown" };
+  if (achievements.done.has(id)) return { state: "done" };
+  const progress = achievements.inProgress[id];
+  return progress ? { state: "in-progress", progress } : { state: "no" };
 }

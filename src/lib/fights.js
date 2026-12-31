@@ -1,39 +1,56 @@
 // Computations of the History page, without display: addresses, texts, instants and positions.
 // Format of the details: serveur/LISEZMOI.md.
+import { localeOf } from "./i18n.js";
+import { path, routes } from "../routes.js";
 
 // French names of the game, in display order. The others keep their English name, after them.
+// In English, every name is the one of Elite Insights, in the same order.
 export const BOONS = new Map([
   [30328, "Alacrité"], [1187, "Célérité"], [1122, "Stabilité"], [717, "Protection"], [743, "Égide"], [26980, "Résistance"],
   [740, "Pouvoir"], [725, "Fureur"], [718, "Régénération"], [726, "Vigueur"], [719, "Rapidité"], [873, "Résolution"],
 ]);
-export function sortBoons(boons) {
+export function sortBoons(boons, lang = "fr") {
+  const locale = localeOf(lang);
   const order = [...BOONS.keys()];
   const rank = (b) => (order.indexOf(b.id) + order.length + 1) % (order.length + 1);
-  return boons.map((b) => ({ ...b, name: BOONS.get(b.id) ?? b.name })).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  return boons.map((b) => ({ ...b, name: (lang === "fr" && BOONS.get(b.id)) || b.name })).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, locale));
 }
 
-// Query parameters, in French: combat, or page and resultat for the list. An unknown value is ignored.
+// Query parameters, by language (routes.js): the fight, or the page and result of the list. An unknown value is ignored.
 const toId = (v) => (/^[1-9]\d{0,14}$/.test(v ?? "") ? Number(v) : null);
-export function readUrl(search) {
+export function readUrl(search, lang = "fr") {
+  localeOf(lang);
+  const names = routes.history.params;
   const p = new URLSearchParams(search);
-  const result = p.get("resultat");
-  return { fight: toId(p.get("combat")), page: Math.min(toId(p.get("page")) ?? 1, 1e6), result: ["down", "try"].includes(result) ? result : "" };
+  const result = p.get(names.result[lang]);
+  return { fight: toId(p.get(names.fight[lang])), page: Math.min(toId(p.get(names.page[lang])) ?? 1, 1e6), result: ["down", "try"].includes(result) ? result : "" };
 }
-export function writeUrl({ fight, page = 1, result = "" }) {
-  const p = new URLSearchParams(fight ? { "combat": fight } : { ...(result && { "resultat": result }), ...(page > 1 && { page }) });
-  return `/historique/${p.size ? `?${p}` : ""}`;
+export function writeUrl({ fight, page = 1, result = "" }, lang = "fr") {
+  const address = path("history", lang);
+  const names = routes.history.params;
+  const p = new URLSearchParams(fight ? { [names.fight[lang]]: fight } : { ...(result && { [names.result[lang]]: result }), ...(page > 1 && { [names.page[lang]]: page }) });
+  return `${address}${p.size ? `?${p}` : ""}`;
 }
 
 export function formatTime(ms) {
   const s = Math.floor(ms / 1000);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
-const LOCALE = "fr-FR";
-const numberFormat = (decimals) => new Intl.NumberFormat(LOCALE, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-const [N0, N1, N2] = [0, 1, 2].map(numberFormat);
-export const formatNumber = (v) => N0.format(v);
-export const formatShort = (v) => (v >= 1e6 ? `${N2.format(v / 1e6)}\u00a0M` : v >= 1e4 ? `${N0.format(v / 1e3)}\u00a0k` : N0.format(v));
-export const formatBoon = (v, stackable) => (stackable ? N1.format(v) : `${N1.format(v)} %`);
+// Numbers of one language.
+export function numberFormats(lang) {
+  const locale = localeOf(lang);
+  const fixed = (decimals) => new Intl.NumberFormat(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  const [n0, n1, n2] = [0, 1, 2].map(fixed);
+  const tick = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 });
+  // French puts a space before "%", English does not.
+  const percent = lang === "fr" ? "\u00a0%" : "%";
+  return {
+    formatNumber: (v) => n0.format(v),
+    formatShort: (v) => (v >= 1e6 ? `${n2.format(v / 1e6)}\u00a0M` : v >= 1e4 ? `${n0.format(v / 1e3)}\u00a0k` : n0.format(v)),
+    formatBoon: (v, stackable) => (stackable ? n1.format(v) : `${n1.format(v)}${lang === "fr" ? " %" : "%"}`),
+    writeTick: (v, unit = "") => `${v >= 1000 ? `${tick.format(v / 1000)}\u00a0k` : tick.format(v)}${unit === "%" ? percent : unit && `\u00a0${unit}`}`,
+  };
+}
 
 // Round top of a scale, at least equal to v.
 export function roundCeiling(v) {
@@ -62,8 +79,6 @@ export function gridLines(max, step) {
   const count = Math.floor(max / step.minor + 1e-9);
   return Array.from({ length: count }, (_, i) => ({ value: Number(((i + 1) * step.minor).toPrecision(12)), major: i % 2 === 1 }));
 }
-const TICK = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 3 });
-export const writeTick = (v, unit = "") => `${v >= 1000 ? `${TICK.format(v / 1000)}\u00a0k` : TICK.format(v)}${unit && `\u00a0${unit}`}`;
 
 export const stepIndex = (d, ms) => Math.min(Math.max(Math.floor(ms / d.step_ms), 0), Math.ceil(d.duration_ms / d.step_ms) - 1);
 export const stepBounds = (d, i) => [i * d.step_ms, Math.min((i + 1) * d.step_ms, d.duration_ms)];
@@ -152,8 +167,14 @@ export const valueAt = (series, ms) => series?.findLast(([t]) => t <= ms)?.[1] ?
 
 // Title of a fight. "guide": { name, en, instance, mission } of the guide page, or nothing. The page of a strike
 // mission bears the name of the mission: the boss then comes from the log, unless it is the same name.
-export function fightTitle(fight, guide) {
+// In English: the English name of the guide, otherwise the one of the log; the instance, only known in French, is not shown.
+export function fightTitle(fight, guide, lang = "fr") {
+  localeOf(lang);
   if (!guide) return { boss: fight.boss_name, instance: "" };
+  if (lang !== "fr") {
+    const isBoss = !guide.mission || [guide.name, guide.en].includes(fight.boss_name);
+    return { boss: (isBoss && guide.en) || fight.boss_name, instance: "" };
+  }
   if (guide.mission) return [guide.name, guide.en].includes(fight.boss_name) ? { boss: guide.name, instance: "" } : { boss: fight.boss_name, instance: guide.name };
   return { boss: guide.name, instance: guide.instance };
 }

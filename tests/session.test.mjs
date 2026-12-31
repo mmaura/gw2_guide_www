@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createAccount, HISTORY_KEY, openStorage } from "../src/lib/account.js";
-import { createHistoryClient, describeAssignments, describeGuildCount, explain } from "../src/lib/history.js";
+import { createHistoryClient, describeGuildCount, explain } from "../src/lib/history.js";
 import { createServer } from "./fake-server.mjs";
 
 const makeKey = (c) => `${c.repeat(8)}-${`${c.repeat(4)}-`.repeat(3)}${c.repeat(20)}-${`${c.repeat(4)}-`.repeat(3)}${c.repeat(12)}`;
@@ -122,8 +122,6 @@ test("a player without any guild: account, paired PC, nothing to assign", async 
 test("guild texts agree with the count", () => {
   assert.match(describeGuildCount(1), /^1 guilde de ce compte est enregistrée/);
   assert.match(describeGuildCount(3), /^3 guildes de ce compte sont enregistrées/);
-  assert.match(describeAssignments(1), /^1 combat peut être classé/);
-  assert.match(describeAssignments(2), /^2 combats peuvent être classés/);
 });
 
 test("creation: account already verified, address already taken", async () => {

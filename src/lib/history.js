@@ -32,8 +32,6 @@ export const HISTORY_MESSAGES = {
   invalid_link: "Ce lien ne fonctionne plus : il a expiré, a déjà servi, ou un mail plus récent le remplace. En demander un nouveau.",
   not_assignable: "Un de ces combats n'est plus à classer, ou cette guilde n'est plus possible. La liste est à jour, recommencer.",
   vault_empty: "Aucune clé n'est gardée sur le serveur.",
-  fight_not_found: "Ce combat n'existe pas, ou votre compte ne peut pas le lire.",
-  details_unavailable: "Le détail de ce combat n'est pas disponible sur le serveur.",
   encryption_unavailable: "Ce navigateur ne peut pas chiffrer ici. Ouvrir le site avec une adresse qui commence par « https », dans un navigateur à jour.",
 };
 // Refusals after which the session of this browser is worth nothing. Blocking an account revokes all its accesses.
@@ -57,12 +55,7 @@ const GUILD_COUNT_MESSAGES = {
   one: "{count} guilde de ce compte est enregistrée. Elle sert seulement à classer vos combats.",
   other: "{count} guildes de ce compte sont enregistrées. Elles servent seulement à classer vos combats.",
 };
-const ASSIGNMENT_MESSAGES = {
-  one: "{count} combat peut être classé dans une de vos guildes, si vous le souhaitez.",
-  other: "{count} combats peuvent être classés dans une de vos guildes, si vous le souhaitez.",
-};
 export const describeGuildCount = (count) => (count ? withCount(GUILD_COUNT_MESSAGES, count) : GUILD_COUNT_MESSAGES.none);
-export const describeAssignments = (count) => withCount(ASSIGNMENT_MESSAGES, count);
 
 export function explain({ code, retryAfter }) {
   if (code === "rate_limited" && retryAfter > 0) return explainWait(retryAfter);

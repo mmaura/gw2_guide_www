@@ -2,6 +2,8 @@
 
 Page Historique, en place. Les points marqués « validé » l'ont été par le responsable le 26 décembre 2026 ; le reste est à valider. Code : `src/lib/combats.js`, `src/lib/rendu-combat.js`, `serveur/details.go`. Serveur et règles sur les logs : [historique.md](historique.md). La page deviendra publique, avec les noms de compte masqués : règles dans [compte-utilisateur.md](compte-utilisateur.md), « Lecture publique » et « Masquage d'un joueur » ; travail dans [a-faire.md](a-faire.md), lots 2 à 4 et 9 à 11.
 
+**En anglais** (`/en/history/`, lot 17d) : mêmes calculs et même rendu (`src/lib/fights.js`, `fight-view.js`, `src/components/pages/HistoryPage.astro`), textes `history.*` et `fight.*` de `src/i18n/`. Titre : nom anglais de la fiche (`nom_en`), sinon celui du log, sans instance. Noms des boons, des mécaniques et des ennemis : ceux d'Elite Insights. Aucun repère de la carte n'a de nom propre au site.
+
 ## Demandé (26 décembre 2026)
 
 Trois demandes successives, réunies dans leur état final :

@@ -1,9 +1,12 @@
 // Display of a fight: damage, boons and positions. Names come from the logs: always inserted as text.
-import { clampView, stepBounds, autoFrame, tileSize, wholeMap, formatBoon, formatShort, formatNumber, widenSteps, stateAt, gridLines, gridStep, MIN_WIDTH, stepMiddle, roundCeiling, positionAt, sortBoons, ratesPerSecond, groupSize, groupSteps, sumTargets, sqrtHeight, sqrtTicks, formatTime, stepIndex, valueAt, visibleAt, writeTick } from "./fights.js";
+import { clampView, stepBounds, autoFrame, tileSize, wholeMap, numberFormats, widenSteps, stateAt, gridLines, gridStep, MIN_WIDTH, stepMiddle, roundCeiling, positionAt, sortBoons, ratesPerSecond, groupSize, groupSteps, sumTargets, sqrtHeight, sqrtTicks, formatTime, stepIndex, valueAt, visibleAt } from "./fights.js";
 import { keepVisible } from "./visible-bar.js";
 import { adjustHeight } from "./panels.js";
 
 const SVG = "http://www.w3.org/2000/svg";
+// Language of the page, its texts and its numbers: set by renderFight. A page has a single language.
+let lang, t, formatNumber, formatShort, formatBoon, writeTick;
+const labelled = (label, value) => t("fight.labelled", { label, value });
 function fill(e, attributes, children) {
   for (const [k, v] of Object.entries(attributes ?? {})) {
     if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
@@ -35,8 +38,13 @@ function createClock(duration) {
 function createCommandBar(clock, targets) {
   let image = 0, previous = 0;
   const button = el("button", { type: "button", class: "primary play", onclick: () => (image ? stop() : play()) });
-  const show = (text) => { button.setAttribute("aria-label", text); button.title = text; button.dataset.playing = String(text === "Pause"); };
-  const stop = () => { cancelAnimationFrame(image); image = 0; show("Lecture"); };
+  const show = (playing) => {
+    const text = playing ? t("fight.pause") : t("fight.play");
+    button.setAttribute("aria-label", text);
+    button.title = text;
+    button.dataset.playing = String(playing);
+  };
+  const stop = () => { cancelAnimationFrame(image); image = 0; show(false); };
   const advance = (t) => {
     // A tab set aside does not make the playback jump.
     clock.choose(clock.instant + Math.min(t - previous, 250) * clock.speed);
@@ -47,15 +55,15 @@ function createCommandBar(clock, targets) {
   const play = () => {
     if (clock.instant >= clock.duration) clock.choose(0);
     previous = performance.now();
-    show("Pause");
+    show(true);
     image = requestAnimationFrame(advance);
   };
-  show("Lecture");
-  const skip = (s) => el("button", { type: "button", "aria-label": `${s < 0 ? "Reculer" : "Avancer"} de 10 secondes`, onclick: () => clock.choose(clock.instant + s * 1000) }, `${s < 0 ? "−" : "+"}10 s`);
-  const speed = el("select", { "aria-label": "Vitesse de lecture", onchange: () => { clock.speed = Number(speed.value); } },
-    ...[0.5, 1, 2, 4, 8, 16].map((v) => el("option", { value: v, selected: v === 1 }, `${v.toLocaleString("fr-FR")} ×`)));
+  show(false);
+  const skip = (s) => el("button", { type: "button", "aria-label": s < 0 ? t("fight.back10") : t("fight.forward10"), onclick: () => clock.choose(clock.instant + s * 1000) }, `${s < 0 ? "−" : "+"}10 s`);
+  const speed = el("select", { "aria-label": t("fight.speedLabel"), onchange: () => { clock.speed = Number(speed.value); } },
+    ...[0.5, 1, 2, 4, 8, 16].map((v) => el("option", { value: v, selected: v === 1 }, t("fight.speed", { speed: v }))));
   const output = el("output", { class: "instant-time" });
-  const input = el("input", { type: "range", min: 0, max: clock.duration, step: 100, value: 0, "aria-label": "Instant du combat",
+  const input = el("input", { type: "range", min: 0, max: clock.duration, step: 100, value: 0, "aria-label": t("fight.instant"),
     oninput: () => clock.choose(Number(input.value)),
     // The 100 ms step is for the mouse; at the keyboard, an arrow moves by one second.
     onkeydown: (e) => {
@@ -69,9 +77,9 @@ function createCommandBar(clock, targets) {
     const text = `${formatTime(instant)} / ${formatTime(clock.duration)}`;
     if (output.textContent === text) return;
     output.textContent = text;
-    input.setAttribute("aria-valuetext", `${formatTime(instant)} sur ${formatTime(clock.duration)}`);
+    input.setAttribute("aria-valuetext", t("fight.instantOf", { instant: formatTime(instant), duration: formatTime(clock.duration) }));
   });
-  return { stop, element: el("div", { class: "controls", role: "group", "aria-label": "Commandes du combat" }, button, skip(-10), skip(10), speed, targets, el("div", { class: "instant" }, input, output)) };
+  return { stop, element: el("div", { class: "controls", role: "group", "aria-label": t("fight.controls") }, button, skip(-10), skip(10), speed, targets, el("div", { class: "instant" }, input, output)) };
 }
 
 const playerName = (j) => j.character_name || j.account_name;
@@ -90,9 +98,6 @@ function drawMarker(j, i, markers) {
 const standaloneMarker = (j, i, markers, state) => svg("svg", { class: "marker-line", viewBox: "-18 -18 36 36", "aria-hidden": "true", "data-state": state }, drawMarker(j, i, markers));
 const identity = (j, i, markers) => [standaloneMarker(j, i, markers), el("span", { class: "name", title: playerName(j) }, playerName(j))];
 
-const GRID_TEXT = " Lignes tous les {minor}, plus visibles tous les {major}.";
-const RATE_TEXT = "DPS par tranche de {seconds} s, de 0 au maximum du joueur, écrit en haut à gauche. Échelle en racine carrée (la mi-hauteur vaut le quart du maximum), propre à chaque joueur : ne pas comparer les hauteurs entre joueurs.";
-const DEFIANCE_TEXT = "défiance brisée par tranche de {seconds} s, de 0 à {max}.";
 const AXIS_WIDTH = 40; // px, same as --axis-width in fights.css
 // A scale is { height, lines }: height(v) is a share of the chart height, lines are [{ value, major, label, top }].
 const linearScale = (max, lines, unit) => ({ height: (v) => Math.min(v / max, 1), lines: lines.map((l) => ({ ...l, label: l.major && writeTick(l.value, unit) })) });
@@ -138,7 +143,7 @@ function createMetrics(d, clock, markers) {
     const when = intervalLabel(e, k);
     for (const { cursorLine, output, values } of active) {
       cursorLine.style.left = left;
-      output.textContent = `${when} : ${m.format(values[k])}`;
+      output.textContent = labelled(when, m.format(values[k]));
     }
   }
   function draw() {
@@ -153,20 +158,21 @@ function createMetrics(d, clock, markers) {
     const step = hasData && !m.rates ? gridStep(seriesMax, m.gridMajor) : null;
     const shared = linearScale(seriesMax, gridLines(seriesMax, step), m.axisUnit);
     caption.textContent = m.caption(e.step_ms / 1000, seriesMax)
-      + (step ? GRID_TEXT.replace("{minor}", writeTick(step.minor, m.axisUnit)).replace("{major}", writeTick(step.major, m.axisUnit)) : "");
+      + (step ? ` ${t("fight.grid", { minor: writeTick(step.minor, m.axisUnit), major: writeTick(step.major, m.axisUnit) })}` : "");
     active = [];
     list.replaceChildren(...rows.map(({ i, value, total, values }) => {
       const j = d.players[i];
       const bar = el("span", { class: "bar" }, el("span"));
       bar.firstChild.style.width = `${Math.min(value / maxTotal, 1) * 100}%`;
       const output = el("span", { class: "metric-instant" });
-      let path = el("p", { class: "muted metric-time" }, "Évolution non disponible");
+      let path = el("p", { class: "muted metric-time" }, t("fight.noTimeline"));
       if (values) {
         const peak = values.reduce((h, v, k) => (v > values[h] ? k : h), 0);
         const scale = m.rates ? ownScale(values[peak]) : shared;
         const cursorLine = el("span", { class: "stroke" });
         const chart = el("div", { class: "histogram", role: "img",
-          "aria-label": `${playerName(j)}, évolution : ${m.format(value)} sur le combat, au plus ${m.format(values[peak])} de ${intervalLabel(e, peak).replace("–", " à ")}` },
+          "aria-label": t("fight.chartLabel", { player: playerName(j), total: m.format(value), peak: m.format(values[peak]),
+            range: t("fight.range", { from: formatTime(stepBounds(e, peak)[0]), to: formatTime(stepBounds(e, peak)[1]) }) }) },
           drawHistogram(e, values, scale), cursorLine);
         path = el("div", { class: "metric-time chart" }, drawAxis(scale), chart);
         const read = (x) => {
@@ -210,7 +216,7 @@ function createTargetPicker(d, icons) {
   const { targets } = d;
   const checked = new Set(targets.flatMap((c, i) => (c.main ? [i] : [])));
   if (!checked.size) targets.forEach((_, i) => checked.add(i));
-  const targetLabel = (c) => (c.other ? "Autres ennemis" : c.count > 1 ? `${c.name} (${c.count})` : c.name);
+  const targetLabel = (c) => (c.other ? t("fight.otherEnemies") : c.count > 1 ? `${c.name} (${c.count})` : c.name);
   const kind = (c) => (c.main ? "boss" : "add");
   // Decorative: the name, and "boss" in the list, are always written.
   const icon = (k) => el("img", { class: "enemy-icon", src: icons[k], alt: "", width: 24, height: 24 });
@@ -220,12 +226,12 @@ function createTargetPicker(d, icons) {
   const button = el("button", { type: "button", "aria-expanded": "false", "aria-controls": id, onclick: () => setOpen(panel.hidden) }, chosenIcons, summary, el("span", { class: "arrow", "aria-hidden": "true" }));
   const boxes = targets.map((c, i) => el("input", { type: "checkbox", onchange: (e) => { if (e.target.checked) checked.add(i); else checked.delete(i); notify(); } }));
   const shortcut = (text, keep) => el("button", { type: "button", onclick: () => { checked.clear(); targets.forEach((c, i) => keep(c) && checked.add(i)); notify(); } }, text);
-  const panel = el("div", { class: "targets-panel", id, role: "group", "aria-label": "Cibles à compter", hidden: true },
-    el("div", { class: "targets-shortcuts" }, targets.some((c) => c.main) ? shortcut("Boss seul", (c) => c.main) : null, shortcut("Toutes", () => true)),
-    ...targets.map((c, i) => el("label", null, boxes[i], icon(kind(c)), el("span", { class: "target-name" }, targetLabel(c), c.main ? el("span", { class: "muted" }, " · boss") : null),
+  const panel = el("div", { class: "targets-panel", id, role: "group", "aria-label": t("fight.targetsToCount"), hidden: true },
+    el("div", { class: "targets-shortcuts" }, targets.some((c) => c.main) ? shortcut(t("fight.bossOnly"), (c) => c.main) : null, shortcut(t("fight.allTargets"), () => true)),
+    ...targets.map((c, i) => el("label", null, boxes[i], icon(kind(c)), el("span", { class: "target-name" }, targetLabel(c), c.main ? el("span", { class: "muted" }, ` · ${t("fight.boss")}`) : null),
       el("span", { class: "muted" }, formatShort(d.players.reduce((s, j) => s + (j.damage[i]?.total ?? 0), 0))))),
-    targets.some((c) => c.other) ? el("p", { class: "muted" }, "« Autres ennemis » : ce que le log compte dans le total sans nommer la cible.") : null);
-  const zone = el("div", { class: "targets" }, el("span", { class: "targets-title" }, "Cibles"), button, panel);
+    targets.some((c) => c.other) ? el("p", { class: "muted" }, t("fight.otherEnemiesHelp")) : null);
+  const zone = el("div", { class: "targets" }, el("span", { class: "targets-title" }, t("fight.targets")), button, panel);
   const onOutside = (e) => { if (!zone.contains(e.target)) setOpen(false); };
   function setOpen(open) {
     panel.hidden = !open;
@@ -244,9 +250,10 @@ function createTargetPicker(d, icons) {
   function notify() {
     boxes.forEach((c, i) => { c.checked = checked.has(i); });
     const l = [...checked].sort((a, b) => a - b).map((i) => targetLabel(targets[i]));
-    summary.textContent = !l.length ? "Aucune" : l.length === targets.length && l.length > 1 ? "Toutes" : l.length > 2 ? `${l[0]} et ${l.length - 1} autres` : l.join(", ");
+    summary.textContent = !l.length ? t("fight.noTarget") : l.length === targets.length && l.length > 1 ? t("fight.allTargets")
+      : l.length > 2 ? t("fight.andOthers", { first: l[0], count: l.length - 1 }) : l.join(", ");
     chosenIcons.replaceChildren(...["boss", "add"].filter((k) => [...checked].some((i) => kind(targets[i]) === k)).map(icon));
-    button.setAttribute("aria-label", `Cibles : ${summary.textContent}`);
+    button.setAttribute("aria-label", labelled(t("fight.targets"), summary.textContent));
     for (const f of subscribers) f(checked);
   }
   notify();
@@ -254,7 +261,7 @@ function createTargetPicker(d, icons) {
 }
 
 // Damage and defiance: same rows, sorted, for the checked targets.
-function renderQuantities(d, clock, markers, targets, { key, units, format, value, detail, rates, caption }) {
+function renderQuantities(d, clock, markers, targets, { key, format, value, detail, rates, caption }) {
   const metrics = createMetrics(d, clock, markers);
   const n = Math.ceil(d.duration_ms / d.step_ms);
   targets.subscribe((checked) => {
@@ -264,7 +271,7 @@ function renderQuantities(d, clock, markers, targets, { key, units, format, valu
     }).sort((a, b) => b.value - a.value || a.i - b.i);
     const teamTotal = format(rows.reduce((s, l) => s + l.value, 0));
     metrics.show({ rows, format, isSum: true, rates,
-      caption: (step, max) => (checked.size ? `Équipe : ${teamTotal} ${units}. Histogrammes : ${caption.replace("{seconds}", step).replace("{max}", format(max))}` : "Aucune cible choisie.") });
+      caption: (step, max) => (checked.size ? caption(teamTotal, step, format(max)) : t("fight.noTargetChosen")) });
   });
   return { content: [metrics.element], stop: metrics.stop };
 }
@@ -273,13 +280,13 @@ const VISIBLE_BOONS = 3;
 // Table of the totals, one boon per row; the chosen boon is detailed below.
 // Three boons are visible, the others come by scrolling.
 function renderBoons(d, clock, markers, { read, explanation, scopes }) {
-  const boons = sortBoons(d.boons);
-  if (!boons.length) return { content: [el("p", null, "Ce combat n'a pas de données de boons.")], stop() {} };
+  const boons = sortBoons(d.boons, lang);
+  if (!boons.length) return { content: [el("p", null, t("fight.noBoons"))], stop() {} };
   const metrics = createMetrics(d, clock, markers);
   // The name is always written next to the icon.
   const boonLabel = (b) => [markers.boons[b.id] ? el("img", { src: markers.boons[b.id], alt: "", width: 24, height: 24 }) : null, b.name];
   const title = el("h3", { class: "boon-title" });
-  const table = el("div", { class: "table boon-table", tabindex: "0", role: "region", "aria-label": "Totaux par boon et par joueur" });
+  const table = el("div", { class: "table boon-table", tabindex: "0", role: "region", "aria-label": t("fight.boonTable") });
   // Row heights depend on fonts and zoom, so the visible height is measured.
   const fitHeight = () => {
     const [head, ...rows] = table.querySelectorAll("tr");
@@ -301,7 +308,7 @@ function renderBoons(d, clock, markers, { read, explanation, scopes }) {
   function show() {
     const { scrollTop, scrollLeft } = table;
     table.replaceChildren(el("table", null,
-      el("thead", null, el("tr", null, el("th", { scope: "col" }, "Boon"),
+      el("thead", null, el("tr", null, el("th", { scope: "col" }, t("fight.boon")),
         ...d.players.map((j, i) => el("th", { scope: "col" }, el("span", { class: "column" }, ...identity(j, i, markers)))))),
       el("tbody", null, ...boons.map((b) => el("tr", { class: b.id === chosen && "selected" },
         el("th", { scope: "row" }, el("button", { type: "button", title: b.name, "data-boon": b.id, "aria-pressed": String(b.id === chosen), onclick: () => choose(b.id) }, ...boonLabel(b).filter(Boolean))),
@@ -313,9 +320,9 @@ function renderBoons(d, clock, markers, { read, explanation, scopes }) {
     const zero = Array(Math.ceil(d.duration_ms / d.step_ms)).fill(0);
     metrics.show({
       rows: values(b).map((m, i) => ({ i, value: m?.value ?? 0, timeline: m ? m.timeline : zero,
-        total: b.stackable ? `cumuls${m?.presence ? ` · présent ${formatBoon(m.presence)}` : ""}` : "du temps" })),
+        total: !b.stackable ? t("fight.ofTime") : m?.presence ? t("fight.stacksPresent", { presence: formatBoon(m.presence) }) : t("fight.stacksUnit") })),
       format: (v) => formatBoon(v, b.stackable), sameScale: true, gridMajor: b.stackable ? 10 : 20, axisUnit: b.stackable ? "" : "%",
-      caption: (step, max) => `Histogrammes : tranches de ${step} s, de 0 à ${max.toLocaleString("fr-FR")} ${b.stackable ? (max > 1 ? "cumuls" : "cumul") : "%"}.`,
+      caption: (step, max) => (b.stackable ? t("fight.stacksCaption", { seconds: step, count: max }) : t("fight.uptimeCaption", { seconds: step, max })),
     });
   }
   function choose(id) {
@@ -325,10 +332,10 @@ function renderBoons(d, clock, markers, { read, explanation, scopes }) {
   }
   show();
   return { stop() { resize.disconnect(); metrics.stop(); }, content: [el("p", { class: "muted" }, explanation),
-    scopes && filterSelect("Donnés", scopes, (v) => { scope = v; show(); }), table, title, metrics.element] };
+    scopes && filterSelect(t("fight.given"), scopes, (v) => { scope = v; show(); }), table, title, metrics.element] };
 }
 
-const STATES = { "debout": "", "a_terre": "à terre", "mort": "mort", "absent": "absent" };
+const stateText = (state) => (state === "a_terre" ? t("fight.downed") : state === "mort" ? t("fight.dead") : state === "absent" ? t("fight.absent") : "");
 // Drawn for this site: a warning sign. Bosses and adds use the official event icons, see marks.js.
 const PICTOGRAMS = {
   "mechanic": () => [svg("path", { class: "body", d: "M0 -10L11 9H-11Z" }), svg("path", { class: "hollow", d: "M-1.500 -4H1.500L1 3H-1ZM-1.200 5H1.200V7H-1.200Z" })],
@@ -343,7 +350,7 @@ const inlineIcon = (...children) => svg("svg", { class: "marker-line", viewBox: 
 
 function renderPositions(d, clock, markers) {
   const r = d.replay;
-  if (!r) return { content: [el("p", null, "Ce combat n'a pas de données de position.")], stop() {}, setOpen() {} };
+  if (!r) return { content: [el("p", null, t("fight.noPositions"))], stop() {}, setOpen() {} };
   const u = r.pixels_per_unit;
   const whole = wholeMap(r);
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -355,7 +362,7 @@ function renderPositions(d, clock, markers) {
   const grid = svg("path", { class: "grid" });
   const layer = svg("g");
   const mapView = svg("svg", { class: "map", tabindex: 0, role: "application",
-    "aria-label": "Carte vue de dessus. Flèches : déplacer. Plus et moins : zoomer. 0 : toute la carte. A : zoom automatique. La liste des joueurs, plus bas, donne leur état." },
+    "aria-label": t("fight.mapHelp") },
     grid, svg("path", { class: "passages", d: players.map((a) => pathData(a.positions)).join("") }), trail, layer);
   // Enemies below, then bosses, then players.
   const marks = [...r.actors.filter((a) => a.player === null && !a.main), ...boss, ...players].map((a) => {
@@ -379,7 +386,7 @@ function renderPositions(d, clock, markers) {
       shownKey = key;
       const names = new Map();
       for (const { m, a } of active) names.set(m, (names.get(m) ?? new Set()).add(a.player === null ? a.name : playerName(d.players[a.player])));
-      announcement.textContent = [...names].map(([m, l]) => `${m.name} : ${[...l].join(", ")}`).join(" · ");
+      announcement.textContent = [...names].map(([m, l]) => labelled(m.name, [...l].join(", "))).join(" · ");
       const named = new Set(), byActor = new Map();
       signs.replaceChildren(...active.filter(({ m, a }) => { const l = byActor.get(a) ?? new Set(); const isNew = !l.has(m); byActor.set(a, l.add(m)); return isNew; }).map(({ a, m }) => {
         // The name is written only once when several players are hit.
@@ -419,10 +426,10 @@ function renderPositions(d, clock, markers) {
     return px;
   };
   const [ex, ey, max] = whole;
-  const zoomSlider = el("input", { type: "range", min: 0, max: 100, step: 1, "aria-label": "Zoom de la carte", oninput: () => zoom(max * (MIN_WIDTH * u / max) ** (zoomSlider.value / 100)) });
+  const zoomSlider = el("input", { type: "range", min: 0, max: 100, step: 1, "aria-label": t("fight.zoomLabel"), oninput: () => zoom(max * (MIN_WIDTH * u / max) ** (zoomSlider.value / 100)) });
   const viewWidth = el("output");
-  const autoButton = el("button", { type: "button", onclick: () => setAuto() }, "Zoom auto");
-  const wholeButton = el("button", { type: "button", onclick: () => setView(whole, true) }, "Toute la carte");
+  const autoButton = el("button", { type: "button", onclick: () => setAuto() }, t("fight.zoomAuto"));
+  const wholeButton = el("button", { type: "button", onclick: () => setView(whole, true) }, t("fight.wholeMap"));
 
   function frameView(v) {
     view = v;
@@ -439,7 +446,7 @@ function renderPositions(d, clock, markers) {
       for (let g = ey; g <= ey + max; g += p) path += `M${ex} ${g}h${max}`;
       grid.setAttribute("d", path);
     }
-    const text = `${formatNumber(Math.round(side / u / 10) * 10)} unités de large, carreaux de ${formatNumber(c)}`;
+    const text = t("fight.viewWidth", { width: formatNumber(Math.round(side / u / 10) * 10), tile: formatNumber(c) });
     if (viewWidth.textContent !== text) {
       viewWidth.textContent = text;
       zoomSlider.value = max > MIN_WIDTH * u ? (Math.log(max / side) / Math.log(max / (MIN_WIDTH * u))) * 100 : 0;
@@ -532,14 +539,14 @@ function renderPositions(d, clock, markers) {
     writtenTick = textTick;
     for (const { a, text } of healthLines) {
       const health = valueAt(a.health, ms);
-      text.textContent = health === null ? "" : `${Math.round(health)} % de vie`;
+      text.textContent = health === null ? "" : t("fight.health", { health: String(Math.round(health)) });
     }
     const bossPositions = boss.filter((a) => visibleAt(a, ms)).map((a) => positionAt(a, ms, r.step_ms));
     for (const { a, text, marker } of playerStates) {
       marker.dataset.state = stateAt(a, ms);
       const [px, py] = positionAt(a, ms, r.step_ms);
       const distance = bossPositions.length ? Math.min(...bossPositions.map(([bx, by]) => Math.hypot(bx - px, by - py))) / u : null;
-      text.textContent = STATES[stateAt(a, ms)] || (distance === null ? "" : `à ${formatNumber(Math.round(distance / 10) * 10)} du boss`);
+      text.textContent = stateText(stateAt(a, ms)) || (distance === null ? "" : t("fight.fromBoss", { distance: formatNumber(Math.round(distance / 10) * 10) }));
     }
   }
   const refresh = () => {
@@ -562,29 +569,29 @@ function renderPositions(d, clock, markers) {
   let lastInstant = -1;
   clock.subscribe((shown, instant) => { if (instant !== lastInstant) { lastInstant = instant; refresh(); } });
 
-  const falls = players.flatMap((a) => [["à terre", a.downed], ["mort", a.dead]].flatMap(([what, l]) => l.map(([t]) => ({ a, what, t })))).sort((p, q) => p.t - q.t);
+  const falls = players.flatMap((a) => [[stateText("a_terre"), a.downed], [stateText("mort"), a.dead]].flatMap(([what, l]) => l.map(([t]) => ({ a, what, t })))).sort((p, q) => p.t - q.t);
   const sample = players[0].player;
   return {
     stop() { cancelAnimationFrame(transition); mapResize.disconnect(); reducedMotion.removeEventListener("change", onMotionChange); },
     // Folded, the map is no longer drawn; reopened, it catches up with the current instant.
     setOpen(open) { isOpen = open; writtenTick = -1; refresh(); },
     content: [
-      healthLines.length ? el("p", { class: "health-bars" }, ...healthLines.flatMap(({ a, text }, i) => [i ? " · " : "", `${a.name} : `, text])) : null,
+      healthLines.length ? el("p", { class: "health-bars" }, ...healthLines.flatMap(({ a, text }, i) => [i ? " · " : "", labelled(a.name, ""), text])) : null,
       el("div", { class: "zoom" }, autoButton, wholeButton, zoomSlider, viewWidth),
       mapView,
       announcement,
       el("ul", { class: "map-legend" },
-        ...[["debout", "debout"], ["a_terre", "à terre"], ["mort", "mort"]].map(([state, text]) => el("li", null, standaloneMarker(d.players[sample], sample, markers, state), `Joueur ${text}`)),
-        el("li", null, inlineIcon(enemyMark("boss", markers)), "Boss"), el("li", null, inlineIcon(enemyMark("add", markers)), "Trash et autres ennemis"),
-        events.length ? el("li", null, inlineIcon(pictogram("mechanic")), "Mécanique, sur qui la subit") : null),
-      el("p", { class: "muted" }, "Distances en unités du jeu. En fond, tous les passages du groupe. Zoom\u00a0: curseur, Ctrl et molette, ou deux doigts\u00a0; glisser déplace la carte."),
-      el("h3", null, "Joueurs"),
-      el("p", { class: "muted" }, "Choisir un joueur montre son trajet."),
+        ...[["debout", t("fight.playerStanding")], ["a_terre", t("fight.playerDowned")], ["mort", t("fight.playerDead")]].map(([state, text]) => el("li", null, standaloneMarker(d.players[sample], sample, markers, state), text)),
+        el("li", null, inlineIcon(enemyMark("boss", markers)), t("fight.legendBoss")), el("li", null, inlineIcon(enemyMark("add", markers)), t("fight.legendEnemies")),
+        events.length ? el("li", null, inlineIcon(pictogram("mechanic")), t("fight.legendMechanic")) : null),
+      el("p", { class: "muted" }, t("fight.mapNote")),
+      el("h3", null, t("fight.players")),
+      el("p", { class: "muted" }, t("fight.followHelp")),
       el("ul", { class: "tracked-list" }, ...playerStates.map((e) => el("li", null, e.button))),
-      el("h3", null, "Joueurs tombés"),
+      el("h3", null, t("fight.fallen")),
       falls.length ? el("ul", { class: "tracked-list" }, ...falls.map(({ a, what, t }) => el("li", null,
         el("button", { type: "button", onclick: () => clock.choose(t) }, formatTime(t), ...identity(d.players[a.player], a.player, markers), el("span", { class: "muted" }, what)))))
-        : el("p", null, "Personne n'est tombé."),
+        : el("p", null, t("fight.nobodyFell")),
     ],
   };
 }
@@ -592,27 +599,32 @@ function renderPositions(d, clock, markers) {
 const SECTIONS = "history-sections"; // folded sections, kept in this browser
 
 // Fills "zone" with the detail of a fight. "markers": see marks.js; "storage": see account.js.
+// "language": { lang, t }, t giving the "fight." texts of that language.
 // Returns the function that stops everything.
-export function renderFight(zone, d, markers, storage) {
+export function renderFight(zone, d, markers, storage, language) {
+  ({ lang, t } = language);
+  ({ formatNumber, formatShort, formatBoon, writeTick } = numberFormats(lang));
   const clock = createClock(d.duration_ms);
   const hasGroups = new Set(d.players.map((j) => j.subgroup)).size > 1;
   const seconds = d.duration_ms / 1000;
   const targets = createTargetPicker(d, markers.enemies);
   const parts = [
-    ["damage", "Dégâts par joueur", renderQuantities(d, clock, markers, targets, { key: "damage", units: "DPS", format: formatNumber, caption: RATE_TEXT, rates: true,
-      value: (total) => total / seconds, detail: (total) => `DPS · ${formatShort(total)} dégâts` })],
-    ["defiance", "Brisure de défiance", d.defiance ? renderQuantities(d, clock, markers, targets, { key: "defiance", units: "de défiance brisée", format: formatNumber, caption: DEFIANCE_TEXT,
-      value: (total) => total, detail: () => "de défiance" }) : { content: [el("p", null, "Ce combat n'a pas de données de défiance.")], stop() {} }],
-    ["boons-received", "Boons reçus", renderBoons(d, clock, markers, {
+    ["damage", t("fight.damageTitle"), renderQuantities(d, clock, markers, targets, { key: "damage", format: formatNumber, rates: true,
+      caption: (total, seconds) => t("fight.damageCaption", { total, seconds }),
+      value: (total) => total / seconds, detail: (total) => t("fight.damageDetail", { damage: formatShort(total) }) })],
+    ["defiance", t("fight.defianceTitle"), d.defiance ? renderQuantities(d, clock, markers, targets, { key: "defiance", format: formatNumber,
+      caption: (total, seconds, max) => t("fight.defianceCaption", { total, seconds, max }),
+      value: (total) => total, detail: () => t("fight.defianceDetail") }) : { content: [el("p", null, t("fight.noDefiance"))], stop() {} }],
+    ["boons-received", t("fight.receivedTitle"), renderBoons(d, clock, markers, {
       read: (b, i) => b.received[i],
-      explanation: "Part du combat avec le boon ; pour Pouvoir et Stabilité, nombre moyen de cumuls. Choisir un boon montre son évolution.",
+      explanation: t("fight.receivedHelp"),
     })],
-    ["boons-given", "Boons donnés", renderBoons(d, clock, markers, {
+    ["boons-given", t("fight.givenTitle"), renderBoons(d, clock, markers, {
       read: (b, i, scope) => b.given[i][scope],
-      explanation: "Ce que chaque joueur apporte, en moyenne, à un joueur qui reçoit : part du combat, ou cumuls pour Pouvoir et Stabilité.",
-      scopes: [["squad", hasGroups ? "Aux autres joueurs de l'escouade" : "Aux autres joueurs"], ...(hasGroups ? [["subgroup", "Aux autres joueurs de son groupe"]] : []), ["self", "À lui-même"]],
+      explanation: t("fight.givenHelp"),
+      scopes: [["squad", hasGroups ? t("fight.toSquad") : t("fight.toOthers")], ...(hasGroups ? [["subgroup", t("fight.toSubgroup")]] : []), ["self", t("fight.toSelf")]],
     })],
-    ["positions", "Carte", renderPositions(d, clock, markers)],
+    ["positions", t("fight.mapTitle"), renderPositions(d, clock, markers)],
   ];
   const bar = createCommandBar(clock, targets.element);
   const saved = storage.read(SECTIONS);

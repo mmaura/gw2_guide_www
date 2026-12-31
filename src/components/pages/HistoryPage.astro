@@ -1,0 +1,170 @@
+---
+import Base from "../../layouts/Base.astro";
+import { HISTORY_API } from "../../config.js";
+import { t } from "../../i18n/index.js";
+import { encounter, markers, pages } from "../../lib/guides.js";
+import { path, published } from "../../routes.js";
+import "../../styles/fights.css";
+
+const { lang } = Astro.props;
+const account = (anchor = "") => published(path("account", lang) + anchor);
+// Bosses of the guides: French name, instance and guide page, by encounter id.
+const guides = Object.fromEntries(pages.filter((p) => p.boss).flatMap((p) => (p.data.boss_ids ?? []).map((id: number) => [id, encounter(p)])));
+---
+<Base lang={lang} title={t(lang, "history.pageTitle")} description={t(lang, "history.description")} messagePrefixes={["history.", "fight."]} noindex>
+  <section class="card">
+    <h1 id="h-title">{t(lang, "history.title")}</h1>
+    {HISTORY_API ? (
+      <Fragment>
+        <noscript><p>{t(lang, "history.noScript")}</p></noscript>
+        <div id="history" data-guides={JSON.stringify(guides)} data-markers={JSON.stringify(markers)} hidden>
+          <p class="account-message" id="h-message" role="status"></p>
+          <div id="h-signed-out" hidden>
+            <p>{t(lang, "history.signInNeeded")}</p>
+            <p class="account-buttons">
+              <a class="button" href={account("#connexion")}>{t(lang, "history.signIn")}</a>
+              <a class="button" href={account("#profil")}>{t(lang, "history.signUp")}</a>
+            </p>
+          </div>
+          <div id="h-signed-in" hidden>
+            <div id="h-session">
+              <p><Fragment set:html={t(lang, "history.session", { account: '<strong id="h-account"></strong>', end: '<span id="h-end"></span>' })} /> <a href={account()}>{t(lang, "history.manage")}</a></p>
+              <p class="muted" id="h-assign" hidden><span></span> <a href={account("#a-classer")}>{t(lang, "history.chooseGuild")}</a></p>
+            </div>
+            <div id="h-content"></div>
+          </div>
+        </div>
+      </Fragment>
+    ) : <p>{t(lang, "history.closed")}</p>}
+  </section>
+  <div id="h-details"></div>
+</Base>
+<script>
+  import { account, historyClient, storage } from "../../lib/browser-account.js";
+  import { fightTitle, formatTime, joinTitle, numberFormats, readUrl, writeUrl } from "../../lib/fights.js";
+  import { explain } from "../../lib/history.js";
+  import { el, renderFight } from "../../lib/fight-view.js";
+  import { formatDate, pageTranslator } from "../../lib/i18n.js";
+
+  const root = document.getElementById("history");
+  if (root && historyClient) {
+    const $ = (id: string) => document.getElementById(id)!;
+    const lang = document.documentElement.lang;
+    const t = pageTranslator();
+    const { formatNumber } = numberFormats(lang);
+    const address = readUrl(location.search, lang);
+    const guides = JSON.parse(root.dataset.guides!);
+    let checkedSession: number | null = null; // session whose profile was read
+    let stop = () => {};
+    const say = (text = "", isError = false) => {
+      $("h-message").textContent = text;
+      $("h-message").removeAttribute("lang");
+      $("h-message").classList.toggle("error", isError);
+    };
+
+    function sayError(e: any) {
+      if (e.code === "fight_not_found") return say(t("history.fightNotFound"), true);
+      if (e.code === "details_unavailable") return say(t("history.detailsUnavailable"), true);
+      say(explain(e), true);
+      // These texts only exist in French for now.
+      $("h-message").lang = "fr";
+    }
+
+    function show() {
+      const s = historyClient!.session();
+      $("h-signed-out").hidden = !!s;
+      $("h-signed-in").hidden = !s;
+      $("h-account").textContent = s?.accountName ?? "";
+      $("h-end").textContent = s ? formatDate(lang, s.expiresAt, { dateStyle: "long" }) : "";
+      if ((s?.id ?? null) === checkedSession) return;
+      // Another session, or none any more: nothing the previous one was reading stays on screen.
+      checkedSession = s?.id ?? null;
+      stop();
+      $("h-content").replaceChildren();
+      $("h-details").replaceChildren();
+      $("h-title").textContent = t("history.title");
+      $("h-assign").hidden = true;
+      if (s) check(s.id);
+    }
+    // Reading the profile proves the GW2 account again. An old proof does not prevent from reading the fights.
+    async function check(id: number) {
+      const stale = () => id !== checkedSession;
+      say(t("history.loading"));
+      try {
+        await historyClient!.profile();
+        if (stale()) return;
+        await (address.fight ? showFight(address.fight, stale) : Promise.all([showList(stale), remind()]));
+      } catch (e) {
+        if (!stale() || !historyClient!.session()) sayError(e);
+      }
+    }
+    async function remind() {
+      const { total } = await historyClient!.unassigned().catch(() => ({ total: 0 }));
+      $("h-assign").querySelector("span")!.textContent = t("history.assignments", { count: total });
+      $("h-assign").hidden = !total;
+    }
+
+    const labels = (c: any) => [
+      el("span", { class: `result ${c.result}` }, c.result === "down" ? t("history.down") : c.health_left === null ? t("history.try") : t("history.tryHealth", { health: formatNumber(c.health_left) })),
+      c.cm || c.legendary_cm ? el("span", { class: "chip" }, c.legendary_cm ? t("history.legendaryCm") : t("history.cm")) : null,
+      c.fractal_scale ? el("span", { class: "chip" }, t("history.fractal", { scale: String(c.fractal_scale) })) : null,
+      el("span", { class: "chip" }, t("history.duration", { duration: formatTime(c.duration_ms) })),
+    ];
+
+    async function showList(stale: () => boolean) {
+      const { total, per_page, fights } = await historyClient!.fights(address);
+      if (stale()) return;
+      say();
+      const filter = el("select", { onchange: () => location.assign(writeUrl({ result: filter.value }, lang)) },
+        ...[["", t("history.all")], ["down", t("history.down")], ["try", t("history.try")]].map(([v, t]) => el("option", { value: v }, t))) as HTMLSelectElement;
+      filter.value = address.result;
+      const days = new Map<string, any[]>();
+      for (const c of fights) {
+        const day = formatDate(lang, c.started_at, { dateStyle: "full" });
+        days.set(day, [...(days.get(day) ?? []), c]);
+      }
+      const pageCount = Math.max(1, Math.ceil(total / per_page));
+      const pageLink = (page: number, text: string) => (page >= 1 && page <= pageCount ? el("a", { class: "button", href: writeUrl({ ...address, page }, lang) }, text) : null);
+      $("h-content").replaceChildren(
+        el("label", { class: "filter" }, el("span", null, t("history.result")), filter),
+        ...(fights.length ? [...days].flatMap(([day, l]) => [
+          el("h2", { class: "day" }, day),
+          el("ul", { class: "fights" }, ...l.map((c) => {
+            const { boss, instance } = fightTitle(c, guides[c.boss_id], lang);
+            return el("li", null, el("a", { href: writeUrl({ fight: c.id }, lang) },
+              el("strong", null, boss),
+              instance ? el("span", { class: "muted" }, instance) : null,
+              el("span", { class: "muted" }, formatDate(lang, c.started_at, { timeStyle: "short" })),
+              el("span", { class: "tags" }, ...labels(c))));
+          })),
+        ]) : [el("p", null, total ? t("history.emptyPage") : t("history.noFight"))]),
+        ...(pageCount > 1 ? [el("nav", { class: "pages", "aria-label": t("history.pages") },
+          pageLink(Math.min(address.page - 1, pageCount), t("history.newer")), el("span", null, t("history.pageOf", { page: address.page, pages: pageCount })), pageLink(address.page + 1, t("history.older")))] : []),
+      );
+    }
+
+    async function showFight(id: number, stale: () => boolean) {
+      const back = el("p", null, el("a", { href: writeUrl({}, lang) }, t("history.allFights")));
+      $("h-session").hidden = true;
+      $("h-content").replaceChildren(back);
+      const c = await historyClient!.fight(id);
+      if (stale()) return;
+      const title = joinTitle(fightTitle(c, guides[c.boss_id], lang));
+      $("h-title").textContent = title;
+      document.title = `${title} · ${document.title.split(" · ").at(-1)}`;
+      const guide = guides[c.boss_id];
+      $("h-content").replaceChildren(
+        el("p", null, formatDate(lang, c.started_at, { dateStyle: "full", timeStyle: "short" })),
+        el("p", { class: "tags" }, ...labels(c)),
+        el("p", { class: "fight-links" }, back.firstChild!, guide ? el("a", { href: guide.route, hreflang: lang === "fr" ? null : "fr" }, t("history.guide")) : null),
+      );
+      const d = await historyClient!.fightDetails(id);
+      if (stale()) return;
+      say();
+      stop = renderFight($("h-details"), d, JSON.parse(root!.dataset.markers!), storage, { lang, t });
+    }
+
+    root.hidden = false;
+    account.subscribe(show);
+  }
+</script>

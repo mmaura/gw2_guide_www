@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clampView, stepBounds, autoFrame, tileSize, wholeMap, fightTitle, joinTitle, writeUrl, stateAt, gridLines, gridStep, readUrl, roundCeiling, positionAt, stepMiddle, sortBoons, ratesPerSecond, groupSize, groupSteps, sumTargets, sqrtHeight, sqrtTicks, formatTime, stepIndex, valueAt, visibleAt, writeTick } from "../src/lib/fights.js";
+import { clampView, stepBounds, autoFrame, tileSize, wholeMap, fightTitle, joinTitle, writeUrl, stateAt, gridLines, gridStep, readUrl, roundCeiling, positionAt, stepMiddle, sortBoons, ratesPerSecond, groupSize, groupSteps, sumTargets, sqrtHeight, sqrtTicks, formatTime, stepIndex, valueAt, visibleAt, numberFormats } from "../src/lib/fights.js";
 
+const { writeTick } = numberFormats("fr");
 const actor = (x) => ({ player: null, main: false, start_ms: 600, end_ms: 1200, positions: [0, 0, 10, 20, 30, 20], downed: [], dead: [], absent: [], ...x });
 
 test("address: an unknown value is ignored", () => {
@@ -146,4 +147,32 @@ test("sum of the checked targets", () => {
   assert.deepEqual(sumTargets(l, new Set([0, 1, 2]), 2), { total: 9, timeline: [6, 3] });
   assert.deepEqual(sumTargets(l, new Set([1]), 2), { total: 0, timeline: [0, 0] });
   assert.deepEqual(sumTargets(l, new Set([0, 3]), 2), { total: 6, timeline: null });
+});
+
+test("English address and parameters, each language reading its own only", () => {
+  assert.deepEqual(readUrl("?fight=12", "en"), { fight: 12, page: 1, result: "" });
+  assert.deepEqual(readUrl("?page=3&result=try", "en"), { fight: null, page: 3, result: "try" });
+  assert.deepEqual(readUrl("?combat=12&resultat=try", "en"), { fight: null, page: 1, result: "" });
+  assert.equal(writeUrl({ fight: 12, page: 3 }, "en"), "/en/history/?fight=12");
+  assert.equal(writeUrl({ page: 2, result: "down" }, "en"), "/en/history/?result=down&page=2");
+  assert.equal(writeUrl({}, "en"), "/en/history/");
+});
+
+test("English title: English name of the guide or name of the log, never the French instance", () => {
+  const fight = { boss_name: "Log Boss" };
+  const t = (guide) => joinTitle(fightTitle(fight, guide, "en"));
+  assert.equal(t(), "Log Boss");
+  assert.equal(t({ name: "Gardien", en: "Guardian", instance: "Aile 1 : la Vallée", mission: false }), "Guardian");
+  assert.equal(t({ name: "Gardien", en: "", instance: "Aile 1 : la Vallée", mission: false }), "Log Boss");
+  assert.equal(t({ name: "Le Col", en: "The Pass", instance: "Un regroupement", mission: true }), "Log Boss");
+  assert.equal(t({ name: "Boss", en: "Log Boss", instance: "", mission: true }), "Log Boss");
+});
+
+test("English numbers and boons", () => {
+  const fr = numberFormats("fr"), en = numberFormats("en");
+  assert.deepEqual([fr.formatNumber(12_345), en.formatNumber(12_345)], ["12\u202f345", "12,345"]);
+  assert.deepEqual([fr.formatShort(1_500_000), en.formatShort(1_500_000)], ["1,50\u00a0M", "1.50\u00a0M"]);
+  assert.deepEqual([fr.formatBoon(12.5), en.formatBoon(12.5), en.formatBoon(12.5, true)], ["12,5 %", "12.5%", "12.5"]);
+  assert.deepEqual([fr.writeTick(20, "%"), en.writeTick(20, "%"), en.writeTick(2500)], ["20\u00a0%", "20%", "2.5\u00a0k"]);
+  assert.deepEqual(sortBoons([{ id: 5, name: "New" }, { id: 740, name: "Might" }, { id: 1187, name: "Quickness" }], "en").map((b) => b.name), ["Quickness", "Might", "New"]);
 });

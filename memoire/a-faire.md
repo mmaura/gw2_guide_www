@@ -224,20 +224,12 @@ Méthode validée : [conventions.md](conventions.md), « Méthode de traduction 
 
 Règles communes : textes français inchangés, sauf une phrase assemblée par morceaux, à réécrire entière ; aucune clé sans usage ; une page anglaise écrite sort de la liste `PENDING` de `src/routes.js` ; « Fini quand » comprend les contrôles communs de la partie touchée.
 
-### Lot 17d. Site : historique et rendu des combats
-
-- **But** : `/en/history/`.
-- **Dépend de** : lot 17c (terminé).
-- **Lire aussi** : [rendu-combats.md](rendu-combats.md).
-- **Fichiers** : `src/pages/historique/index.astro`, `src/lib/combats.js`, `rendu-combat.js`, `marques.js` (repères), partie combats de `MESSAGES_HISTORIQUE` dans `src/lib/historique.js`, `tests/combats.test.mjs`.
-- **Attention** : adresses et paramètres par la table (`?fight=`, `?result=`), le choix de langue garde le combat ouvert. Titre du combat en anglais selon la recommandation de [conventions.md](conventions.md) ; l'instance, connue seulement en français par les guides, n'est pas affichée. Un repère de carte sans nom anglais garde le sien, marqué `lang="fr"`. Les noms donnés par Elite Insights ne sont pas traduits.
-- **Fini quand** : tests du rendu dans les deux langues ; plus de `"fr-FR"` dans ces fichiers ; captures de la liste et d'un combat dans les deux langues, à 320 et 880 px.
-
 ### Lot 17e. Site : panneau et messages du compte
 
 - **But** : clé API, succès, session et erreurs dans les deux langues.
-- **Dépend de** : lot 17d.
+- **Dépend de** : lot 17d (terminé).
 - **Fichiers** : `src/components/Account.astro`, `PasswordField.astro`, `src/lib/compte.js` (`MESSAGES`), reste de `src/lib/historique.js`, `guildes.js`, `tests/`.
+- **Depuis le lot 17d** : sur `/en/history/`, les messages de `explain` restent en français, marqués `lang="fr"` (`sayError`, `src/components/pages/HistoryPage.astro`) : les traduire et retirer ce marquage.
 - **Attention** : les modules rendent un code, la page choisit le texte. Les composants présents seulement sur les guides (`Progress.astro`, `AchievementSummary.astro`) restent français.
 - **Fini quand** : un test vérifie que chaque code d'erreur du serveur a un texte dans les deux langues, et qu'un code inconnu donne un texte général ; panneau contrôlé sur `/en/`.
 
@@ -247,7 +239,7 @@ Règles communes : textes français inchangés, sauf une phrase assemblée par m
 - **Dépend de** : lot 17e.
 - **Lire aussi** : [compte-utilisateur.md](compte-utilisateur.md), pour ne pas changer le sens des promesses faites au joueur.
 - **Fichiers** : `src/pages/compte/index.astro`, partie « compte » de la recherche, `tests/session.test.mjs`.
-- **Attention** : ancres anglaises sur la page anglaise, à ajouter à la table et à la recherche ; ancres françaises inchangées. Un lien de mail ouvert dans une langue marche aussi dans l'autre.
+- **Attention** : ancres anglaises sur la page anglaise, à ajouter à la table et à la recherche (`HistoryPage.astro` lie aussi `#connexion`, `#profil` et `#a-classer`) ; ancres françaises inchangées. Un lien de mail ouvert dans une langue marche aussi dans l'autre.
 - **Fini quand** : création, connexion, mot de passe oublié, association et suppression contrôlés en anglais avec `tests/serveur-simule.mjs` ; captures des deux pages.
 
 ### Lot 17g. Serveur : mails et langue du compte
@@ -385,6 +377,7 @@ Règles communes : fichiers désignés par leur nom actuel, le nouveau se lit da
 
 ## Autres tâches ouvertes
 
+- Lot 17d, contrôles en local (faits dans le cloud avec Chrome sans bac à sable et des données inventées) : liste et combat dans les deux langues avec le vrai serveur et de vrais logs, seuls et dans l'iframe du vrai site hôte ; choix de langue qui garde le combat ouvert, dans un vrai navigateur. À valider : textes anglais `history.*` et `fight.*` de `src/i18n/en.json`, dont « Kill » pour « Down ».
 - Lot 17c, contrôles en local (faits dans le cloud avec Chromium sans bac à sable) : dans un vrai navigateur, choix de langue depuis une page de guide puis retour, et « Search the French guides » sur une page anglaise, seule et dans l'iframe du vrai site hôte. À valider : textes anglais de `/en/guides/`, et la ligne de recherche placée comme dernier choix de la liste.
 - Lot 17b, contrôles en local (faits dans le cloud avec Chrome sans bac à sable et un site hôte imité) : regarder `/`, `/en/`, `/en/credits/` et une adresse inconnue dans un vrai navigateur ; le choix de langue dans l'iframe du vrai site hôte, avec un navigateur anglais. À valider : mention de projet de fans laissée en français sur les pages anglaises, textes anglais (`src/i18n/en.json`), liens `hreflang` relatifs (les moteurs de recherche demandent en principe une adresse complète).
 - Lot 17a, contrôle en local : construire l'image du site (`Containerfile`), non essayée dans le cloud. Aucune capture à faire : la génération française est identique à celle d'avant le lot.

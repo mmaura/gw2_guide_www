@@ -7,10 +7,21 @@ use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Language {
+    #[default]
     French,
     English,
+}
+
+impl Language {
+    /// BCP 47 code, as written in the settings and in the pages.
+    pub fn code(self) -> &'static str {
+        match self {
+            Language::French => "fr",
+            Language::English => "en",
+        }
+    }
 }
 
 /// English for any form of "en", French for everything else, unknown languages included.

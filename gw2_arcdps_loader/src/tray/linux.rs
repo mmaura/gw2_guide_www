@@ -6,6 +6,7 @@ use ksni::menu::{MenuItem, StandardItem};
 
 use super::{Appearance, appearance};
 use crate::drawing::draw;
+use crate::i18n;
 use crate::logger::log_line;
 use crate::state::{App, Command};
 
@@ -37,12 +38,13 @@ impl ksni::Tray for Object {
     }
     fn menu(&self) -> Vec<MenuItem<Self>> {
         let pause = self.appearance.pause;
+        let t = |key| i18n::text(self.appearance.language, key).to_owned();
         vec![
             StandardItem { label: self.appearance.summary.into(), enabled: false, ..Default::default() }.into(),
             MenuItem::Separator,
-            StandardItem { label: "Ouvrir".into(), activate: Box::new(|o: &mut Self, _| drop(o.app.commands.send(Command::Open))), ..Default::default() }.into(),
+            StandardItem { label: t("tray.open"), activate: Box::new(|o: &mut Self, _| drop(o.app.commands.send(Command::Open))), ..Default::default() }.into(),
             StandardItem {
-                label: if pause { "Reprendre" } else { "Mettre en pause" }.into(),
+                label: self.appearance.pause_label().into(),
                 activate: Box::new(move |o: &mut Self, _| {
                     o.app.set_pause(!pause);
                     o.appearance = appearance(&o.app);
@@ -51,7 +53,7 @@ impl ksni::Tray for Object {
             }
             .into(),
             MenuItem::Separator,
-            StandardItem { label: "Quitter".into(), activate: Box::new(|o: &mut Self, _| drop(o.app.commands.send(Command::Quit))), ..Default::default() }.into(),
+            StandardItem { label: t("tray.quit"), activate: Box::new(|o: &mut Self, _| drop(o.app.commands.send(Command::Quit))), ..Default::default() }.into(),
         ]
     }
     fn tray_available(&self) {

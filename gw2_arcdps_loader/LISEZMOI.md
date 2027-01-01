@@ -35,6 +35,8 @@ Les deux archives et `SHA256SUMS` sont en bas de la page de l'exécution, dans �
 
 Fermer la fenêtre n'arrête pas la surveillance. L'icône dit où en est le programme : flèche dorée, tout va bien ; deux barres grises, en pause ; point d'exclamation rouge, rien ne part. Son menu : Ouvrir, Mettre en pause, Quitter. Sans zone de notification (GNOME sans extension), relancer le programme rouvre la fenêtre, où se trouve aussi « Quitter le programme ».
 
+Le programme parle français ou anglais : la langue du système, ou celle choisie dans l'onglet « Réglages » (« Système, Français, English »). Le changement agit sans redémarrer, sur la fenêtre, l'icône, les notifications et les pages du port local. Les textes sont dans `i18n/fr.json` et `en.json`.
+
 `--background` lance sans fenêtre : c'est ce qu'utilise le démarrage automatique, désactivé par défaut.
 
 ## Fonctionnement

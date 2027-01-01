@@ -8,6 +8,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{DispatchMessageW, GetMessageW,
 
 use super::{Appearance, appearance};
 use crate::drawing::draw;
+use crate::i18n;
 use crate::logger::log_line;
 use crate::state::{App, Command};
 
@@ -34,18 +35,13 @@ fn image(a: Appearance) -> Result<Icon, tray_icon::BadIcon> {
 
 fn hold(app: &Arc<App>) -> Result<(), Box<dyn std::error::Error>> {
     let mut last = appearance(app);
-    let label = |a: Appearance| if a.pause { "Reprendre" } else { "Mettre en pause" };
+    let t = |a: Appearance, key| i18n::text(a.language, key);
     let state = MenuItem::new(last.summary, false, None);
-    let pause = MenuItem::with_id("pause", label(last), true, None);
+    let pause = MenuItem::with_id("pause", last.pause_label(), true, None);
+    let open = MenuItem::with_id("open", t(last, "tray.open"), true, None);
+    let quit = MenuItem::with_id("quit", t(last, "tray.quit"), true, None);
     let menu = Menu::new();
-    menu.append_items(&[
-        &state,
-        &PredefinedMenuItem::separator(),
-        &MenuItem::with_id("open", "Ouvrir", true, None),
-        &pause,
-        &PredefinedMenuItem::separator(),
-        &MenuItem::with_id("quit", "Quitter", true, None),
-    ])?;
+    menu.append_items(&[&state, &PredefinedMenuItem::separator(), &open, &pause, &PredefinedMenuItem::separator(), &quit])?;
     let a = app.clone();
     MenuEvent::set_event_handler(Some(Arc::new(move |e: MenuEvent| match e.id.0.as_str() {
         "open" => drop(a.commands.send(Command::Open)),
@@ -62,7 +58,7 @@ fn hold(app: &Arc<App>) -> Result<(), Box<dyn std::error::Error>> {
             let _ = a.commands.send(Command::Open);
         }
     }));
-    let tooltip = |a: Appearance| format!("gw2_arcdps_loader : {}", a.summary);
+    let tooltip = |a: Appearance| i18n::translate(a.language, "tray.tooltip", &[("summary", a.summary)]);
     let icon: TrayIcon = TrayIconBuilder::new().with_menu(Box::new(menu)).with_menu_on_left_click(false).with_tooltip(tooltip(last)).with_icon(image(last)?).build()?;
     app.tray_visible.store(true, Ordering::Relaxed);
     // SAFETY: usual message loop, on the thread that created the icon.
@@ -77,7 +73,9 @@ fn hold(app: &Arc<App>) -> Result<(), Box<dyn std::error::Error>> {
                     icon.set_icon(Some(image(new)?))?;
                     icon.set_tooltip(Some(tooltip(new)))?;
                     state.set_text(new.summary);
-                    pause.set_text(label(new));
+                    pause.set_text(new.pause_label());
+                    open.set_text(t(new, "tray.open"));
+                    quit.set_text(t(new, "tray.quit"));
                 }
             }
             TranslateMessage(&m);

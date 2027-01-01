@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use crate::drawing::Drawing;
+use crate::i18n::{self, Language};
 use crate::state::{App, Health};
 
 #[cfg(target_os = "linux")]
@@ -21,6 +22,14 @@ struct Appearance {
     drawing: Drawing,
     summary: &'static str,
     pause: bool,
+    /// Of the menu; a change redraws the icon at once.
+    language: Language,
+}
+
+impl Appearance {
+    fn pause_label(self) -> &'static str {
+        i18n::text(self.language, if self.pause { "tray.resume" } else { "tray.pause" })
+    }
 }
 
 fn appearance(app: &Arc<App>) -> Appearance {
@@ -30,5 +39,6 @@ fn appearance(app: &Arc<App>) -> Appearance {
         Health::Paused => Drawing::Pause,
         Health::Problem => Drawing::Warning,
     };
-    Appearance { drawing, summary: crate::i18n::text(i.language(), i.summary()), pause: i.settings.paused }
+    let language = i.language();
+    Appearance { drawing, summary: i18n::text(language, i.summary()), pause: i.settings.paused, language }
 }

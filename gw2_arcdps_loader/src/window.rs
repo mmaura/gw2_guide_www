@@ -7,6 +7,7 @@ use std::sync::mpsc::{Receiver, channel};
 use eframe::egui::{self, Color32, CornerRadius, Frame, Margin, RichText, Stroke, Ui, ViewportCommand, vec2};
 
 use crate::drawing::{Drawing, draw};
+use crate::i18n::{self, Language};
 use crate::pipe::{Action, FolderChoiceView, Indicator, LogRow, PairingView, View};
 
 const BACKGROUND: Color32 = Color32::from_rgb(11, 14, 20);
@@ -49,6 +50,7 @@ pub fn launch() -> ExitCode {
             Ok(Box::new(Window {
                 views,
                 view: None,
+                language: i18n::choose("", i18n::system_language()),
                 tab: Tab::State,
                 path: None,
                 selector: None,
@@ -121,6 +123,8 @@ enum Dialog {
 struct Window {
     views: Receiver<View>,
     view: Option<View>,
+    /// That of the last view; before the first one, that of the system.
+    language: Language,
     tab: Tab,
     /// Path being typed, as long as it is not sent.
     path: Option<String>,
@@ -155,6 +159,7 @@ impl eframe::App for Window {
             if before.is_none() && (!after.paired || after.folder.is_empty()) {
                 self.tab = Tab::Settings;
             }
+            self.language = v.language;
             self.view = Some(v);
         }
         if let Some(r) = self.selector.as_ref().and_then(|s| s.try_recv().ok()) {
@@ -179,8 +184,10 @@ impl eframe::App for Window {
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        let language = self.language;
+        let t = |key| i18n::text(language, key);
         let Some(view) = self.view.take() else {
-            egui::CentralPanel::default().show(ui, |ui| ui.centered_and_justified(|ui| ui.label("Ouverture…")));
+            egui::CentralPanel::default().show(ui, |ui| ui.centered_and_justified(|ui| ui.label(t("window.opening"))));
             return;
         };
         let margin = Margin::symmetric(18, 14);
@@ -191,7 +198,7 @@ impl eframe::App for Window {
         } else {
             egui::Panel::top("tabs").frame(Frame::new().fill(BACKGROUND).inner_margin(Margin { left: 18, right: 18, top: 12, bottom: 8 })).show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    for (o, name) in [(Tab::State, "État"), (Tab::Settings, "Réglages")] {
+                    for (o, name) in [(Tab::State, t("window.tabState")), (Tab::Settings, t("window.tabSettings"))] {
                         let active = self.tab == o;
                         let (background, text, border) = if active { (Color32::from_rgb(38, 35, 32), GOLD2, GOLD) } else { (Color32::TRANSPARENT, MUTED, Color32::TRANSPARENT) };
                         if ui.add(egui::Button::new(RichText::new(name).color(text)).fill(background).stroke(Stroke::new(1.0, border))).clicked() {
@@ -278,6 +285,8 @@ fn field(ui: &mut Ui, name: &str, value: &str) {
 
 impl Window {
     fn state(&mut self, ui: &mut Ui, v: &View) {
+        let language = self.language;
+        let t = |key| i18n::text(language, key);
         card(ui, |ui| {
             ui.horizontal(|ui| {
                 let (place, _) = ui.allocate_exact_size(vec2(14.0, 20.0), egui::Sense::hover());
@@ -286,7 +295,7 @@ impl Window {
             });
             if !v.alert.is_empty() {
                 note(ui, v.alert.as_str());
-                if ui.button("Compris").clicked() {
+                if ui.button(t("window.understood")).clicked() {
                     act(Action::EraseAlert);
                 }
             }
@@ -294,99 +303,107 @@ impl Window {
                 alert(ui, &v.reading);
             }
             if !v.paired {
-                alert(ui, association_help(v));
+                alert(ui, t(association_help(v)));
             }
-            if v.folder.is_empty() && ui.button("Choisir le dossier des logs").clicked() {
+            if v.folder.is_empty() && ui.button(t("window.chooseLogFolder")).clicked() {
                 self.tab = Tab::Settings;
             }
-            let mut counts = format!("{} envoyé(s), {} en attente, {} refusé(s)", v.sent, v.waiting, v.rejected);
-            if v.writing > 0 {
-                counts += &format!(", {} en cours d'écriture", v.writing);
-            }
-            paragraph(ui, counts);
+            let [sent, waiting, rejected, writing] = [v.sent, v.waiting, v.rejected, v.writing].map(|n| n.to_string());
+            let key = if v.writing > 0 { "window.countsWriting" } else { "window.counts" };
+            paragraph(ui, i18n::translate(language, key, &[("sent", &sent), ("waiting", &waiting), ("rejected", &rejected), ("writing", &writing)]));
             if v.paired && !v.server_wait.is_empty() && v.waiting > 0 {
                 note(ui, v.server_wait.as_str());
             } else if v.paired && !v.connection.is_empty() && v.waiting > 0 {
-                note(ui, format!("{} Nouvel essai automatique.", v.connection));
+                note(ui, i18n::translate(language, "window.retrying", &[("error", &v.connection)]));
             }
             ui.horizontal_wrapped(|ui| {
                 if v.pause {
-                    if main_button(ui, "Reprendre", true) {
+                    if main_button(ui, t("tray.resume"), true) {
                         act(Action::Pause(false));
                     }
-                } else if ui.button("Mettre en pause").clicked() {
+                } else if ui.button(t("tray.pause")).clicked() {
                     act(Action::Pause(true));
                 }
                 // Trying before the time given by the server is useless.
-                if v.paired && v.waiting > 0 && v.server_wait.is_empty() && ui.button("Réessayer maintenant").clicked() {
+                if v.paired && v.waiting > 0 && v.server_wait.is_empty() && ui.button(t("window.retry")).clicked() {
                     act(Action::Retry);
                 }
             });
         });
         card(ui, |ui| {
-            title(ui, "Derniers logs");
+            title(ui, t("window.lastLogs"));
             if v.logs.is_empty() {
-                paragraph(ui, "Aucun log pour le moment.");
+                paragraph(ui, t("window.noLog"));
                 return;
             }
             for l in &v.logs {
                 log(ui, l);
             }
-            note(ui, "Le résultat des combats, down ou try, est sur le site : ce programme a seulement le droit d'envoyer.");
+            note(ui, t("window.resultOnSite"));
         });
     }
 
     fn settings(&mut self, ui: &mut Ui, v: &View) {
+        let language = self.language;
+        let t = |key| i18n::text(language, key);
         card(ui, |ui| {
-            title(ui, "1. Compte");
+            title(ui, t("window.sectionAccount"));
             if v.paired {
-                field(ui, "Serveur", &v.server);
-                field(ui, "Compte", &v.account);
-                if danger(ui, "Dissocier ce PC") {
+                field(ui, t("window.server"), &v.server);
+                field(ui, t("window.account"), &v.account);
+                if danger(ui, t("window.unpairThisPc")) {
                     self.dialog = Some(Dialog::Unpair);
                 }
             } else {
-                alert(ui, association_help(v));
+                alert(ui, t(association_help(v)));
             }
         });
         card(ui, |ui| {
-            title(ui, "2. Dossier des logs");
+            title(ui, t("window.sectionFolder"));
             if v.folder.is_empty() {
                 for p in &v.possible {
-                    field(ui, "Dossier trouvé", p);
-                    if main_button(ui, "Choisir ce dossier", true) {
+                    field(ui, t("window.folderFound"), p);
+                    if main_button(ui, t("window.chooseFolder"), true) {
                         act(Action::CheckFolder(p.clone()));
                     }
                 }
                 if v.possible.is_empty() {
-                    paragraph(ui, "Dossier non trouvé. En général : Documents/Guild Wars 2/addons/arcdps/arcdps.cbtlogs");
+                    paragraph(ui, t("window.noFolderFound"));
                 }
             } else {
-                field(ui, "Dossier surveillé", &v.folder);
+                field(ui, t("window.watchedFolder"), &v.folder);
             }
-            if ui.add_enabled(self.selector.is_none(), egui::Button::new("Parcourir…")).clicked() {
+            if ui.add_enabled(self.selector.is_none(), egui::Button::new(t("window.browse"))).clicked() {
                 self.browse(ui.ctx().clone(), v);
             }
-            note(ui, "Ou donner son chemin complet :");
+            note(ui, t("window.orFullPath"));
             let path = self.path.get_or_insert_with(|| v.folder.clone());
             let input = ui.add(egui::TextEdit::singleline(path).desired_width(f32::INFINITY).margin(Margin::symmetric(10, 8)));
             let valid = input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if ui.add_enabled(!path.trim().is_empty(), egui::Button::new("Vérifier ce dossier")).clicked() || (valid && !path.trim().is_empty()) {
+            if ui.add_enabled(!path.trim().is_empty(), egui::Button::new(t("window.checkFolder"))).clicked() || (valid && !path.trim().is_empty()) {
                 act(Action::CheckFolder(path.clone()));
             }
         });
         card(ui, |ui| {
-            title(ui, "Programme");
+            title(ui, t("window.sectionProgram"));
+            note(ui, t("window.language"));
+            ui.horizontal_wrapped(|ui| {
+                for (setting, key) in [("", "window.languageSystem"), ("fr", "window.languageFrench"), ("en", "window.languageEnglish")] {
+                    if ui.radio(v.language_setting == setting, t(key)).clicked() && v.language_setting != setting {
+                        act(Action::Language(setting.into()));
+                    }
+                }
+            });
             let mut auto = v.auto;
-            if ui.checkbox(&mut auto, "Lancer avec la session").changed() {
+            if ui.checkbox(&mut auto, t("window.autoStart")).changed() {
                 act(Action::Auto(auto));
             }
             if v.auto {
-                note(ui, "Si le programme change de place, décocher puis cocher de nouveau.");
+                note(ui, t("window.autoStartMoved"));
             }
-            note(ui, format!("Version {}. Fermer cette fenêtre n'arrête pas la surveillance.", env!("CARGO_PKG_VERSION")));
-            note(ui, "Portail Guild Wars 2, © 2026 mmaura, licence AGPL 3 : github.com/mmaura/gw2_guide_www. Programme non officiel, sans lien avec ArenaNet.");
-            if danger(ui, "Quitter le programme") {
+            note(ui, i18n::translate(language, "window.version", &[("version", env!("CARGO_PKG_VERSION"))]));
+            note(ui, t("window.about"));
+            if danger(ui, t("window.quit")) {
                 act(Action::Quit);
             }
         });
@@ -395,9 +412,10 @@ impl Window {
     fn browse(&mut self, ctx: egui::Context, v: &View) {
         let (sender, choice) = channel();
         self.selector = Some(choice);
+        let title = i18n::text(self.language, "window.folderDialogTitle");
         let start = Some(&v.folder).filter(|d| !d.is_empty()).or(v.possible.first()).cloned();
         std::thread::spawn(move || {
-            let mut d = rfd::FileDialog::new().set_title("Dossier des logs d'arcdps");
+            let mut d = rfd::FileDialog::new().set_title(title);
             if let Some(p) = start {
                 d = d.set_directory(p);
             }
@@ -407,37 +425,40 @@ impl Window {
     }
 
     fn folder(&mut self, ui: &mut Ui, c: &FolderChoiceView, v: &View) {
+        let language = self.language;
+        let t = |key| i18n::text(language, key);
         card(ui, |ui| {
-            title(ui, if c.error.is_empty() { "Surveiller ce dossier ?" } else { "Dossier refusé" });
-            field(ui, "Dossier", &c.path);
+            title(ui, t(if c.error.is_empty() { "window.watchQuestion" } else { "window.folderRefused" }));
+            field(ui, t("window.folder"), &c.path);
             if !c.error.is_empty() {
                 alert(ui, &c.error);
-                if ui.button("Retour").clicked() {
+                if ui.button(t("window.back")).clicked() {
                     act(Action::CancelFolder);
                 }
                 return;
             }
-            let weight = if c.count > 0 { format!(", {} Mo au plus", c.mo) } else { String::new() };
-            paragraph(ui, format!("Il contient {} log(s){weight}. Le programme y lit seulement : il n'y change et n'y efface rien.", c.count));
+            let count = c.count.to_string();
+            let key = if c.count > 0 { "window.folderContentSize" } else { "window.folderContent" };
+            paragraph(ui, i18n::translate(language, key, &[("count", &count), ("size", &c.mo.to_string())]));
             ui.add_space(4.0);
-            ui.label(RichText::new("Que faut-il envoyer ?").strong());
-            ui.radio_value(&mut self.old, false, "Seulement les prochains combats");
+            ui.label(RichText::new(t("window.whatToSend")).strong());
+            ui.radio_value(&mut self.old, false, t("window.onlyFuture"));
             if c.count > 0 {
-                ui.radio_value(&mut self.old, true, format!("Aussi les {} log(s) déjà présents", c.count));
+                ui.radio_value(&mut self.old, true, i18n::translate(language, "window.alsoOld", &[("count", &count)]));
             }
             ui.add_space(4.0);
             if v.paired {
-                note(ui, format!("Envoi à {}, au nom de {}.", v.server, v.account));
+                note(ui, i18n::translate(language, "window.sendTo", &[("server", &v.server), ("account", &v.account)]));
             } else {
-                note(ui, "Rien ne partira avant d'avoir associé ce PC depuis le site.");
+                note(ui, t("window.notPairedYet"));
             }
             ui.horizontal_wrapped(|ui| {
-                if main_button(ui, "Surveiller ce dossier", true) {
+                if main_button(ui, t("window.watch"), true) {
                     act(Action::ConfirmFolder { id: c.id, send_old: self.old });
                     self.path = None;
                     self.tab = if v.paired { Tab::State } else { Tab::Settings };
                 }
-                if ui.button("Annuler").clicked() {
+                if ui.button(t("window.cancel")).clicked() {
                     act(Action::CancelFolder);
                 }
             });
@@ -445,12 +466,14 @@ impl Window {
     }
 
     fn pairing(&mut self, ui: &mut Ui, d: &PairingView, v: &View) {
+        let language = self.language;
+        let t = |key| i18n::text(language, key);
         card(ui, |ui| {
-            title(ui, "Associer ce PC ?");
-            field(ui, "Serveur", &d.server);
+            title(ui, t("window.pairQuestion"));
+            field(ui, t("window.server"), &d.server);
             if !d.error.is_empty() {
                 alert(ui, &d.error);
-                if ui.button("Fermer").clicked() {
+                if ui.button(t("window.close")).clicked() {
                     act(Action::CancelPairing);
                 }
                 return;
@@ -458,31 +481,31 @@ impl Window {
             if d.exchanging || d.account.is_empty() {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(if d.exchanging { "Association en cours…" } else { "Vérification du code…" });
+                    ui.label(t(if d.exchanging { "window.pairingInProgress" } else { "window.checkingCode" }));
                 });
-                if !d.exchanging && ui.button("Annuler").clicked() {
+                if !d.exchanging && ui.button(t("window.cancel")).clicked() {
                     act(Action::CancelPairing);
                 }
                 return;
             }
-            field(ui, "Compte", &d.account);
-            paragraph(ui, "Les logs de combat de ce PC seront envoyés à ce serveur, au nom de ce compte. Ils contiennent les noms de compte de tout le groupe.");
-            note(ui, "Ne continuer que si vous venez de cliquer sur « Associer ce PC » sur le site de l'historique.");
+            field(ui, t("window.account"), &d.account);
+            paragraph(ui, t("window.logsWillBeSent"));
+            note(ui, t("window.onlyIfClicked"));
             if d.change {
-                alert(ui, &format!("Attention : ce n'est pas l'association actuelle. Aujourd'hui, les logs vont à {}, au nom de {}.", v.server, v.account));
+                alert(ui, &i18n::translate(language, "window.pairingChange", &[("server", &v.server), ("account", &v.account)]));
                 if v.waiting > 0 {
-                    paragraph(ui, format!("{} log(s) en attente partiront vers le nouveau serveur.", v.waiting));
+                    paragraph(ui, i18n::translate(language, "window.waitingWillMove", &[("count", &v.waiting.to_string())]));
                 }
-                ui.checkbox(&mut self.understood, "Je veux changer de serveur ou de compte");
+                ui.checkbox(&mut self.understood, t("window.confirmChange"));
             }
-            note(ui, "Nom de ce PC, visible dans « Mes appareils » :");
+            note(ui, t("window.deviceName"));
             let device = self.device.get_or_insert_with(|| v.pc_name.clone());
             ui.add(egui::TextEdit::singleline(device).char_limit(60).desired_width(f32::INFINITY).margin(Margin::symmetric(10, 8)));
             ui.horizontal_wrapped(|ui| {
-                if main_button(ui, "Associer", (!d.change || self.understood) && !device.trim().is_empty()) {
+                if main_button(ui, t("window.pair"), (!d.change || self.understood) && !device.trim().is_empty()) {
                     act(Action::ConfirmPairing { id: d.id, device: device.clone(), understood: self.understood });
                 }
-                if ui.button("Annuler").clicked() {
+                if ui.button(t("window.cancel")).clicked() {
                     act(Action::CancelPairing);
                 }
             });
@@ -491,39 +514,41 @@ impl Window {
 
     fn dialogs(&mut self, ctx: &egui::Context, v: &View) {
         let Some(dialog) = self.dialog else { return };
+        let language = self.language;
+        let t = |key| i18n::text(language, key);
         let frame = Frame::new().fill(SURFACE).stroke(Stroke::new(1.0, GOLD)).corner_radius(CornerRadius::same(12)).inner_margin(Margin::same(18));
         let response = egui::Modal::new(egui::Id::unique("dialog")).frame(frame).show(ctx, |ui| {
             ui.set_width((ui.ctx().content_rect().width() - 80.0).clamp(240.0, 400.0));
             match dialog {
                 Dialog::Closing => {
-                    title(ui, "La surveillance continue");
+                    title(ui, t("window.closingTitle"));
                     if v.icon {
-                        paragraph(ui, "Fermer la fenêtre n'arrête pas le programme. Son icône reste dans la zone de notification : elle permet de rouvrir cette fenêtre, de mettre en pause ou de quitter.");
+                        paragraph(ui, t("window.closingWithIcon"));
                     } else {
-                        paragraph(ui, "Ce bureau n'affiche pas d'icône de notification. Sans la fenêtre, le programme continue sans être visible : le lancer de nouveau rouvre cette fenêtre.");
+                        paragraph(ui, t("window.closingWithoutIcon"));
                     }
                     ui.horizontal_wrapped(|ui| {
-                        if main_button(ui, if v.icon { "Compris" } else { "Laisser tourner" }, true) {
+                        if main_button(ui, t(if v.icon { "window.understood" } else { "window.keepRunning" }), true) {
                             if v.icon {
                                 act(Action::ClosingExplained);
                             }
                             self.close = true;
                             ui.ctx().send_viewport_cmd(ViewportCommand::Close);
                         }
-                        if danger(ui, "Quitter le programme") {
+                        if danger(ui, t("window.quit")) {
                             act(Action::Quit);
                         }
                     });
                 }
                 Dialog::Unpair => {
-                    title(ui, "Dissocier ce PC ?");
-                    paragraph(ui, "Plus aucun log ne partira. Une nouvelle association se fera depuis le site.");
+                    title(ui, t("window.unpairQuestion"));
+                    paragraph(ui, t("window.unpairExplained"));
                     ui.horizontal_wrapped(|ui| {
-                        if danger(ui, "Dissocier") {
+                        if danger(ui, t("window.unpair")) {
                             act(Action::Unpair);
                             self.dialog = None;
                         }
-                        if ui.button("Annuler").clicked() {
+                        if ui.button(t("window.cancel")).clicked() {
                             self.dialog = None;
                         }
                     });
@@ -536,20 +561,16 @@ impl Window {
     }
 }
 
-const PAIR_HELP: &str = "PC non associé : rien n'est envoyé. Il faut un compte vérifié sur le site (adresse mail et mot de passe). Sur la page « Mon compte » du site, se connecter avec ce mot de passe, cliquer sur « Associer ce PC », puis sur « Continuer dans gw2_arcdps_loader ». Cette fenêtre demandera alors une confirmation. Le code vaut 2 minutes.";
-const BLOCKED: &str = "Le serveur a bloqué ce compte : plus rien n'est envoyé, et l'associer de nouveau ne sert à rien tant qu'il est bloqué. Vos logs restent sur ce PC. Pour en connaître la raison, contacter le responsable du site. Après un déblocage, associer de nouveau ce PC depuis la page « Mon compte » du site : les logs en attente partiront ensuite.";
-
-/// Why nothing leaves this PC, and what to do.
+/// Why nothing leaves this PC, and what to do: key of the sentence.
 fn association_help(v: &View) -> &'static str {
     if v.server.is_empty() {
-        PAIR_HELP
+        "window.pairHelp"
     } else if v.blocked {
-        BLOCKED
+        "window.blockedHelp"
     } else {
-        REPAIR_HELP
+        "window.repairHelp"
     }
 }
-const REPAIR_HELP: &str = "Le serveur n'accepte plus ce PC : l'accès a expiré ou a été révoqué. L'associer de nouveau depuis la page « Mon compte » du site, avec un compte vérifié. Les logs en attente partiront ensuite.";
 
 fn log(ui: &mut Ui, l: &LogRow) {
     ui.separator();

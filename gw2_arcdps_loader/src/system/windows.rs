@@ -1,6 +1,9 @@
 use std::path::PathBuf;
 use std::{env, io, ptr, slice};
 
+use crate::i18n::Message;
+use crate::state::describe_error;
+
 use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, LocalFree};
 use windows_sys::Win32::Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData};
 use windows_sys::Win32::System::Com::CoTaskMemFree;
@@ -123,16 +126,16 @@ pub fn auto_startup() -> bool {
     auto(AUTO_NAME)
 }
 
-pub fn set_auto_startup(active: bool) -> io::Result<()> {
+pub fn set_auto_startup(active: bool) -> Result<(), Message> {
     if active {
-        let program = env::current_exe()?;
-        let program = program.to_str().ok_or_else(|| io::Error::other("chemin du programme illisible"))?;
-        return write_registry(AUTO_KEY, AUTO_NAME, &format!("\"{program}\" --background"));
+        let program = env::current_exe().map_err(|e| describe_error(&e))?;
+        let program = program.to_str().ok_or_else(|| Message::new("system.programPath"))?;
+        return write_registry(AUTO_KEY, AUTO_NAME, &format!("\"{program}\" --background")).map_err(|e| describe_error(&e));
     }
     // SAFETY: zero-terminated strings.
     match unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, wide(AUTO_KEY).as_ptr(), wide(AUTO_NAME).as_ptr()) } {
         0 | ERROR_FILE_NOT_FOUND => Ok(()),
-        code => Err(io::Error::from_raw_os_error(code as i32)),
+        code => Err(describe_error(&io::Error::from_raw_os_error(code as i32))),
     }
 }
 

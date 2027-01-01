@@ -899,12 +899,19 @@ fn catalogue_keys_are_those_of_the_code() {
     let sources = [
         include_str!("archive.rs"),
         include_str!("client.rs"),
+        include_str!("local_port.rs"),
         include_str!("main.rs"),
         include_str!("pairing.rs"),
         include_str!("pipe.rs"),
         include_str!("state.rs"),
+        include_str!("system/linux.rs"),
+        include_str!("system/windows.rs"),
+        include_str!("tray/linux.rs"),
+        include_str!("tray/mod.rs"),
+        include_str!("tray/windows.rs"),
         include_str!("upload.rs"),
         include_str!("watcher.rs"),
+        include_str!("window.rs"),
     ];
     let catalogue = i18n::catalogue(Language::French);
     let quoted: Vec<&str> = sources.iter().flat_map(|s| s.split('"').filter(|q| q.contains('.') && !q.contains([' ', '{', '/', '\n']))).collect();
@@ -986,4 +993,18 @@ fn sentences_of_an_old_settings_file_stay_readable() {
     assert_eq!(i.settings.logs["/x/a.zevtc"].error.render(Language::French), "log trop gros (413)");
     assert_eq!(i.settings.logs["/x/b.zevtc"].error.render(Language::English), "log too large (413)");
     assert_eq!(i.settings.logs["/x/b.zevtc"].error.render(Language::French), "log trop gros (413)");
+}
+
+#[test]
+fn language_setting_reaches_the_port_pages() {
+    let e = fixture();
+    for (setting, saved, title) in [("en", "en", "Page not found"), ("fr", "fr", "Page introuvable"), ("xx", "", "")] {
+        e.app.apply(Action::Language(setting.into()));
+        assert_eq!(e.app.lock().settings.language, saved);
+        if !saved.is_empty() {
+            let (status, page) = request(&e.app, "GET /nothing", HOST);
+            assert_eq!(status, 404);
+            assert!(page.contains(&format!("<html lang=\"{saved}\">")) && page.contains(title), "{page}");
+        }
+    }
 }

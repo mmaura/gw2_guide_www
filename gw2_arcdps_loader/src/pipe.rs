@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::i18n::{self, Language, Message};
 use crate::logger::log_line;
 use crate::pairing::{self, Progress};
-use crate::state::{App, Command, Health, Log, ServerWait, Step, describe_error};
+use crate::state::{App, Command, Health, Log, ServerWait, Step};
 use crate::system;
 use crate::watcher::file_name;
 
@@ -82,6 +82,10 @@ pub struct View {
     pub icon: bool,
     pub closing_explained: bool,
     pub pc_name: String,
+    /// Language of the texts of this view, and of the window.
+    pub language: Language,
+    /// "fr" or "en"; empty to follow the system.
+    pub language_setting: String,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -90,10 +94,19 @@ pub enum Action {
     Retry,
     Unpair,
     Auto(bool),
+    /// "fr" or "en"; anything else follows the system.
+    Language(String),
     CheckFolder(String),
-    ConfirmFolder { id: u64, send_old: bool },
+    ConfirmFolder {
+        id: u64,
+        send_old: bool,
+    },
     CancelFolder,
-    ConfirmPairing { id: u64, device: String, understood: bool },
+    ConfirmPairing {
+        id: u64,
+        device: String,
+        understood: bool,
+    },
     CancelPairing,
     EraseAlert,
     ClosingExplained,
@@ -187,6 +200,8 @@ impl App {
             icon: self.tray_visible.load(Ordering::Relaxed),
             closing_explained: e.close_explained,
             pc_name: pc_name.into(),
+            language,
+            language_setting: e.language.clone(),
         }
     }
 
@@ -215,8 +230,13 @@ impl App {
             Action::Unpair => self.unpair(),
             Action::Auto(active) => {
                 if let Err(e) = system::set_auto_startup(active) {
-                    self.lock().alert = Message::new("state.autoStartFailed").with("cause", describe_error(&e));
+                    self.lock().alert = Message::new("state.autoStartFailed").with("cause", e);
                 }
+            }
+            Action::Language(setting) => {
+                let mut i = self.lock();
+                i.settings.language = if setting == "fr" || setting == "en" { setting } else { String::new() };
+                self.save(&mut i);
             }
             Action::CheckFolder(path) => self.suggest_folder(&path),
             Action::ConfirmFolder { id, send_old } => self.confirm_folder(id, send_old),

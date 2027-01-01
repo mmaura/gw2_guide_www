@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+use crate::i18n::{self, Language};
 use crate::state::App;
 
 /// Fixed: the site sends the pairing code to it.
@@ -93,15 +94,17 @@ pub fn respond(app: &Arc<App>, head: &str) -> Vec<u8> {
             destination = value.trim();
         }
     }
+    let language = app.lock().language();
+    let localized = |status, title, text| page(language, status, i18n::text(language, title), i18n::text(language, text));
     if hosts != [HOST] {
-        return page(421, "Adresse refusée", "Cette adresse n'est pas celle du programme."); // DNS rebinding
+        return localized(421, "port.addressRefused", "port.notThisProgram"); // DNS rebinding
     }
     if method != "GET" {
-        return page(405, "Méthode refusée", "Cette page ne reçoit aucune commande.");
+        return localized(405, "port.methodRefused", "port.noCommand");
     }
     let (path, params) = target.split_once('?').unwrap_or((target, ""));
     match path {
-        "/pair" if destination != "document" => page(403, "Demande refusée", "L'association s'ouvre seulement dans un onglet."),
+        "/pair" if destination != "document" => localized(403, "port.requestRefused", "port.tabOnly"),
         "/pair" => {
             let (mut server, mut code) = (String::new(), String::new());
             for (name, value) in url::form_urlencoded::parse(params.as_bytes()) {
@@ -114,25 +117,19 @@ pub fn respond(app: &Arc<App>, head: &str) -> Vec<u8> {
             match app.request_pairing(&server, &code) {
                 // Redirect: the code leaves the address bar and the history.
                 Ok(()) => response(303, "Location: /next\r\n", ""),
-                Err((status, message)) => {
-                    let language = app.lock().language();
-                    page(status, "Association non commencée", &message.render(language))
-                }
+                Err((status, message)) => page(language, status, i18n::text(language, "port.pairingNotStarted"), &message.render(language)),
             }
         }
-        "/next" => page(
-            200,
-            "Continuez dans la fenêtre de gw2_arcdps_loader",
-            "Elle vient de s'ouvrir et demande une confirmation. Si elle n'est pas visible, l'ouvrir depuis son icône, dans la zone de notification. Cet onglet peut être fermé.",
-        ),
-        "/" => page(200, "gw2_arcdps_loader est lancé", "Les réglages sont dans la fenêtre du programme, à ouvrir depuis son icône ou en le lançant de nouveau."),
-        _ => page(404, "Page introuvable", "Il n'y a rien ici."),
+        "/next" => localized(200, "port.continueTitle", "port.continueText"),
+        "/" => localized(200, "port.runningTitle", "port.runningText"),
+        _ => localized(404, "port.notFoundTitle", "port.notFoundText"),
     }
 }
 
-fn page(status: u16, title: &str, text: &str) -> Vec<u8> {
+fn page(language: Language, status: u16, title: &str, text: &str) -> Vec<u8> {
+    let code = language.code();
     let body = format!(
-        "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>gw2_arcdps_loader</title><link rel=\"icon\" href=\"data:,\"><style>body{{margin:0;padding:12vh 16px;background:#0b0e14;color:#e7e9ef;font:16px/1.6 system-ui,sans-serif}}main{{max-width:520px;margin:auto;padding:24px;background:#121722;border:1px solid #242d40;border-radius:12px}}h1{{margin:0 0 12px;font:700 22px/1.3 Georgia,serif;color:#e6c97f}}p{{margin:0}}</style></head><body><main><h1>{title}</h1><p>{text}</p></main></body></html>"
+        "<!doctype html><html lang=\"{code}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>gw2_arcdps_loader</title><link rel=\"icon\" href=\"data:,\"><style>body{{margin:0;padding:12vh 16px;background:#0b0e14;color:#e7e9ef;font:16px/1.6 system-ui,sans-serif}}main{{max-width:520px;margin:auto;padding:24px;background:#121722;border:1px solid #242d40;border-radius:12px}}h1{{margin:0 0 12px;font:700 22px/1.3 Georgia,serif;color:#e6c97f}}p{{margin:0}}</style></head><body><main><h1>{title}</h1><p>{text}</p></main></body></html>"
     );
     response(status, "Content-Type: text/html; charset=utf-8\r\n", &body)
 }

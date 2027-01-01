@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
-use crate::state::write_file;
+use crate::i18n::{self, Language, Message};
+use crate::state::{describe_error, write_file};
 
 pub fn config_folder() -> Option<PathBuf> {
     env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).or_else(|| Some(env::home_dir()?.join(".config")))
@@ -141,25 +142,28 @@ fn exec(path: &str) -> String {
     s + "\" --background"
 }
 
-pub fn set_auto_startup(active: bool) -> io::Result<()> {
-    set_auto(&auto_file("gw2_arcdps_loader").ok_or_else(|| io::Error::other("dossier de configuration introuvable"))?, active)
+pub fn set_auto_startup(active: bool) -> Result<(), Message> {
+    set_auto(&auto_file("gw2_arcdps_loader").ok_or_else(|| Message::new("system.noConfigFolder"))?, active)
 }
 
-fn set_auto(f: &Path, active: bool) -> io::Result<()> {
+fn set_auto(f: &Path, active: bool) -> Result<(), Message> {
     if !active {
         return match fs::remove_file(f) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(describe_error(&e)),
             _ => Ok(()),
         };
     }
-    let program = env::current_exe()?;
-    let program = program.to_str().filter(|p| !p.contains(['\n', '\r'])).ok_or_else(|| io::Error::other("chemin du programme illisible"))?;
-    fs::create_dir_all(f.parent().unwrap_or(Path::new("/")))?;
+    let program = env::current_exe().map_err(|e| describe_error(&e))?;
+    let program = program.to_str().filter(|p| !p.contains(['\n', '\r'])).ok_or_else(|| Message::new("system.programPath"))?;
+    fs::create_dir_all(f.parent().unwrap_or(Path::new("/"))).map_err(|e| describe_error(&e))?;
+    // The desktop picks the comment from its own language.
     let text = format!(
-        "[Desktop Entry]\nType=Application\nName=gw2_arcdps_loader\nComment=Envoie les logs arcdps au site d'historique des combats\nExec={}\nTerminal=false\n",
+        "[Desktop Entry]\nType=Application\nName=gw2_arcdps_loader\nComment={}\nComment[en]={}\nExec={}\nTerminal=false\n",
+        i18n::text(Language::French, "system.desktopComment"),
+        i18n::text(Language::English, "system.desktopComment"),
         exec(program)
     );
-    write_file(f, text.as_bytes())
+    write_file(f, text.as_bytes()).map_err(|e| describe_error(&e))
 }
 
 #[cfg(test)]
@@ -187,6 +191,7 @@ mod tests {
         set_auto(&f, true).unwrap();
         let text = fs::read_to_string(&f).unwrap();
         assert!(text.contains("\" --background\n"), "{text}");
+        assert!(text.contains("\nComment=Envoie ") && text.contains("\nComment[en]=Uploads "), "{text}");
         set_auto(&f, false).unwrap();
         set_auto(&f, false).unwrap();
         assert!(!f.exists());
